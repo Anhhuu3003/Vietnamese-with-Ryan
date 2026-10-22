@@ -1,5 +1,6 @@
 import { getAuthenticatedClient, getCurrentSession } from '@/lib/auth';
 import { createMaterialItem, getCourseMaterials } from '@/lib/google-classroom';
+import { getSupabase } from '@/lib/supabase';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -18,10 +19,36 @@ export async function GET(
     const auth = await getAuthenticatedClient(session);
     const result = await getCourseMaterials(auth, courseId);
 
+    // Sync materials to Supabase if configured
+    let supabaseSynced = false;
+    const supabase = getSupabase();
+    if (supabase && result.materials.length > 0) {
+      try {
+        const { error } = await supabase.from('materials').upsert(
+          result.materials.map((m) => ({
+            id: m.id,
+            course_id: courseId,
+            topic_id: m.topicId || null,
+            title: m.title,
+            description: m.description,
+            alternate_link: m.alternateLink,
+            synced_at: new Date().toISOString(),
+          })),
+          { onConflict: 'id' }
+        );
+        if (!error) {
+          supabaseSynced = true;
+        }
+      } catch (dbErr) {
+        console.warn('Supabase materials sync warning:', dbErr);
+      }
+    }
+
     return NextResponse.json({
       materials: result.materials,
       count: result.materials.length,
       needReauth: result.needReauth,
+      supabaseSynced,
     });
   } catch (error: any) {
     console.error('Fetch materials error:', error);
@@ -57,6 +84,24 @@ export async function POST(
       topicId: topicId || undefined,
       link: link || undefined,
     });
+
+    // Sync created material to Supabase
+    const supabase = getSupabase();
+    if (supabase && created && created.id) {
+      try {
+        await supabase.from('materials').upsert({
+          id: created.id,
+          course_id: courseId,
+          topic_id: created.topicId || null,
+          title: created.title || title.trim(),
+          description: created.description || description || '',
+          alternate_link: created.alternateLink || link || null,
+          synced_at: new Date().toISOString(),
+        });
+      } catch (dbErr) {
+        console.warn('Supabase single material sync warning:', dbErr);
+      }
+    }
 
     return NextResponse.json({ success: true, material: created });
   } catch (error: any) {

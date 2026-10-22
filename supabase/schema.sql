@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS courses (
     enrollment_code TEXT,
     alternate_link TEXT,
     course_state TEXT DEFAULT 'ACTIVE',
+    theme_color TEXT, -- Màu chủ đề tuỳ chỉnh của khoá học (HEX: e.g. #ab2124)
     synced_at TIMESTAMPTZ DEFAULT now()
 );
 
@@ -108,12 +109,16 @@ CREATE INDEX IF NOT EXISTS idx_submissions_user_id ON student_submissions(user_i
 ALTER TABLE teachers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE courses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE students ENABLE ROW LEVEL SECURITY;
+ALTER TABLE topics ENABLE ROW LEVEL SECURITY;
 ALTER TABLE course_works ENABLE ROW LEVEL SECURITY;
+ALTER TABLE materials ENABLE ROW LEVEL SECURITY;
 ALTER TABLE student_submissions ENABLE ROW LEVEL SECURITY;
 
 -- Default policies allowing access with service role or public read/write for now
 CREATE POLICY "Allow all access to service role for teachers" ON teachers FOR ALL USING (true);
 CREATE POLICY "Allow all access to service role for courses" ON courses FOR ALL USING (true);
 CREATE POLICY "Allow all access to service role for students" ON students FOR ALL USING (true);
+CREATE POLICY "Allow all access to service role for topics" ON topics FOR ALL USING (true);
 CREATE POLICY "Allow all access to service role for course_works" ON course_works FOR ALL USING (true);
+CREATE POLICY "Allow all access to service role for materials" ON materials FOR ALL USING (true);
 CREATE POLICY "Allow all access to service role for student_submissions" ON student_submissions FOR ALL USING (true);

@@ -98,9 +98,20 @@ export default function HomePage() {
   } | null>(null);
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [supabaseStatus, setSupabaseStatus] = useState<{
+    connected: boolean;
+    allTablesReady: boolean;
+    missingTables: string[];
+  } | null>(null);
 
   // 1. Initialize Theme & Language from localStorage on client
   useEffect(() => {
+    // Check Supabase health
+    fetch('/api/supabase/status')
+      .then((r) => r.json())
+      .then((data) => setSupabaseStatus(data))
+      .catch((e) => console.warn('Supabase status check failed:', e));
+
     // Theme
     const savedTheme = localStorage.getItem('vwr_theme');
     const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -693,8 +704,33 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* Right Controls: Dark Mode Switch, Language Switch, Profile */}
+          {/* Right Controls: Supabase Status, Dark Mode Switch, Language Switch, Profile */}
           <div className="flex items-center space-x-3">
+            {/* Supabase Status Pill */}
+            {supabaseStatus?.connected && (
+              <div
+                className={`hidden md:inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${
+                  supabaseStatus.allTablesReady
+                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
+                    : 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
+                }`}
+                title={
+                  supabaseStatus.allTablesReady
+                    ? t.supabaseActive
+                    : `${t.supabaseSchemaPending}: ${supabaseStatus.missingTables.join(', ')}`
+                }
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    supabaseStatus.allTablesReady ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'
+                  }`}
+                />
+                <span className="font-semibold">
+                  {supabaseStatus.allTablesReady ? t.supabaseActive : t.supabaseSchemaPending}
+                </span>
+              </div>
+            )}
+
             {/* Language Toggle Chip */}
             <div className="flex items-center bg-[var(--md-sys-color-surface-container)] rounded-full p-0.5 border border-[var(--app-border)] text-xs">
               <button

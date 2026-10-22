@@ -9,6 +9,8 @@ export interface Translations {
   signOut: string;
   supabaseConnected: string;
   supabaseDirect: string;
+  supabaseActive: string;
+  supabaseSchemaPending: string;
   coursesTitle: string;
   coursesSubtitle: string;
   refreshCourses: string;
@@ -107,6 +109,8 @@ export const translations: Record<Language, Translations> = {
     signOut: 'Sign Out',
     supabaseConnected: 'Supabase: Connected',
     supabaseDirect: 'Supabase: Google API Direct',
+    supabaseActive: 'Supabase Active',
+    supabaseSchemaPending: 'Supabase: Setup Schema',
     coursesTitle: 'Your Classes',
     coursesSubtitle: 'Select a class to manage coursework, topics, student rosters, and sync grades',
     refreshCourses: 'Sync Classes',
@@ -203,6 +207,8 @@ export const translations: Record<Language, Translations> = {
     signOut: 'Đăng xuất',
     supabaseConnected: 'Supabase: Đã kết nối',
     supabaseDirect: 'Supabase: Trực tiếp Google API',
+    supabaseActive: 'Supabase: Đang hoạt động',
+    supabaseSchemaPending: 'Supabase: Cần tạo bảng',
     coursesTitle: 'Lớp học của bạn',
     coursesSubtitle: 'Chọn một lớp để quản lý bài tập, chủ đề, danh sách học sinh và đồng bộ điểm',
     refreshCourses: 'Đồng bộ lớp học',

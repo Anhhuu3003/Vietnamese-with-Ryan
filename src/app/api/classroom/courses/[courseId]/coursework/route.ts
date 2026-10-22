@@ -31,6 +31,7 @@ export async function GET(
           coursework.map((w) => ({
             id: w.id,
             course_id: courseId,
+            topic_id: w.topicId || null,
             title: w.title,
             description: w.description,
             max_points: w.maxPoints,
@@ -100,6 +101,7 @@ export async function POST(
           {
             id: created.id,
             course_id: courseId,
+            topic_id: created.topicId || topicId || null,
             title: created.title,
             description: created.description,
             max_points: created.maxPoints,
