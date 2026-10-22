@@ -12,6 +12,8 @@ export interface Translations {
   supabaseActive: string;
   supabaseSchemaPending: string;
   unauthorizedTeacherError: string;
+  supabaseNotConfiguredError: string;
+  databaseConnectionError: string;
   coursesTitle: string;
   coursesSubtitle: string;
   refreshCourses: string;
@@ -238,6 +240,8 @@ export const translations: Record<Language, Translations> = {
     supabaseActive: 'Supabase Active',
     supabaseSchemaPending: 'Supabase: Setup Schema',
     unauthorizedTeacherError: 'Your account is not on the internal authorized teacher whitelist. Please contact the administrator.',
+    supabaseNotConfiguredError: 'Supabase environment variables are not configured in Vercel. Please add NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to Vercel Environment Variables.',
+    databaseConnectionError: 'Database connection error with Supabase. Please check your Supabase project status.',
     coursesTitle: 'Your Classes',
     coursesSubtitle: 'Select a class to manage coursework, topics, student rosters, and sync grades',
     refreshCourses: 'Sync Classes',
@@ -462,6 +466,8 @@ export const translations: Record<Language, Translations> = {
     supabaseActive: 'Supabase: Đang hoạt động',
     supabaseSchemaPending: 'Supabase: Cần tạo bảng',
     unauthorizedTeacherError: 'Tài khoản Google của bạn không có trong danh sách giáo viên nội bộ được cấp quyền. Vui lòng liên hệ quản trị viên.',
+    supabaseNotConfiguredError: 'Supabase chưa được cấu hình biến môi trường trên Vercel. Vui lòng thêm NEXT_PUBLIC_SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY vào Vercel Environment Variables.',
+    databaseConnectionError: 'Lỗi kết nối cơ sở dữ liệu Supabase. Vui lòng kiểm tra lại cấu hình Supabase.',
     coursesTitle: 'Lớp học của bạn',
     coursesSubtitle: 'Chọn một lớp để quản lý bài tập, chủ đề, danh sách học sinh và đồng bộ điểm',
     refreshCourses: 'Đồng bộ lớp học',

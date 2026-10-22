@@ -35,9 +35,9 @@ export async function GET(req: NextRequest) {
     // Strict verification: Teacher MUST already exist in the teachers table
     const supabase = getSupabase();
     if (!supabase) {
-      console.warn('Supabase is not configured; cannot verify teacher whitelist.');
+      console.error('Supabase is not configured; cannot verify teacher whitelist.');
       return NextResponse.redirect(
-        `${appUrl}?error=unauthorized_teacher&email=${encodeURIComponent(userInfo.email)}`
+        `${appUrl}?error=supabase_not_configured`
       );
     }
 
@@ -60,7 +60,14 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    if (findErr || !teacher || teacher.is_active === false) {
+    if (findErr) {
+      console.error('Supabase error while querying teacher whitelist:', findErr);
+      return NextResponse.redirect(
+        `${appUrl}?error=database_error&detail=${encodeURIComponent(findErr.message || 'Lỗi truy vấn cơ sở dữ liệu')}`
+      );
+    }
+
+    if (!teacher || teacher.is_active === false) {
       console.warn(`Unauthorized login attempt by non-teacher or inactive teacher: ${userInfo.email}`);
       return NextResponse.redirect(
         `${appUrl}?error=unauthorized_teacher&email=${encodeURIComponent(userInfo.email)}`

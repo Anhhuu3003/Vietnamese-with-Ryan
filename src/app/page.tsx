@@ -236,11 +236,20 @@ export default function HomePage() {
       const urlParams = new URLSearchParams(window.location.search);
       const err = urlParams.get('error');
       const email = urlParams.get('email');
+      const detail = urlParams.get('detail');
       if (err === 'unauthorized_teacher') {
         setErrorMessage(
           email
             ? `${t.unauthorizedTeacherError} (${email})`
             : t.unauthorizedTeacherError
+        );
+      } else if (err === 'supabase_not_configured') {
+        setErrorMessage(t.supabaseNotConfiguredError);
+      } else if (err === 'database_error') {
+        setErrorMessage(
+          detail
+            ? `${t.databaseConnectionError}: ${detail}`
+            : t.databaseConnectionError
         );
       }
     } catch (e) {

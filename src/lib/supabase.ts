@@ -1,27 +1,49 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const supabaseKey =
-  process.env.SUPABASE_SERVICE_ROLE_KEY ||
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-  '';
+export function getSupabaseUrl(): string {
+  return (
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    process.env.SUPABASE_URL ||
+    ''
+  ).trim();
+}
 
-export const isSupabaseConfigured = Boolean(
-  supabaseUrl && 
-  supabaseKey && 
-  supabaseUrl.startsWith('https://') && 
-  !supabaseUrl.includes('your-project')
-);
+export function getSupabaseKey(): string {
+  return (
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SERVICE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.SUPABASE_KEY ||
+    ''
+  ).trim();
+}
+
+export function checkIsSupabaseConfigured(): boolean {
+  const url = getSupabaseUrl();
+  const key = getSupabaseKey();
+  return Boolean(
+    url &&
+    key &&
+    url.startsWith('https://') &&
+    !url.includes('your-project')
+  );
+}
+
+// Keep export for backwards-compatibility
+export const isSupabaseConfigured = checkIsSupabaseConfigured();
 
 let supabaseInstance: SupabaseClient | null = null;
 
 export function getSupabase(): SupabaseClient | null {
-  if (!isSupabaseConfigured) {
+  if (!checkIsSupabaseConfigured()) {
     return null;
   }
+  const url = getSupabaseUrl();
+  const key = getSupabaseKey();
   if (!supabaseInstance) {
-    supabaseInstance = createClient(supabaseUrl, supabaseKey, {
+    supabaseInstance = createClient(url, key, {
       auth: {
         persistSession: false,
       },
@@ -50,7 +72,7 @@ export interface DatabaseStatus {
 export async function checkDatabaseHealth(): Promise<DatabaseStatus> {
   const status: DatabaseStatus = {
     connected: false,
-    url: supabaseUrl,
+    url: getSupabaseUrl(),
     tables: {
       teachers: false,
     },
