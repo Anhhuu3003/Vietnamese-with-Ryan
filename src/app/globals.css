@@ -26,6 +26,10 @@
   --app-text-primary: #1e1b1b;
   --app-text-secondary: #574e4d;
   --app-border: #e6dad8;
+
+  /* MD3 Typography Tokens for Google Sans */
+  --md-ref-typeface-brand: 'Google Sans', sans-serif;
+  --md-ref-typeface-plain: 'Google Sans Text', 'Google Sans', sans-serif;
 }
 
 .dark {
@@ -52,18 +56,54 @@
   --app-text-primary: #f2e9e8;
   --app-text-secondary: #a89d9c;
   --app-border: #363231;
+
+  /* MD3 Typography Tokens for Google Sans */
+  --md-ref-typeface-brand: 'Google Sans', sans-serif;
+  --md-ref-typeface-plain: 'Google Sans Text', 'Google Sans', sans-serif;
 }
 
 body {
-  font-family: 'Roboto', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: 'Google Sans', 'Google Sans Text', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   background-color: var(--app-bg);
   color: var(--app-text-primary);
   transition: background-color 0.25s ease, color 0.25s ease;
 }
 
+/* Ensure Google Sans applies to all custom elements, inputs, headings, etc. */
+html, body, button, input, select, textarea,
+md-filled-button,
+md-outlined-button,
+md-text-button,
+md-elevated-button,
+md-icon-button,
+md-filled-icon-button,
+md-outlined-icon-button,
+md-filled-text-field,
+md-outlined-text-field,
+md-filled-select,
+md-outlined-select,
+md-select-option,
+md-checkbox,
+md-radio,
+md-switch,
+md-filter-chip,
+md-assist-chip,
+md-tabs,
+md-primary-tab,
+md-secondary-tab,
+md-menu,
+md-menu-item,
+md-list,
+md-list-item,
+md-dialog {
+  font-family: 'Google Sans', 'Google Sans Text', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --md-ref-typeface-brand: 'Google Sans', sans-serif;
+  --md-ref-typeface-plain: 'Google Sans Text', 'Google Sans', sans-serif;
+}
+
 /* Material Symbols styling */
 .material-symbols-outlined {
-  font-family: 'Material Symbols Outlined';
+  font-family: 'Material Symbols Outlined' !important;
   font-weight: normal;
   font-style: normal;
   font-size: 20px;
