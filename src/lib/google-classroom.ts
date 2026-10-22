@@ -170,6 +170,70 @@ export async function createNewCourse(
   };
 }
 
+export async function updateCourseDetails(
+  auth: OAuth2Client,
+  courseId: string,
+  updates: {
+    name?: string;
+    section?: string;
+    descriptionHeading?: string;
+    description?: string;
+    room?: string;
+  }
+): Promise<ClassroomCourse> {
+  const classroom = getClassroomClient(auth);
+  const updateMask: string[] = [];
+  const requestBody: any = {};
+
+  if (updates.name !== undefined) {
+    updateMask.push('name');
+    requestBody.name = updates.name;
+  }
+  if (updates.section !== undefined) {
+    updateMask.push('section');
+    requestBody.section = updates.section;
+  }
+  if (updates.descriptionHeading !== undefined) {
+    updateMask.push('descriptionHeading');
+    requestBody.descriptionHeading = updates.descriptionHeading;
+  }
+  if (updates.description !== undefined) {
+    updateMask.push('description');
+    requestBody.description = updates.description;
+  }
+  if (updates.room !== undefined) {
+    updateMask.push('room');
+    requestBody.room = updates.room;
+  }
+
+  const res = await classroom.courses.patch({
+    id: courseId,
+    updateMask: updateMask.join(','),
+    requestBody,
+  });
+
+  const c = res.data;
+  return {
+    id: c.id || courseId,
+    name: c.name || '',
+    section: c.section || null,
+    descriptionHeading: c.descriptionHeading || null,
+    description: c.description || null,
+    room: c.room || null,
+    enrollmentCode: c.enrollmentCode || null,
+    alternateLink: c.alternateLink || null,
+    courseState: c.courseState || 'ACTIVE',
+    calendarId: c.calendarId || null,
+    teacherFolder: c.teacherFolder
+      ? {
+          id: c.teacherFolder.id || null,
+          title: c.teacherFolder.title || null,
+          alternateLink: c.teacherFolder.alternateLink || null,
+        }
+      : null,
+  };
+}
+
 export async function getCourseStudents(
   auth: OAuth2Client,
   courseId: string

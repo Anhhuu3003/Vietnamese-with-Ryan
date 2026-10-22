@@ -59,6 +59,42 @@ export default function HomePage() {
   const [tmplDescription, setTmplDescription] = useState('');
   const [tmplColor, setTmplColor] = useState('#ab2124');
 
+  // Google Meet URL derived strictly from room field if it contains a meet link
+  const meetUrl = useMemo(() => {
+    if (!selectedCourse?.room) return null;
+    const roomText = selectedCourse.room.trim();
+    if (roomText.toLowerCase().includes('meet.google.com')) {
+      return roomText.startsWith('http') ? roomText : `https://${roomText}`;
+    }
+    return null;
+  }, [selectedCourse]);
+
+  // Calendar Interactive State
+  const [calYear, setCalYear] = useState(new Date().getFullYear());
+  const [calMonth, setCalMonth] = useState(new Date().getMonth());
+  const [selectedCalDay, setSelectedCalDay] = useState<{ year: number; month: number; day: number } | null>(null);
+
+  // Settings State: Class Details, General, Grading
+  const [settingsName, setSettingsName] = useState('');
+  const [settingsSection, setSettingsSection] = useState('');
+  const [settingsSubject, setSettingsSubject] = useState('');
+  const [settingsRoom, setSettingsRoom] = useState('');
+  const [settingsDescription, setSettingsDescription] = useState('');
+  const [settingsLevel, setSettingsLevel] = useState('All Levels');
+  const [streamPermissions, setStreamPermissions] = useState<'POST_AND_COMMENT' | 'COMMENT_ONLY' | 'TEACHER_ONLY'>('POST_AND_COMMENT');
+  const [classworkOnStream, setClassworkOnStream] = useState<'CONDENSED' | 'DETAILED' | 'HIDE'>('CONDENSED');
+  const [draftZeroForMissing, setDraftZeroForMissing] = useState(true);
+  const [gradeCalculationType, setGradeCalculationType] = useState<'NONE' | 'TOTAL_POINTS' | 'WEIGHTED_CATEGORIES'>('TOTAL_POINTS');
+  const [showOverallGrade, setShowOverallGrade] = useState(true);
+  const [gradeCategories, setGradeCategories] = useState<Array<{ name: string; weight: number }>>([
+    { name: 'Homework', weight: 40 },
+    { name: 'Quizzes', weight: 50 },
+    { name: 'Participation', weight: 10 },
+  ]);
+  const [isSavingSettings, setIsSavingSettings] = useState(false);
+  const [settingsSuccessMessage, setSettingsSuccessMessage] = useState<string | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
+
   // Topic Collapsible State: { [topicId: string]: boolean }
   const [collapsedTopics, setCollapsedTopics] = useState<{ [topicId: string]: boolean }>({});
 
@@ -337,9 +373,159 @@ export default function HomePage() {
     }
   }
 
+  // Calendar Date Navigation & Event Helpers
+  function prevCalMonth() {
+    if (calMonth === 0) {
+      setCalYear((y) => y - 1);
+      setCalMonth(11);
+    } else {
+      setCalMonth((m) => m - 1);
+    }
+  }
+
+  function nextCalMonth() {
+    if (calMonth === 11) {
+      setCalYear((y) => y + 1);
+      setCalMonth(0);
+    } else {
+      setCalMonth((m) => m + 1);
+    }
+  }
+
+  function goToCalToday() {
+    const now = new Date();
+    setCalYear(now.getFullYear());
+    setCalMonth(now.getMonth());
+    setSelectedCalDay({ year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() });
+  }
+
+  const assignmentsByDate = useMemo(() => {
+    const map: { [key: string]: ClassroomCourseWork[] } = {};
+    coursework.forEach((w) => {
+      if (w.dueDate?.year && w.dueDate?.month && w.dueDate?.day) {
+        const key = `${w.dueDate.year}-${w.dueDate.month}-${w.dueDate.day}`;
+        if (!map[key]) map[key] = [];
+        map[key].push(w);
+      }
+    });
+    return map;
+  }, [coursework]);
+
+  const calendarDays = useMemo(() => {
+    const totalDays = new Date(calYear, calMonth + 1, 0).getDate();
+    const startDayOfWeek = new Date(calYear, calMonth, 1).getDay();
+    const startOffset = startDayOfWeek === 0 ? 6 : startDayOfWeek - 1;
+
+    const prevMonthTotalDays = new Date(calYear, calMonth, 0).getDate();
+    const days: Array<{
+      day: number;
+      month: number;
+      year: number;
+      isCurrentMonth: boolean;
+      isToday: boolean;
+    }> = [];
+
+    const now = new Date();
+    const todayYear = now.getFullYear();
+    const todayMonth = now.getMonth() + 1;
+    const todayDate = now.getDate();
+
+    for (let i = startOffset - 1; i >= 0; i--) {
+      const d = prevMonthTotalDays - i;
+      const m = calMonth === 0 ? 12 : calMonth;
+      const y = calMonth === 0 ? calYear - 1 : calYear;
+      days.push({
+        day: d,
+        month: m,
+        year: y,
+        isCurrentMonth: false,
+        isToday: y === todayYear && m === todayMonth && d === todayDate,
+      });
+    }
+
+    for (let d = 1; d <= totalDays; d++) {
+      const m = calMonth + 1;
+      days.push({
+        day: d,
+        month: m,
+        year: calYear,
+        isCurrentMonth: true,
+        isToday: calYear === todayYear && m === todayMonth && d === todayDate,
+      });
+    }
+
+    const remaining = (7 - (days.length % 7)) % 7;
+    for (let d = 1; d <= remaining; d++) {
+      const m = calMonth === 11 ? 1 : calMonth + 2;
+      const y = calMonth === 11 ? calYear + 1 : calYear;
+      days.push({
+        day: d,
+        month: m,
+        year: y,
+        isCurrentMonth: false,
+        isToday: y === todayYear && m === todayMonth && d === todayDate,
+      });
+    }
+
+    return days;
+  }, [calYear, calMonth]);
+
+  // Settings Save Handlers
+  async function handleSaveClassDetails(e?: React.FormEvent) {
+    if (e) e.preventDefault();
+    if (!selectedCourse) return;
+    setIsSavingSettings(true);
+    setSettingsSuccessMessage(null);
+    setErrorMessage(null);
+    try {
+      const res = await fetch(`/api/classroom/courses/${selectedCourse.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: settingsName.trim(),
+          section: settingsSection.trim() || undefined,
+          descriptionHeading: settingsSubject.trim() || undefined,
+          description: settingsDescription.trim() || undefined,
+          room: settingsRoom.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update course details');
+      setSettingsSuccessMessage(t.classDetailsSaved);
+      setSelectedCourse(data.course);
+      setCourses((prev) => prev.map((c) => (c.id === data.course.id ? data.course : c)));
+      setTimeout(() => setSettingsSuccessMessage(null), 3500);
+    } catch (err: any) {
+      setErrorMessage(err.message);
+    } finally {
+      setIsSavingSettings(false);
+    }
+  }
+
+  function handleSaveGradingSettings() {
+    setSettingsSuccessMessage(t.settingsSaved);
+    setTimeout(() => setSettingsSuccessMessage(null), 3500);
+  }
+
+  function handleCopyInviteLink(link: string) {
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(link);
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 2500);
+    }
+  }
+
   // 4. Select a Course
   function selectCourse(course: ClassroomCourse) {
     setSelectedCourse(course);
+    setSettingsName(course.name || '');
+    setSettingsSection(course.section || '');
+    setSettingsSubject(course.descriptionHeading || '');
+    setSettingsRoom(course.room || '');
+    setSettingsDescription(course.description || '');
+    setSettingsLevel('All Levels');
+    setSettingsSuccessMessage(null);
+
     loadStudents(course.id);
     loadTeachers(course.id);
     loadTopics(course.id);
@@ -952,9 +1138,6 @@ export default function HomePage() {
               <span className="text-base sm:text-lg font-bold tracking-tight block leading-tight">
                 {t.appTitle}
               </span>
-              <span className="text-xs text-[var(--app-text-secondary)] hidden sm:block">
-                {t.appSubtitle}
-              </span>
             </div>
           </div>
 
@@ -1030,28 +1213,18 @@ export default function HomePage() {
               </div>
             )}
 
-            {/* Language Toggle Chip */}
-            <div className="flex items-center bg-[var(--md-sys-color-surface-container)] rounded-full p-0.5 border border-[var(--app-border)] text-xs">
-              <button
+            {/* Language Toggle Chip - MD3 */}
+            <div className="flex items-center space-x-1">
+              <md-filter-chip
+                label="EN"
+                selected={lang === 'en'}
                 onClick={() => changeLanguage('en')}
-                className={`px-2.5 py-1 rounded-full font-bold transition-all ${
-                  lang === 'en'
-                    ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] shadow-xs'
-                    : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)]'
-                }`}
-              >
-                EN
-              </button>
-              <button
+              />
+              <md-filter-chip
+                label="VI"
+                selected={lang === 'vi'}
                 onClick={() => changeLanguage('vi')}
-                className={`px-2.5 py-1 rounded-full font-bold transition-all ${
-                  lang === 'vi'
-                    ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] shadow-xs'
-                    : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)]'
-                }`}
-              >
-                VI
-              </button>
+              />
             </div>
 
             {/* Dark Mode MD3 Switch */}
@@ -1072,7 +1245,7 @@ export default function HomePage() {
             ) : authStatus.authenticated && authStatus.user ? (
               <div
                 onClick={() => setCurrentNav('profile')}
-                className="cursor-pointer flex items-center space-x-2 bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] border border-[var(--app-border)] pl-1 pr-2 py-1 rounded-full transition-colors"
+                className="cursor-pointer flex items-center space-x-2 bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] border border-[var(--app-border)] pl-1 pr-1.5 py-0.5 rounded-full transition-colors"
                 title={t.teacherProfile}
               >
                 {authStatus.user.picture ? (
@@ -1090,16 +1263,15 @@ export default function HomePage() {
                 <span className="text-xs font-medium hidden md:inline truncate max-w-[120px]">
                   {authStatus.user.name}
                 </span>
-                <button
-                  onClick={(e) => {
+                <md-icon-button
+                  onClick={(e: any) => {
                     e.stopPropagation();
                     handleLogout();
                   }}
-                  className="p-1 text-[var(--app-text-secondary)] hover:text-red-500 rounded-full transition-colors"
                   title={t.signOut}
                 >
-                  <span className="material-symbols-outlined text-base">logout</span>
-                </button>
+                  <span className="material-symbols-outlined">logout</span>
+                </md-icon-button>
               </div>
             ) : (
               <md-filled-button href="/api/auth/google">
@@ -1196,7 +1368,6 @@ export default function HomePage() {
                           <span className="material-symbols-outlined text-2xl" style={{ color: activeCourseColor }}>school</span>
                           <span>{t.coursesTitle}</span>
                         </h2>
-                        <p className="text-xs text-[var(--app-text-secondary)] mt-0.5">{t.coursesSubtitle}</p>
                       </div>
                     </div>
 
@@ -1319,27 +1490,36 @@ export default function HomePage() {
                     </div>
 
                     <div className="flex items-center space-x-2">
-                      {/* Theme Color Picker Button */}
-                      <button
+                      {/* Theme Color Picker Button - MD3 */}
+                      <md-outlined-button
                         onClick={() => setShowColorPickerModal(true)}
-                        className="inline-flex items-center space-x-1.5 px-3 py-2 bg-white/20 hover:bg-white/30 text-white text-xs font-semibold rounded-full border border-white/30 backdrop-blur-xs transition-all"
+                        style={{
+                          '--md-outlined-button-label-text-color': '#ffffff',
+                          '--md-outlined-button-outline-color': 'rgba(255, 255, 255, 0.45)',
+                          '--md-outlined-button-hover-label-text-color': '#ffffff',
+                          '--md-outlined-button-hover-state-layer-color': 'rgba(255, 255, 255, 0.2)',
+                        } as React.CSSProperties}
                         title={t.customizeThemeColor}
                       >
-                        <span className="material-symbols-outlined text-base">palette</span>
-                        <span>{t.customizeThemeColor}</span>
-                      </button>
+                        <span className="material-symbols-outlined" slot="icon">palette</span>
+                        {t.customizeThemeColor}
+                      </md-outlined-button>
 
-                      {/* Open Classroom Link */}
+                      {/* Open Classroom Link - MD3 */}
                       {selectedCourse.alternateLink && (
-                        <a
+                        <md-outlined-button
                           href={selectedCourse.alternateLink}
                           target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center space-x-1.5 px-3 py-2 bg-white/20 hover:bg-white/30 text-white text-xs font-semibold rounded-full border border-white/30 backdrop-blur-xs transition-all"
+                          style={{
+                            '--md-outlined-button-label-text-color': '#ffffff',
+                            '--md-outlined-button-outline-color': 'rgba(255, 255, 255, 0.45)',
+                            '--md-outlined-button-hover-label-text-color': '#ffffff',
+                            '--md-outlined-button-hover-state-layer-color': 'rgba(255, 255, 255, 0.2)',
+                          } as React.CSSProperties}
                         >
-                          <span>{t.openInClassroom}</span>
-                          <span className="material-symbols-outlined text-base">open_in_new</span>
-                        </a>
+                          <span className="material-symbols-outlined" slot="icon">open_in_new</span>
+                          {t.openInClassroom}
+                        </md-outlined-button>
                       )}
                     </div>
                   </div>
@@ -1398,15 +1578,14 @@ export default function HomePage() {
                                 {selectedCourse.enrollmentCode || '—'}
                               </span>
                               {selectedCourse.enrollmentCode && (
-                                <button
+                                <md-icon-button
                                   onClick={() => handleCopyCode(selectedCourse.enrollmentCode!)}
-                                  className="p-1.5 rounded-full hover:bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)] hover:text-[var(--app-primary)] transition-colors"
                                   title={t.copyCode}
                                 >
-                                  <span className="material-symbols-outlined text-lg">
+                                  <span className="material-symbols-outlined text-base">
                                     {codeCopied ? 'check' : 'content_copy'}
                                   </span>
-                                </button>
+                                </md-icon-button>
                               )}
                             </div>
                             {codeCopied && (
@@ -1416,30 +1595,31 @@ export default function HomePage() {
                             )}
                           </div>
 
-                          {/* Meet Link Box */}
-                          <div className="p-4 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs">
-                            <div className="flex items-center space-x-2 text-xs font-medium text-[var(--app-text-secondary)] mb-2">
-                              <span className="material-symbols-outlined text-base text-emerald-600">videocam</span>
-                              <span>{t.meetTitle}</span>
+                          {/* Meet Link Box - Render ONLY if room field contains a meet link */}
+                          {meetUrl && (
+                            <div className="p-4 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs">
+                              <div className="flex items-center space-x-2 text-xs font-medium text-[var(--app-text-secondary)] mb-2">
+                                <span className="material-symbols-outlined text-base text-emerald-600">videocam</span>
+                                <span>{t.meetTitle}</span>
+                              </div>
+                              <md-filled-button
+                                href={meetUrl}
+                                target="_blank"
+                                style={{ width: '100%', backgroundColor: '#0f9d58' }}
+                              >
+                                <span className="material-symbols-outlined" slot="icon">videocam</span>
+                                {t.meetLink}
+                              </md-filled-button>
                             </div>
-                            <a
-                              href={`https://meet.google.com/lookup/${selectedCourse.id}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="w-full inline-flex items-center justify-center space-x-2 py-2 px-3 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 transition-all"
-                            >
-                              <span>{t.meetLink}</span>
-                              <span className="material-symbols-outlined text-sm">open_in_new</span>
-                            </a>
-                          </div>
+                          )}
 
                           {/* Upcoming Deadlines Widget */}
                           <div className="p-4 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs">
                             <div className="flex items-center justify-between text-xs font-bold text-[var(--app-text-secondary)] uppercase tracking-wider mb-2">
                               <span>{t.upcomingDueDates}</span>
-                              <button onClick={() => setActiveTabIndex(4)} className="text-[var(--app-primary)] text-xs font-semibold hover:underline">
+                              <md-text-button onClick={() => setActiveTabIndex(4)}>
                                 {t.viewFile}
-                              </button>
+                              </md-text-button>
                             </div>
                             {coursework.filter((w) => w.dueDate).slice(0, 3).length === 0 ? (
                               <p className="text-xs text-[var(--app-text-secondary)] py-2">
@@ -1482,12 +1662,13 @@ export default function HomePage() {
                                   </div>
                                 )}
                                 <div className="flex-1">
-                                  <textarea
+                                  <md-outlined-text-field
+                                    type="textarea"
+                                    rows={3}
+                                    label={t.announcementPlaceholder}
                                     value={announcementText}
-                                    onChange={(e) => setAnnouncementText(e.target.value)}
-                                    placeholder={t.announcementPlaceholder}
-                                    rows={2}
-                                    className="w-full text-sm p-3 rounded-xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] focus:outline-none focus:ring-2 focus:ring-[var(--app-primary)] resize-none"
+                                    onInput={(e: any) => setAnnouncementText(e.target.value)}
+                                    style={{ width: '100%' }}
                                   />
                                 </div>
                               </div>
@@ -1571,23 +1752,25 @@ export default function HomePage() {
                         </div>
                       )}
 
-                      {/* Action Bar: Create Menu & Topic Filter */}
+                      {/* Action Bar: Create Menu & Topic Filter (MD3 Dropdown) */}
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-[var(--app-border)]">
-                        {/* Topic Filter Chips */}
-                        <div className="flex items-center space-x-2 overflow-x-auto pb-1 max-w-2xl">
-                          <md-filter-chip
-                            label={t.allTopics}
-                            selected={selectedTopicFilter === 'ALL'}
-                            onClick={() => setSelectedTopicFilter('ALL')}
-                          />
-                          {topics.map((topic) => (
-                            <md-filter-chip
-                              key={topic.id}
-                              label={topic.name}
-                              selected={selectedTopicFilter === topic.id}
-                              onClick={() => setSelectedTopicFilter(topic.id)}
-                            />
-                          ))}
+                        {/* Topic Filter Dropdown */}
+                        <div className="flex items-center space-x-2">
+                          <md-outlined-select
+                            label={t.topicFilterLabel}
+                            value={selectedTopicFilter}
+                            onChange={(e: any) => setSelectedTopicFilter(e.target.value)}
+                            style={{ minWidth: '220px' }}
+                          >
+                            <md-select-option value="ALL">
+                              <div slot="headline">{t.allTopics}</div>
+                            </md-select-option>
+                            {topics.map((topic) => (
+                              <md-select-option key={topic.id} value={topic.id}>
+                                <div slot="headline">{topic.name}</div>
+                              </md-select-option>
+                            ))}
+                          </md-outlined-select>
                         </div>
 
                         {/* + Create Button & Refresh */}
@@ -1615,51 +1798,32 @@ export default function HomePage() {
 
                             {/* MD3-style Popup Menu */}
                             {showCreateMenu && (
-                              <div className="absolute right-0 mt-2 w-72 bg-[var(--app-card-bg)] rounded-2xl shadow-xl border border-[var(--app-border)] py-2 z-50">
-                                <button
-                                  onClick={() => openCreateModal('ASSIGNMENT')}
-                                  className="w-full px-4 py-2.5 text-left text-xs font-semibold hover:bg-[var(--md-sys-color-surface-container)] flex items-center space-x-3 transition-colors"
-                                >
-                                  <span className="material-symbols-outlined text-blue-500">assignment</span>
-                                  <span>{t.assignment}</span>
-                                </button>
-                                <button
-                                  onClick={() => openCreateModal('QUIZ')}
-                                  className="w-full px-4 py-2.5 text-left text-xs font-semibold hover:bg-[var(--md-sys-color-surface-container)] flex items-center space-x-3 transition-colors"
-                                >
-                                  <span className="material-symbols-outlined text-emerald-500">quiz</span>
-                                  <span>{t.quizAssignment}</span>
-                                </button>
-                                <button
-                                  onClick={() => openCreateModal('QUESTION')}
-                                  className="w-full px-4 py-2.5 text-left text-xs font-semibold hover:bg-[var(--md-sys-color-surface-container)] flex items-center space-x-3 transition-colors"
-                                >
-                                  <span className="material-symbols-outlined text-amber-500">help</span>
-                                  <span>{t.question}</span>
-                                </button>
-                                <button
-                                  onClick={() => openCreateModal('MATERIAL')}
-                                  className="w-full px-4 py-2.5 text-left text-xs font-semibold hover:bg-[var(--md-sys-color-surface-container)] flex items-center space-x-3 transition-colors"
-                                >
-                                  <span className="material-symbols-outlined text-violet-500">bookmark</span>
-                                  <span>{t.material}</span>
-                                </button>
-                                <button
-                                  onClick={() => openCreateModal('REUSE')}
-                                  className="w-full px-4 py-2.5 text-left text-xs font-semibold hover:bg-[var(--md-sys-color-surface-container)] flex items-center space-x-3 transition-colors"
-                                >
-                                  <span className="material-symbols-outlined text-slate-500">repeat</span>
-                                  <span>{t.reusePost}</span>
-                                </button>
+                              <div className="absolute right-0 mt-2 w-72 bg-[var(--app-card-bg)] rounded-2xl shadow-xl border border-[var(--app-border)] py-2 z-50 overflow-hidden">
+                                <md-menu-item onClick={() => { setShowCreateMenu(false); openCreateModal('ASSIGNMENT'); }}>
+                                  <span className="material-symbols-outlined text-blue-500" slot="start">assignment</span>
+                                  <div slot="headline">{t.assignment}</div>
+                                </md-menu-item>
+                                <md-menu-item onClick={() => { setShowCreateMenu(false); openCreateModal('QUIZ'); }}>
+                                  <span className="material-symbols-outlined text-emerald-500" slot="start">quiz</span>
+                                  <div slot="headline">{t.quizAssignment}</div>
+                                </md-menu-item>
+                                <md-menu-item onClick={() => { setShowCreateMenu(false); openCreateModal('QUESTION'); }}>
+                                  <span className="material-symbols-outlined text-amber-500" slot="start">help</span>
+                                  <div slot="headline">{t.question}</div>
+                                </md-menu-item>
+                                <md-menu-item onClick={() => { setShowCreateMenu(false); openCreateModal('MATERIAL'); }}>
+                                  <span className="material-symbols-outlined text-violet-500" slot="start">bookmark</span>
+                                  <div slot="headline">{t.material}</div>
+                                </md-menu-item>
+                                <md-menu-item onClick={() => { setShowCreateMenu(false); openCreateModal('REUSE'); }}>
+                                  <span className="material-symbols-outlined text-slate-500" slot="start">repeat</span>
+                                  <div slot="headline">{t.reusePost}</div>
+                                </md-menu-item>
                                 <md-divider />
-                                <button
-                                  onClick={() => openCreateModal('TOPIC')}
-                                  className="w-full px-4 py-2.5 text-left text-xs font-semibold hover:bg-[var(--md-sys-color-surface-container)] flex items-center space-x-3 transition-colors"
-                                  style={{ color: activeCourseColor }}
-                                >
-                                  <span className="material-symbols-outlined" style={{ color: activeCourseColor }}>topic</span>
-                                  <span>{t.topic}</span>
-                                </button>
+                                <md-menu-item onClick={() => { setShowCreateMenu(false); openCreateModal('TOPIC'); }}>
+                                  <span className="material-symbols-outlined" slot="start" style={{ color: activeCourseColor }}>topic</span>
+                                  <div slot="headline" style={{ color: activeCourseColor, fontWeight: 'bold' }}>{t.topic}</div>
+                                </md-menu-item>
                               </div>
                             )}
                           </div>
@@ -1776,7 +1940,6 @@ export default function HomePage() {
                             {teachers.length}
                           </span>
                         </div>
-                        <p className="text-xs text-[var(--app-text-secondary)]">{t.coTeachersDesc}</p>
                         {loadingTeachers ? (
                           <div className="py-6 text-center"><md-circular-progress indeterminate /></div>
                         ) : teachers.length === 0 ? (
@@ -1878,28 +2041,26 @@ export default function HomePage() {
 
                       {/* Select Activity */}
                       <div>
-                        <label className="block text-xs font-bold uppercase tracking-wider text-[var(--app-text-secondary)] mb-2">
-                          {t.selectWorkToGradeLabel}
-                        </label>
                         {coursework.length === 0 ? (
                           <div className="p-4 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-xs text-amber-600 dark:text-amber-400">
                             {t.noGradableWorkNotice}
                           </div>
                         ) : (
-                          <select
+                          <md-outlined-select
+                            label={t.selectWorkToGradeLabel}
                             value={selectedWorkForGrading?.id || ''}
-                            onChange={(e) => {
+                            onChange={(e: any) => {
                               const found = coursework.find((w) => w.id === e.target.value);
                               if (found) selectWorkForGrading(selectedCourse.id, found);
                             }}
-                            className="w-full sm:w-auto min-w-[320px] bg-[var(--app-card-bg)] border border-[var(--app-border)] rounded-xl px-4 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]"
+                            style={{ minWidth: '320px', maxWidth: '100%' }}
                           >
                             {coursework.map((w) => (
-                              <option key={w.id} value={w.id}>
-                                {w.title} ({w.maxPoints ?? 100} pts)
-                              </option>
+                              <md-select-option key={w.id} value={w.id}>
+                                <div slot="headline">{w.title} ({w.maxPoints ?? 100} pts)</div>
+                              </md-select-option>
                             ))}
-                          </select>
+                          </md-outlined-select>
                         )}
                       </div>
 
@@ -1959,7 +2120,7 @@ export default function HomePage() {
                                     <th className="px-4 py-3">{t.studentHeader}</th>
                                     <th className="px-4 py-3">{t.statusHeader}</th>
                                     <th className="px-4 py-3">{t.currentGradeHeader}</th>
-                                    <th className="px-4 py-3 w-44">{t.inputGradeHeader}</th>
+                                    <th className="px-4 py-3 w-48">{t.inputGradeHeader}</th>
                                     <th className="px-4 py-3 text-right">{t.actionsHeader}</th>
                                   </tr>
                                 </thead>
@@ -2030,31 +2191,38 @@ export default function HomePage() {
                                           </div>
                                         </td>
 
-                                        {/* Input Grade with Return checkbox */}
+                                        {/* Input Grade with Return checkbox - MD3 */}
                                         <td className="px-4 py-3">
-                                          <input
-                                            type="number"
-                                            min="0"
-                                            max={selectedWorkForGrading.maxPoints ?? 100}
-                                            step="0.5"
-                                            value={gradeInputs[sub.id] || ''}
-                                            onChange={(e) =>
-                                              setGradeInputs((prev) => ({ ...prev, [sub.id]: e.target.value }))
-                                            }
-                                            placeholder={`0 - ${selectedWorkForGrading.maxPoints ?? 100}`}
-                                            className="w-24 px-2.5 py-1 text-xs font-bold border border-[var(--app-border)] rounded-lg bg-[var(--app-card-bg)] text-[var(--app-text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--md-sys-color-primary)]"
-                                          />
-                                          <label className="flex items-center space-x-1.5 mt-1 cursor-pointer">
-                                            <input
-                                              type="checkbox"
-                                              checked={returnToStudent[sub.id] || false}
-                                              onChange={(e) =>
-                                                setReturnToStudent((prev) => ({ ...prev, [sub.id]: e.target.checked }))
+                                          <div className="space-y-1.5">
+                                            <md-outlined-text-field
+                                              type="number"
+                                              min="0"
+                                              max={selectedWorkForGrading.maxPoints ?? 100}
+                                              step="0.5"
+                                              value={gradeInputs[sub.id] || ''}
+                                              onInput={(e: any) =>
+                                                setGradeInputs((prev) => ({ ...prev, [sub.id]: e.target.value }))
                                               }
-                                              className="w-3.5 h-3.5 rounded text-[var(--md-sys-color-primary)]"
+                                              placeholder={`0 - ${selectedWorkForGrading.maxPoints ?? 100}`}
+                                              style={{ width: '130px' }}
                                             />
-                                            <span className="text-[10px] text-[var(--app-text-secondary)]">{t.returnCheckbox}</span>
-                                          </label>
+                                            <div
+                                              className="flex items-center space-x-1.5 cursor-pointer"
+                                              onClick={() =>
+                                                setReturnToStudent((prev) => ({ ...prev, [sub.id]: !prev[sub.id] }))
+                                              }
+                                            >
+                                              <md-checkbox
+                                                checked={returnToStudent[sub.id] || false}
+                                                onChange={(e: any) =>
+                                                  setReturnToStudent((prev) => ({ ...prev, [sub.id]: e.target.checked }))
+                                                }
+                                              />
+                                              <span className="text-[11px] text-[var(--app-text-secondary)] select-none">
+                                                {t.returnCheckbox}
+                                              </span>
+                                            </div>
+                                          </div>
                                         </td>
 
                                         {/* Sync Grade Button */}
@@ -2084,91 +2252,206 @@ export default function HomePage() {
 
                   {/* TAB 4: CALENDAR */}
                   {activeTabIndex === 4 && (
-                    <div className="space-y-6 max-w-4xl mx-auto">
-                      {/* Calendar Header Card */}
-                      <div className="p-6 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                        <div>
-                          <h3 className="text-lg font-bold flex items-center space-x-2">
-                            <span className="material-symbols-outlined text-xl" style={{ color: activeCourseColor }}>calendar_month</span>
-                            <span>{t.calendarTitle}</span>
-                          </h3>
-                          <p className="text-xs text-[var(--app-text-secondary)] mt-1">
-                            {t.calendarSubtitle}
-                          </p>
+                    <div className="space-y-6 max-w-5xl mx-auto">
+                      {/* Interactive Calendar Month Header */}
+                      <div className="p-4 sm:p-6 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex items-center space-x-3">
+                          <span className="material-symbols-outlined text-2xl" style={{ color: activeCourseColor }}>calendar_month</span>
+                          <div>
+                            <h3 className="text-lg sm:text-xl font-bold">
+                              {new Date(calYear, calMonth).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US', { month: 'long', year: 'numeric' })}
+                            </h3>
+                            <p className="text-xs text-[var(--app-text-secondary)]">
+                              {t.calendarSubtitle}
+                            </p>
+                          </div>
                         </div>
-                        <a
-                          href={selectedCourse.calendarId ? `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(selectedCourse.calendarId)}` : 'https://calendar.google.com'}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center space-x-2 px-4 py-2.5 rounded-full text-xs font-semibold text-white shadow-xs hover:opacity-90 transition-opacity"
-                          style={{ backgroundColor: activeCourseColor }}
-                        >
-                          <span className="material-symbols-outlined text-base">event</span>
-                          <span>{t.openGoogleCalendar}</span>
-                          <span className="material-symbols-outlined text-sm">open_in_new</span>
-                        </a>
+
+                        <div className="flex items-center space-x-2 self-start sm:self-center">
+                          <md-icon-button onClick={prevCalMonth} title={t.calendarPrevMonth}>
+                            <span className="material-symbols-outlined">chevron_left</span>
+                          </md-icon-button>
+                          <md-text-button onClick={goToCalToday}>
+                            {t.calendarToday}
+                          </md-text-button>
+                          <md-icon-button onClick={nextCalMonth} title={t.calendarNextMonth}>
+                            <span className="material-symbols-outlined">chevron_right</span>
+                          </md-icon-button>
+
+                          <md-filled-button
+                            href={selectedCourse.calendarId ? `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(selectedCourse.calendarId)}` : 'https://calendar.google.com'}
+                            target="_blank"
+                            style={{ backgroundColor: activeCourseColor }}
+                          >
+                            <span className="material-symbols-outlined" slot="icon">event</span>
+                            {t.openGoogleCalendar}
+                          </md-filled-button>
+                        </div>
                       </div>
 
-                      {/* Upcoming Deadlines Timeline */}
-                      <div className="space-y-4">
-                        <h4 className="text-sm font-bold text-[var(--app-text-secondary)] uppercase tracking-wider">
-                          {t.upcomingDueDates}
-                        </h4>
-                        {coursework.length === 0 ? (
-                          <div className="py-12 text-center text-sm text-[var(--app-text-secondary)] bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--app-border)]">
-                            {t.noUpcomingDueDates}
-                          </div>
-                        ) : (
-                          <div className="space-y-3">
-                            {coursework.map((work) => {
-                              const hasDue = Boolean(work.dueDate);
-                              return (
+                      {/* Monthly Calendar Grid */}
+                      <div className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs overflow-hidden">
+                        {/* Day of Week Headers */}
+                        <div className="grid grid-cols-7 border-b border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] text-center text-xs font-bold text-[var(--app-text-secondary)] py-2.5">
+                          {lang === 'vi' ? (
+                            <>
+                              <div>T2</div>
+                              <div>T3</div>
+                              <div>T4</div>
+                              <div>T5</div>
+                              <div>T6</div>
+                              <div>T7</div>
+                              <div className="text-red-500">CN</div>
+                            </>
+                          ) : (
+                            <>
+                              <div>Mon</div>
+                              <div>Tue</div>
+                              <div>Wed</div>
+                              <div>Thu</div>
+                              <div>Fri</div>
+                              <div>Sat</div>
+                              <div className="text-red-500">Sun</div>
+                            </>
+                          )}
+                        </div>
+
+                        {/* Calendar Day Cells */}
+                        <div className="grid grid-cols-7 auto-rows-fr divide-x divide-y divide-[var(--app-border)] text-xs">
+                          {calendarDays.map((d, index) => {
+                            const dateKey = `${d.year}-${d.month}-${d.day}`;
+                            const dayEvents = assignmentsByDate[dateKey] || [];
+                            const isSelected = selectedCalDay?.year === d.year && selectedCalDay?.month === d.month && selectedCalDay?.day === d.day;
+
+                            return (
+                              <div
+                                key={index}
+                                onClick={() => setSelectedCalDay({ year: d.year, month: d.month, day: d.day })}
+                                className={`min-h-[90px] sm:min-h-[110px] p-1.5 sm:p-2 cursor-pointer transition-colors flex flex-col justify-between ${
+                                  !d.isCurrentMonth
+                                    ? 'bg-[var(--md-sys-color-surface-container-low)] opacity-40'
+                                    : 'hover:bg-[var(--md-sys-color-surface-container)]'
+                                } ${isSelected ? 'ring-2 ring-inset ring-[var(--app-primary)] bg-[var(--md-sys-color-surface-container)]' : ''}`}
+                              >
+                                <div className="flex items-center justify-between">
+                                  <span
+                                    className={`w-6 h-6 rounded-full flex items-center justify-center font-semibold text-xs ${
+                                      d.isToday
+                                        ? 'bg-[var(--app-primary)] text-white shadow-xs'
+                                        : 'text-[var(--app-text-primary)]'
+                                    }`}
+                                  >
+                                    {d.day}
+                                  </span>
+                                  {dayEvents.length > 0 && (
+                                    <span
+                                      className="px-1.5 py-0.2 rounded-full text-[10px] font-bold text-white"
+                                      style={{ backgroundColor: activeCourseColor }}
+                                    >
+                                      {dayEvents.length}
+                                    </span>
+                                  )}
+                                </div>
+
+                                {/* Event Badges on Calendar Day */}
+                                <div className="space-y-1 mt-1 overflow-hidden">
+                                  {dayEvents.slice(0, 2).map((ev) => (
+                                    <div
+                                      key={ev.id}
+                                      className="text-[10px] truncate px-1.5 py-0.5 rounded font-medium text-white shadow-2xs"
+                                      style={{ backgroundColor: activeCourseColor }}
+                                      title={ev.title}
+                                    >
+                                      {ev.title}
+                                    </div>
+                                  ))}
+                                  {dayEvents.length > 2 && (
+                                    <div className="text-[9px] text-[var(--app-text-secondary)] font-bold px-1">
+                                      +{dayEvents.length - 2} more
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Selected Day Deadlines or Upcoming Deadlines */}
+                      <div className="p-5 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs space-y-3">
+                        <div className="flex items-center justify-between pb-2 border-b border-[var(--app-border)]">
+                          <h4 className="text-sm font-bold flex items-center space-x-2">
+                            <span className="material-symbols-outlined text-lg" style={{ color: activeCourseColor }}>event_available</span>
+                            <span>
+                              {selectedCalDay
+                                ? `${t.eventsOnDay} (${selectedCalDay.day}/${selectedCalDay.month}/${selectedCalDay.year})`
+                                : t.upcomingDueDates}
+                            </span>
+                          </h4>
+                          {selectedCalDay && (
+                            <md-text-button onClick={() => setSelectedCalDay(null)}>
+                              {t.allClasses}
+                            </md-text-button>
+                          )}
+                        </div>
+
+                        {(() => {
+                          const items = selectedCalDay
+                            ? assignmentsByDate[`${selectedCalDay.year}-${selectedCalDay.month}-${selectedCalDay.day}`] || []
+                            : coursework.filter((w) => w.dueDate);
+
+                          if (items.length === 0) {
+                            return (
+                              <p className="text-xs text-[var(--app-text-secondary)] py-4 text-center">
+                                {selectedCalDay ? t.noEventsOnDay : t.noUpcomingDueDates}
+                              </p>
+                            );
+                          }
+
+                          return (
+                            <div className="space-y-2">
+                              {items.map((work) => (
                                 <div
                                   key={work.id}
-                                  className="p-4 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] flex items-center justify-between hover:border-[var(--app-primary)]/40 transition-colors"
+                                  className="p-3.5 rounded-xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] flex items-center justify-between hover:border-[var(--app-primary)]/40 transition-colors"
                                 >
                                   <div className="flex items-center space-x-3 min-w-0 flex-1">
                                     <div
-                                      className="w-10 h-10 rounded-xl flex items-center justify-center text-white flex-shrink-0"
+                                      className="w-8 h-8 rounded-lg flex items-center justify-center text-white flex-shrink-0"
                                       style={{ backgroundColor: activeCourseColor }}
                                     >
-                                      <span className="material-symbols-outlined text-lg">assignment</span>
+                                      <span className="material-symbols-outlined text-base">assignment</span>
                                     </div>
                                     <div className="min-w-0 flex-1">
-                                      <p className="text-sm font-semibold truncate">{work.title}</p>
-                                      <p className="text-xs text-[var(--app-text-secondary)] mt-0.5">
-                                        {hasDue && work.dueDate
+                                      <p className="text-xs sm:text-sm font-semibold truncate">{work.title}</p>
+                                      <p className="text-[11px] text-[var(--app-text-secondary)] mt-0.5">
+                                        {work.dueDate?.year
                                           ? `${t.due}: ${work.dueDate.day}/${work.dueDate.month}/${work.dueDate.year}${work.dueTime ? ` lúc ${work.dueTime.hours}:${String(work.dueTime.minutes || 0).padStart(2, '0')}` : ''}`
                                           : t.noTopic}
                                       </p>
                                     </div>
                                   </div>
-                                  <div className="flex items-center space-x-3 ml-4">
-                                    <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[var(--md-sys-color-surface-container)]">
-                                      {work.maxPoints} pts
+
+                                  <div className="flex items-center space-x-2 ml-3">
+                                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[var(--app-card-bg)] border border-[var(--app-border)]">
+                                      {work.maxPoints ?? 100} pts
                                     </span>
                                     {work.alternateLink && (
-                                      <a
-                                        href={work.alternateLink}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="p-2 rounded-full hover:bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)] hover:text-[var(--app-primary)] transition-colors"
-                                        title={t.openInClassroom}
-                                      >
-                                        <span className="material-symbols-outlined text-lg">open_in_new</span>
-                                      </a>
+                                      <md-icon-button href={work.alternateLink} target="_blank" title={t.openInClassroom}>
+                                        <span className="material-symbols-outlined text-base">open_in_new</span>
+                                      </md-icon-button>
                                     )}
                                   </div>
                                 </div>
-                              );
-                            })}
-                          </div>
-                        )}
+                              ))}
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
                   )}
 
-                  {/* TAB 5: DRIVE */}
+                  {/* TAB 5: DRIVE (Folders & Files ONLY) */}
                   {activeTabIndex === 5 && (
                     <div className="space-y-6 max-w-4xl mx-auto">
                       {/* Drive Header Card */}
@@ -2186,63 +2469,28 @@ export default function HomePage() {
                           </p>
                         </div>
                         {selectedCourse.teacherFolder?.alternateLink && (
-                          <a
+                          <md-filled-button
                             href={selectedCourse.teacherFolder.alternateLink}
                             target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center space-x-2 px-4 py-2.5 rounded-full text-xs font-semibold text-white shadow-xs hover:opacity-90 transition-opacity"
                             style={{ backgroundColor: activeCourseColor }}
                           >
-                            <span className="material-symbols-outlined text-base">cloud_download</span>
-                            <span>{t.openInGoogleDrive}</span>
-                            <span className="material-symbols-outlined text-sm">open_in_new</span>
-                          </a>
-                        )}
-                      </div>
-
-                      {/* Share with Co-Teachers Card */}
-                      <div className="p-6 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs space-y-4">
-                        <div className="flex items-start space-x-3">
-                          <span className="material-symbols-outlined text-2xl text-[var(--app-primary)] mt-0.5">share</span>
-                          <div>
-                            <h4 className="text-sm font-bold">{t.shareWithTeachersTitle}</h4>
-                            <p className="text-xs text-[var(--app-text-secondary)] mt-0.5 leading-relaxed">
-                              {t.shareWithTeachersDesc}
-                            </p>
-                          </div>
-                        </div>
-
-                        {driveShareSuccess && (
-                          <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 rounded-xl text-xs font-semibold flex items-center space-x-2">
-                            <span className="material-symbols-outlined text-base">check_circle</span>
-                            <span>{driveShareSuccess}</span>
-                          </div>
-                        )}
-
-                        <form onSubmit={handleShareDriveFolder} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
-                          <input
-                            type="email"
-                            required
-                            value={driveShareEmail}
-                            onChange={(e) => setDriveShareEmail(e.target.value)}
-                            placeholder="teacher@school.edu.vn"
-                            className="flex-1 text-sm p-3 rounded-xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] focus:outline-none focus:ring-2 focus:ring-[var(--app-primary)]"
-                          />
-                          <md-filled-button type="submit" disabled={isSharingDrive || !driveShareEmail.trim()}>
-                            <span className="material-symbols-outlined" slot="icon">person_add</span>
-                            {isSharingDrive ? t.sharing : t.shareWithTeacherBtn}
+                            <span className="material-symbols-outlined" slot="icon">cloud_download</span>
+                            {t.openInGoogleDrive}
                           </md-filled-button>
-                        </form>
+                        )}
                       </div>
 
-                      {/* Drive Files List */}
+                      {/* Drive Files & Folders List */}
                       <div className="space-y-3">
                         <div className="flex items-center justify-between">
                           <h4 className="text-sm font-bold text-[var(--app-text-secondary)] uppercase tracking-wider">
-                            {t.filesInFolder} ({driveFiles.length})
+                            {t.driveFoldersHeading} ({driveFiles.length})
                           </h4>
                           {selectedCourse.teacherFolder?.id && (
-                            <md-outlined-button onClick={() => loadDriveFiles(selectedCourse.id, selectedCourse.teacherFolder!.id!)} disabled={loadingDriveFiles}>
+                            <md-outlined-button
+                              onClick={() => loadDriveFiles(selectedCourse.id, selectedCourse.teacherFolder!.id!)}
+                              disabled={loadingDriveFiles}
+                            >
                               <span className="material-symbols-outlined" slot="icon">refresh</span>
                               {t.refreshCourses}
                             </md-outlined-button>
@@ -2253,131 +2501,415 @@ export default function HomePage() {
                           <div className="py-8 text-center"><md-circular-progress indeterminate /></div>
                         ) : driveFiles.length === 0 ? (
                           <div className="py-12 text-center text-sm text-[var(--app-text-secondary)] bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--app-border)]">
-                            <span className="material-symbols-outlined text-4xl mb-2 opacity-50 block">description</span>
-                            {t.noDriveFiles}
+                            <span className="material-symbols-outlined text-4xl mb-2 opacity-50 block">folder_open</span>
+                            {t.noDriveItemsFound}
                           </div>
                         ) : (
                           <div className="divide-y divide-[var(--app-border)] border border-[var(--app-border)] rounded-2xl bg-[var(--app-card-bg)] overflow-hidden">
-                            {driveFiles.map((file) => (
-                              <div
-                                key={file.id}
-                                className="flex items-center justify-between p-3.5 hover:bg-[var(--md-sys-color-surface-container)] transition-colors"
-                              >
-                                <div className="flex items-center space-x-3 min-w-0 flex-1">
-                                  <span className="material-symbols-outlined text-xl text-amber-500">article</span>
-                                  <div className="min-w-0 flex-1">
-                                    <p className="text-sm font-semibold truncate">{file.name}</p>
-                                    <p className="text-[11px] text-[var(--app-text-secondary)]">
-                                      {file.modifiedTime ? new Date(file.modifiedTime).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-US') : ''}
-                                    </p>
+                            {driveFiles.map((file) => {
+                              const isFolder = file.mimeType === 'application/vnd.google-apps.folder';
+                              return (
+                                <div
+                                  key={file.id}
+                                  className="flex items-center justify-between p-3.5 hover:bg-[var(--md-sys-color-surface-container)] transition-colors"
+                                >
+                                  <div className="flex items-center space-x-3 min-w-0 flex-1">
+                                    <span
+                                      className={`material-symbols-outlined text-2xl ${
+                                        isFolder ? 'text-amber-500' : 'text-blue-500'
+                                      }`}
+                                    >
+                                      {isFolder ? 'folder' : 'description'}
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                      <p className="text-sm font-semibold truncate">{file.name}</p>
+                                      <p className="text-[11px] text-[var(--app-text-secondary)]">
+                                        {file.modifiedTime ? new Date(file.modifiedTime).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-US') : ''}
+                                      </p>
+                                    </div>
                                   </div>
+                                  {file.webViewLink && (
+                                    <md-icon-button href={file.webViewLink} target="_blank" title={t.viewFile}>
+                                      <span className="material-symbols-outlined text-lg">open_in_new</span>
+                                    </md-icon-button>
+                                  )}
                                 </div>
-                                {file.webViewLink && (
-                                  <a
-                                    href={file.webViewLink}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="p-2 rounded-full hover:bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-text-secondary)] hover:text-[var(--app-primary)] transition-colors"
-                                    title={t.viewFile}
-                                  >
-                                    <span className="material-symbols-outlined text-lg">open_in_new</span>
-                                  </a>
-                                )}
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         )}
                       </div>
                     </div>
                   )}
 
-                  {/* TAB 6: SETTINGS */}
+                  {/* TAB 6: SETTINGS (3 Groups: Class Details, General, Grading) */}
                   {activeTabIndex === 6 && (
-                    <div className="space-y-6 max-w-4xl mx-auto">
-                      {/* Class Info Box */}
-                      <div className="p-6 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs space-y-4">
-                        <h4 className="text-base font-bold flex items-center space-x-2">
-                          <span className="material-symbols-outlined text-xl" style={{ color: activeCourseColor }}>info</span>
-                          <span>{t.classDetails}</span>
-                        </h4>
+                    <div className="space-y-8 max-w-4xl mx-auto">
+                      {settingsSuccessMessage && (
+                        <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-sm font-semibold flex items-center space-x-2">
+                          <span className="material-symbols-outlined">check_circle</span>
+                          <span>{settingsSuccessMessage}</span>
+                        </div>
+                      )}
+
+                      {/* GROUP 1: CLASS DETAILS */}
+                      <div className="p-6 rounded-3xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs space-y-5">
+                        <div className="flex items-center justify-between pb-3 border-b border-[var(--app-border)]">
+                          <div>
+                            <h4 className="text-base font-bold flex items-center space-x-2">
+                              <span className="material-symbols-outlined text-xl" style={{ color: activeCourseColor }}>info</span>
+                              <span>{t.classDetailsGroup}</span>
+                            </h4>
+                            <p className="text-xs text-[var(--app-text-secondary)] mt-0.5">
+                              {t.settingsSubtitle}
+                            </p>
+                          </div>
+                          <md-filled-button
+                            onClick={handleSaveClassDetails}
+                            disabled={isSavingSettings}
+                            style={{ backgroundColor: activeCourseColor }}
+                          >
+                            <span className="material-symbols-outlined" slot="icon">
+                              {isSavingSettings ? 'sync' : 'save'}
+                            </span>
+                            {isSavingSettings ? t.savingClassDetails : t.saveClassDetails}
+                          </md-filled-button>
+                        </div>
+
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <div>
-                            <label className="text-xs font-semibold text-[var(--app-text-secondary)] block mb-1">{t.className}</label>
-                            <input type="text" readOnly value={selectedCourse.name} className="w-full text-sm p-3 rounded-xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] opacity-90" />
+                          <div className="sm:col-span-2">
+                            <md-outlined-text-field
+                              label={t.className}
+                              value={settingsName}
+                              onInput={(e: any) => setSettingsName(e.target.value)}
+                              required
+                              style={{ width: '100%' }}
+                            />
                           </div>
-                          <div>
-                            <label className="text-xs font-semibold text-[var(--app-text-secondary)] block mb-1">{t.classSection}</label>
-                            <input type="text" readOnly value={selectedCourse.section || '—'} className="w-full text-sm p-3 rounded-xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] opacity-90" />
+
+                          <div className="sm:col-span-2">
+                            <md-outlined-text-field
+                              type="textarea"
+                              rows={3}
+                              label={t.classDescription}
+                              value={settingsDescription}
+                              onInput={(e: any) => setSettingsDescription(e.target.value)}
+                              style={{ width: '100%' }}
+                            />
                           </div>
+
                           <div>
-                            <label className="text-xs font-semibold text-[var(--app-text-secondary)] block mb-1">{t.classRoom}</label>
-                            <input type="text" readOnly value={selectedCourse.room || '—'} className="w-full text-sm p-3 rounded-xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] opacity-90" />
+                            <md-outlined-text-field
+                              label={t.classSection}
+                              value={settingsSection}
+                              onInput={(e: any) => setSettingsSection(e.target.value)}
+                              style={{ width: '100%' }}
+                            />
                           </div>
+
                           <div>
-                            <label className="text-xs font-semibold text-[var(--app-text-secondary)] block mb-1">{t.inviteCode}</label>
-                            <div className="flex items-center space-x-2">
-                              <input type="text" readOnly value={selectedCourse.enrollmentCode || '—'} className="flex-1 text-sm font-mono font-bold p-3 rounded-xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] opacity-90" />
+                            <md-outlined-select
+                              label={t.classLevels}
+                              value={settingsLevel}
+                              onChange={(e: any) => setSettingsLevel(e.target.value)}
+                              style={{ width: '100%' }}
+                            >
+                              <md-select-option value="All Levels">
+                                <div slot="headline">All Levels (Mọi trình độ)</div>
+                              </md-select-option>
+                              <md-select-option value="Beginner">
+                                <div slot="headline">Beginner (Sơ cấp)</div>
+                              </md-select-option>
+                              <md-select-option value="Intermediate">
+                                <div slot="headline">Intermediate (Trung cấp)</div>
+                              </md-select-option>
+                              <md-select-option value="Advanced">
+                                <div slot="headline">Advanced (Cao cấp)</div>
+                              </md-select-option>
+                            </md-outlined-select>
+                          </div>
+
+                          <div>
+                            <md-outlined-text-field
+                              label={t.classSubject}
+                              value={settingsSubject}
+                              onInput={(e: any) => setSettingsSubject(e.target.value)}
+                              style={{ width: '100%' }}
+                            />
+                          </div>
+
+                          <div>
+                            <md-outlined-text-field
+                              label={t.classRoom}
+                              supportingText={t.roomMeetHint}
+                              value={settingsRoom}
+                              onInput={(e: any) => setSettingsRoom(e.target.value)}
+                              style={{ width: '100%' }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* GROUP 2: GENERAL */}
+                      <div className="p-6 rounded-3xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs space-y-6">
+                        <h4 className="text-base font-bold flex items-center space-x-2 pb-3 border-b border-[var(--app-border)]">
+                          <span className="material-symbols-outlined text-xl" style={{ color: activeCourseColor }}>tune</span>
+                          <span>{t.generalGroup}</span>
+                        </h4>
+
+                        {/* Invite Codes */}
+                        <div className="space-y-3">
+                          <h5 className="text-xs font-bold uppercase tracking-wider text-[var(--app-text-secondary)]">
+                            {t.inviteCodesHeading}
+                          </h5>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div className="p-4 rounded-2xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] flex items-center justify-between">
+                              <div>
+                                <span className="text-[11px] text-[var(--app-text-secondary)] block font-medium">{t.inviteCodeLabel}</span>
+                                <span className="font-mono text-base font-bold tracking-wider">{selectedCourse.enrollmentCode || '—'}</span>
+                              </div>
                               {selectedCourse.enrollmentCode && (
                                 <md-outlined-button onClick={() => handleCopyCode(selectedCourse.enrollmentCode!)}>
                                   <span className="material-symbols-outlined" slot="icon">{codeCopied ? 'check' : 'content_copy'}</span>
-                                  {codeCopied ? 'Done' : 'Copy'}
+                                  {codeCopied ? 'Copied' : 'Copy'}
+                                </md-outlined-button>
+                              )}
+                            </div>
+
+                            <div className="p-4 rounded-2xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] flex items-center justify-between">
+                              <div className="min-w-0 flex-1 pr-2">
+                                <span className="text-[11px] text-[var(--app-text-secondary)] block font-medium">{t.inviteLink}</span>
+                                <span className="text-xs truncate block font-mono text-[var(--app-text-secondary)]">
+                                  {selectedCourse.enrollmentCode ? `https://classroom.google.com/c/${selectedCourse.id}?cjc=${selectedCourse.enrollmentCode}` : '—'}
+                                </span>
+                              </div>
+                              {selectedCourse.enrollmentCode && (
+                                <md-outlined-button onClick={() => handleCopyInviteLink(`https://classroom.google.com/c/${selectedCourse.id}?cjc=${selectedCourse.enrollmentCode}`)}>
+                                  <span className="material-symbols-outlined" slot="icon">{linkCopied ? 'check' : 'link'}</span>
+                                  {linkCopied ? 'Copied' : 'Copy'}
                                 </md-outlined-button>
                               )}
                             </div>
                           </div>
                         </div>
+
+                        <md-divider />
+
+                        {/* Stream and Classwork */}
+                        <div className="space-y-4">
+                          <h5 className="text-xs font-bold uppercase tracking-wider text-[var(--app-text-secondary)]">
+                            {t.streamAndClassworkHeading}
+                          </h5>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                              <md-outlined-select
+                                label={t.streamPermissionsLabel}
+                                value={streamPermissions}
+                                onChange={(e: any) => setStreamPermissions(e.target.value)}
+                                style={{ width: '100%' }}
+                              >
+                                <md-select-option value="POST_AND_COMMENT">
+                                  <div slot="headline">{t.streamPermStudentsCanPost}</div>
+                                </md-select-option>
+                                <md-select-option value="COMMENT_ONLY">
+                                  <div slot="headline">{t.streamPermStudentsCanComment}</div>
+                                </md-select-option>
+                                <md-select-option value="TEACHER_ONLY">
+                                  <div slot="headline">{t.streamPermTeachersOnly}</div>
+                                </md-select-option>
+                              </md-outlined-select>
+                            </div>
+
+                            <div>
+                              <md-outlined-select
+                                label={t.classworkOnStreamLabel}
+                                value={classworkOnStream}
+                                onChange={(e: any) => setClassworkOnStream(e.target.value)}
+                                style={{ width: '100%' }}
+                              >
+                                <md-select-option value="CONDENSED">
+                                  <div slot="headline">{t.classworkCondensed}</div>
+                                </md-select-option>
+                                <md-select-option value="DETAILED">
+                                  <div slot="headline">{t.classworkDetailed}</div>
+                                </md-select-option>
+                                <md-select-option value="HIDE">
+                                  <div slot="headline">{t.classworkHide}</div>
+                                </md-select-option>
+                              </md-outlined-select>
+                            </div>
+                          </div>
+                        </div>
+
+                        <md-divider />
+
+                        {/* Theme Color in Settings */}
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <h5 className="text-xs font-bold uppercase tracking-wider text-[var(--app-text-secondary)]">
+                                {t.courseColorTheme}
+                              </h5>
+                              <p className="text-xs text-[var(--app-text-secondary)] mt-0.5">{t.chooseColorForClass}</p>
+                            </div>
+                            <div className="w-7 h-7 rounded-full border-2 border-white shadow-xs" style={{ backgroundColor: activeCourseColor }} />
+                          </div>
+
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            {PRESET_COURSE_COLORS.map((preset) => (
+                              <div
+                                key={preset.hex}
+                                onClick={() => saveCourseColor(preset.hex)}
+                                className={`w-8 h-8 rounded-full cursor-pointer transition-transform flex items-center justify-center ${
+                                  activeCourseColor.toLowerCase() === preset.hex.toLowerCase()
+                                    ? 'ring-3 ring-offset-2 ring-[var(--app-primary)] scale-110'
+                                    : 'hover:scale-105'
+                                }`}
+                                style={{ backgroundColor: preset.hex }}
+                                title={preset.name}
+                              >
+                                {activeCourseColor.toLowerCase() === preset.hex.toLowerCase() && (
+                                  <span className="material-symbols-outlined text-white text-sm">check</span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
                       </div>
 
-                      {/* Course Theme Color Box */}
-                      <div className="p-6 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs space-y-4">
-                        <div className="flex items-center justify-between">
+                      {/* GROUP 3: GRADING */}
+                      <div className="p-6 rounded-3xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs space-y-6">
+                        <div className="flex items-center justify-between pb-3 border-b border-[var(--app-border)]">
                           <div>
                             <h4 className="text-base font-bold flex items-center space-x-2">
-                              <span className="material-symbols-outlined text-xl" style={{ color: activeCourseColor }}>palette</span>
-                              <span>{t.courseColorTheme}</span>
+                              <span className="material-symbols-outlined text-xl" style={{ color: activeCourseColor }}>grade</span>
+                              <span>{t.gradingGroup}</span>
                             </h4>
-                            <p className="text-xs text-[var(--app-text-secondary)] mt-0.5">{t.chooseColorForClass}</p>
+                            <p className="text-xs text-[var(--app-text-secondary)] mt-0.5">
+                              {t.gradeCalculationHeading} &amp; {t.gradeCategoriesHeading}
+                            </p>
                           </div>
-                          <div className="w-8 h-8 rounded-full border-2 border-white shadow-sm ring-1 ring-[var(--app-border)]" style={{ backgroundColor: activeCourseColor }} />
-                        </div>
-                        <div className="flex flex-wrap gap-2.5 pt-2">
-                          {PRESET_COURSE_COLORS.map((preset) => (
-                            <button
-                              key={preset.hex}
-                              onClick={() => saveCourseColor(preset.hex)}
-                              className={`w-9 h-9 rounded-full transition-transform flex items-center justify-center ${
-                                activeCourseColor.toLowerCase() === preset.hex.toLowerCase()
-                                  ? 'ring-4 ring-offset-2 ring-[var(--app-primary)] scale-110'
-                                  : 'hover:scale-105'
-                              }`}
-                              style={{ backgroundColor: preset.hex }}
-                              title={preset.name}
-                            >
-                              {activeCourseColor.toLowerCase() === preset.hex.toLowerCase() && (
-                                <span className="material-symbols-outlined text-white text-base">check</span>
-                              )}
-                            </button>
-                          ))}
-                        </div>
-                        <div className="flex items-center space-x-3 pt-3 border-t border-[var(--app-border)]">
-                          <input
-                            type="color"
-                            value={customColorInput}
-                            onChange={(e) => setCustomColorInput(e.target.value)}
-                            className="w-10 h-10 rounded-xl cursor-pointer border border-[var(--app-border)] p-1 bg-[var(--md-sys-color-surface-container)]"
-                          />
-                          <input
-                            type="text"
-                            value={customColorInput}
-                            onChange={(e) => setCustomColorInput(e.target.value)}
-                            placeholder="#1967d2"
-                            className="w-32 text-sm font-mono p-2.5 rounded-xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)]"
-                          />
-                          <md-filled-button onClick={() => saveCourseColor(customColorInput)}>
-                            {t.applyColor}
+                          <md-filled-button
+                            onClick={handleSaveGradingSettings}
+                            style={{ backgroundColor: activeCourseColor }}
+                          >
+                            <span className="material-symbols-outlined" slot="icon">save</span>
+                            {t.saveSettings}
                           </md-filled-button>
-                          <md-text-button onClick={resetCourseColor}>
-                            {t.resetColor}
+                        </div>
+
+                        {/* Draft Grade for Missing Assignments */}
+                        <div className="p-4 rounded-2xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] flex items-center justify-between gap-4">
+                          <div>
+                            <h5 className="text-xs font-bold uppercase tracking-wider text-[var(--app-text-secondary)]">
+                              {t.draftGradeMissingHeading}
+                            </h5>
+                            <p className="text-xs text-[var(--app-text-secondary)] mt-0.5">
+                              {t.applyDraftZero}
+                            </p>
+                          </div>
+                          <md-switch
+                            selected={draftZeroForMissing}
+                            onChange={(e: any) => setDraftZeroForMissing(e.target.selected)}
+                          />
+                        </div>
+
+                        {/* Overall Grade Calculation */}
+                        <div className="space-y-4">
+                          <h5 className="text-xs font-bold uppercase tracking-wider text-[var(--app-text-secondary)]">
+                            {t.gradeCalculationHeading}
+                          </h5>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                              <md-outlined-select
+                                label={t.gradeCalculationHeading}
+                                value={gradeCalculationType}
+                                onChange={(e: any) => setGradeCalculationType(e.target.value)}
+                                style={{ width: '100%' }}
+                              >
+                                <md-select-option value="NONE">
+                                  <div slot="headline">{t.gradeCalcNone}</div>
+                                </md-select-option>
+                                <md-select-option value="TOTAL_POINTS">
+                                  <div slot="headline">{t.gradeCalcTotalPoints}</div>
+                                </md-select-option>
+                                <md-select-option value="WEIGHTED_CATEGORIES">
+                                  <div slot="headline">{t.gradeCalcWeighted}</div>
+                                </md-select-option>
+                              </md-outlined-select>
+                            </div>
+
+                            <div className="p-3 rounded-2xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] flex items-center justify-between">
+                              <span className="text-xs font-semibold">{t.showOverallGradeToStudents}</span>
+                              <md-switch
+                                selected={showOverallGrade}
+                                onChange={(e: any) => setShowOverallGrade(e.target.selected)}
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Grade Categories */}
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between">
+                            <h5 className="text-xs font-bold uppercase tracking-wider text-[var(--app-text-secondary)]">
+                              {t.gradeCategoriesHeading}
+                            </h5>
+                            <span className="text-xs font-semibold text-[var(--app-text-secondary)]">
+                              Total weight:{' '}
+                              <strong className={gradeCategories.reduce((acc, c) => acc + c.weight, 0) === 100 ? 'text-emerald-600' : 'text-amber-500'}>
+                                {gradeCategories.reduce((acc, c) => acc + c.weight, 0)}%
+                              </strong>
+                            </span>
+                          </div>
+
+                          <div className="space-y-2">
+                            {gradeCategories.map((cat, idx) => (
+                              <div key={idx} className="flex items-center space-x-2">
+                                <div className="flex-1">
+                                  <md-outlined-text-field
+                                    label={t.gradeCategoryName}
+                                    value={cat.name}
+                                    onInput={(e: any) => {
+                                      const updated = [...gradeCategories];
+                                      updated[idx].name = e.target.value;
+                                      setGradeCategories(updated);
+                                    }}
+                                    style={{ width: '100%' }}
+                                  />
+                                </div>
+                                <div className="w-28">
+                                  <md-outlined-text-field
+                                    type="number"
+                                    min="0"
+                                    max="100"
+                                    label={t.gradeCategoryWeight}
+                                    value={cat.weight}
+                                    onInput={(e: any) => {
+                                      const updated = [...gradeCategories];
+                                      updated[idx].weight = Number(e.target.value);
+                                      setGradeCategories(updated);
+                                    }}
+                                    style={{ width: '100%' }}
+                                  />
+                                </div>
+                                {gradeCategories.length > 1 && (
+                                  <md-icon-button
+                                    onClick={() => setGradeCategories(gradeCategories.filter((_, i) => i !== idx))}
+                                    title="Delete category"
+                                  >
+                                    <span className="material-symbols-outlined text-red-500">close</span>
+                                  </md-icon-button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+
+                          <md-text-button
+                            onClick={() => setGradeCategories([...gradeCategories, { name: 'New Category', weight: 10 }])}
+                          >
+                            <span className="material-symbols-outlined" slot="icon">add</span>
+                            {t.addGradeCategory}
                           </md-text-button>
                         </div>
                       </div>
@@ -2593,7 +3125,7 @@ export default function HomePage() {
       {/* Footer */}
       <footer className="border-t border-[var(--app-border)] bg-[var(--app-card-bg)] py-6 mt-auto">
         <div className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-[var(--app-text-secondary)] gap-4">
-          <div>© {new Date().getFullYear()} Vietnamese with Ryan. {t.appSubtitle}</div>
+          <div>© {new Date().getFullYear()} Vietnamese with Ryan</div>
           <div className="flex items-center space-x-6 font-semibold">
             <a href="/terms" className="hover:underline">{t.terms}</a>
             <a href="/privacy" className="hover:underline">{t.privacy}</a>
@@ -2609,7 +3141,7 @@ export default function HomePage() {
         </div>
       </footer>
 
-      {/* MODAL 1: CREATE ACTIVITY (All types) */}
+      {/* MODAL 1: CREATE ACTIVITY (All types - MD3 Only) */}
       {createModalType && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-[var(--app-card-bg)] rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-[var(--app-border)] max-h-[90vh] overflow-y-auto">
@@ -2636,11 +3168,9 @@ export default function HomePage() {
               {/* Reuse selection */}
               {createModalType === 'REUSE' && (
                 <div>
-                  <label className="block text-xs font-bold mb-1 text-[var(--app-text-secondary)]">
-                    {t.reusePost}
-                  </label>
-                  <select
-                    onChange={(e) => {
+                  <md-outlined-select
+                    label={t.reusePost}
+                    onChange={(e: any) => {
                       const found = coursework.find((w) => w.id === e.target.value);
                       if (found) {
                         setFormTitle(`${found.title} (Copy)`);
@@ -2649,45 +3179,43 @@ export default function HomePage() {
                         setFormTopicId(found.topicId || '');
                       }
                     }}
-                    className="w-full px-3 py-2 text-xs border border-[var(--app-border)] rounded-xl bg-[var(--app-card-bg)]"
+                    style={{ width: '100%' }}
                   >
-                    <option value="">-- Choose item to duplicate --</option>
+                    <md-select-option value="">
+                      <div slot="headline">-- Choose item to duplicate --</div>
+                    </md-select-option>
                     {coursework.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.title}
-                      </option>
+                      <md-select-option key={w.id} value={w.id}>
+                        <div slot="headline">{w.title}</div>
+                      </md-select-option>
                     ))}
-                  </select>
+                  </md-outlined-select>
                 </div>
               )}
 
               {/* Title Input */}
               <div>
-                <label className="block text-xs font-bold mb-1 text-[var(--app-text-secondary)]">
-                  {t.titleLabel}
-                </label>
-                <input
-                  type="text"
+                <md-outlined-text-field
+                  label={t.titleLabel}
                   required
                   value={formTitle}
-                  onChange={(e) => setFormTitle(e.target.value)}
+                  onInput={(e: any) => setFormTitle(e.target.value)}
                   placeholder={t.titlePlaceholder}
-                  className="w-full px-3.5 py-2.5 text-sm border border-[var(--app-border)] rounded-xl bg-[var(--app-card-bg)] text-[var(--app-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]"
+                  style={{ width: '100%' }}
                 />
               </div>
 
               {/* Description */}
               {createModalType !== 'TOPIC' && (
                 <div>
-                  <label className="block text-xs font-bold mb-1 text-[var(--app-text-secondary)]">
-                    {t.descLabel}
-                  </label>
-                  <textarea
+                  <md-outlined-text-field
+                    type="textarea"
                     rows={3}
+                    label={t.descLabel}
                     value={formDescription}
-                    onChange={(e) => setFormDescription(e.target.value)}
+                    onInput={(e: any) => setFormDescription(e.target.value)}
                     placeholder={t.descPlaceholder}
-                    className="w-full px-3.5 py-2.5 text-sm border border-[var(--app-border)] rounded-xl bg-[var(--app-card-bg)] text-[var(--app-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]"
+                    style={{ width: '100%' }}
                   />
                 </div>
               )}
@@ -2697,36 +3225,34 @@ export default function HomePage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {createModalType !== 'MATERIAL' && (
                     <div>
-                      <label className="block text-xs font-bold mb-1 text-[var(--app-text-secondary)]">
-                        {t.pointsLabel}
-                      </label>
-                      <input
+                      <md-outlined-text-field
                         type="number"
                         min="0"
                         max="1000"
+                        label={t.pointsLabel}
                         value={formMaxPoints}
-                        onChange={(e) => setFormMaxPoints(Number(e.target.value))}
-                        className="w-full px-3.5 py-2.5 text-sm border border-[var(--app-border)] rounded-xl bg-[var(--app-card-bg)] text-[var(--app-text-primary)]"
+                        onInput={(e: any) => setFormMaxPoints(Number(e.target.value))}
+                        style={{ width: '100%' }}
                       />
                     </div>
                   )}
 
-                  <div>
-                    <label className="block text-xs font-bold mb-1 text-[var(--app-text-secondary)]">
-                      {t.topicLabel}
-                    </label>
-                    <select
+                  <div className={createModalType === 'MATERIAL' ? 'sm:col-span-2' : ''}>
+                    <md-outlined-select
+                      label={t.topicLabel}
                       value={formTopicId}
-                      onChange={(e) => setFormTopicId(e.target.value)}
-                      className="w-full px-3.5 py-2.5 text-sm border border-[var(--app-border)] rounded-xl bg-[var(--app-card-bg)] text-[var(--app-text-primary)]"
+                      onChange={(e: any) => setFormTopicId(e.target.value)}
+                      style={{ width: '100%' }}
                     >
-                      <option value="">{t.chooseTopicPlaceholder}</option>
+                      <md-select-option value="">
+                        <div slot="headline">{t.chooseTopicPlaceholder}</div>
+                      </md-select-option>
                       {topics.map((tp) => (
-                        <option key={tp.id} value={tp.id}>
-                          {tp.name}
-                        </option>
+                        <md-select-option key={tp.id} value={tp.id}>
+                          <div slot="headline">{tp.name}</div>
+                        </md-select-option>
                       ))}
-                    </select>
+                    </md-outlined-select>
                   </div>
                 </div>
               )}
@@ -2735,28 +3261,32 @@ export default function HomePage() {
               {createModalType === 'QUESTION' && (
                 <div className="space-y-3 pt-2 border-t border-[var(--app-border)]">
                   <div>
-                    <label className="block text-xs font-bold mb-1 text-[var(--app-text-secondary)]">
+                    <label className="block text-xs font-bold mb-2 text-[var(--app-text-secondary)]">
                       {t.questionTypeLabel}
                     </label>
-                    <div className="flex items-center space-x-4">
-                      <label className="flex items-center space-x-2 text-xs cursor-pointer">
-                        <input
-                          type="radio"
+                    <div className="flex items-center space-x-6">
+                      <div
+                        className="flex items-center space-x-2 cursor-pointer"
+                        onClick={() => setFormQuestionType('SHORT_ANSWER_QUESTION')}
+                      >
+                        <md-radio
                           name="qType"
                           checked={formQuestionType === 'SHORT_ANSWER_QUESTION'}
                           onChange={() => setFormQuestionType('SHORT_ANSWER_QUESTION')}
                         />
-                        <span>{t.shortAnswer}</span>
-                      </label>
-                      <label className="flex items-center space-x-2 text-xs cursor-pointer">
-                        <input
-                          type="radio"
+                        <span className="text-xs font-medium">{t.shortAnswer}</span>
+                      </div>
+                      <div
+                        className="flex items-center space-x-2 cursor-pointer"
+                        onClick={() => setFormQuestionType('MULTIPLE_CHOICE_QUESTION')}
+                      >
+                        <md-radio
                           name="qType"
                           checked={formQuestionType === 'MULTIPLE_CHOICE_QUESTION'}
                           onChange={() => setFormQuestionType('MULTIPLE_CHOICE_QUESTION')}
                         />
-                        <span>{t.multipleChoice}</span>
-                      </label>
+                        <span className="text-xs font-medium">{t.multipleChoice}</span>
+                      </div>
                     </div>
                   </div>
 
@@ -2767,34 +3297,33 @@ export default function HomePage() {
                       </label>
                       {formChoices.map((choice, idx) => (
                         <div key={idx} className="flex items-center space-x-2">
-                          <input
-                            type="text"
-                            value={choice}
-                            onChange={(e) => {
-                              const updated = [...formChoices];
-                              updated[idx] = e.target.value;
-                              setFormChoices(updated);
-                            }}
-                            className="flex-1 px-3 py-1.5 text-xs border border-[var(--app-border)] rounded-lg bg-[var(--app-card-bg)]"
-                          />
+                          <div className="flex-1">
+                            <md-outlined-text-field
+                              value={choice}
+                              onInput={(e: any) => {
+                                const updated = [...formChoices];
+                                updated[idx] = e.target.value;
+                                setFormChoices(updated);
+                              }}
+                              style={{ width: '100%' }}
+                            />
+                          </div>
                           {formChoices.length > 2 && (
-                            <button
-                              type="button"
+                            <md-icon-button
                               onClick={() => setFormChoices(formChoices.filter((_, i) => i !== idx))}
-                              className="text-red-500 p-1"
+                              title="Delete choice"
                             >
-                              <span className="material-symbols-outlined text-base">close</span>
-                            </button>
+                              <span className="material-symbols-outlined text-red-500">close</span>
+                            </md-icon-button>
                           )}
                         </div>
                       ))}
-                      <button
-                        type="button"
+                      <md-text-button
                         onClick={() => setFormChoices([...formChoices, `Option ${formChoices.length + 1}`])}
-                        className="text-xs font-bold text-[var(--md-sys-color-primary)] hover:underline"
                       >
+                        <span className="material-symbols-outlined" slot="icon">add</span>
                         {t.addChoice}
-                      </button>
+                      </md-text-button>
                     </div>
                   )}
                 </div>
@@ -2803,15 +3332,13 @@ export default function HomePage() {
               {/* Link Attachment for Quiz & Material */}
               {(createModalType === 'QUIZ' || createModalType === 'MATERIAL') && (
                 <div>
-                  <label className="block text-xs font-bold mb-1 text-[var(--app-text-secondary)]">
-                    {t.linkAttachmentLabel}
-                  </label>
-                  <input
+                  <md-outlined-text-field
                     type="url"
+                    label={t.linkAttachmentLabel}
                     value={formLink}
-                    onChange={(e) => setFormLink(e.target.value)}
+                    onInput={(e: any) => setFormLink(e.target.value)}
                     placeholder="https://docs.google.com/forms/..."
-                    className="w-full px-3.5 py-2.5 text-xs border border-[var(--app-border)] rounded-xl bg-[var(--app-card-bg)] text-[var(--app-text-primary)]"
+                    style={{ width: '100%' }}
                   />
                 </div>
               )}
@@ -2834,7 +3361,7 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* MODAL 2: EDIT ACTIVITY */}
+      {/* MODAL 2: EDIT ACTIVITY (MD3 Only) */}
       {editingItem && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-[var(--app-card-bg)] rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-[var(--app-border)]">
@@ -2850,28 +3377,24 @@ export default function HomePage() {
 
             <form onSubmit={handleEditSubmit} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold mb-1 text-[var(--app-text-secondary)]">
-                  {t.titleLabel}
-                </label>
-                <input
-                  type="text"
+                <md-outlined-text-field
+                  label={t.titleLabel}
                   required
                   value={formTitle}
-                  onChange={(e) => setFormTitle(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm border border-[var(--app-border)] rounded-xl bg-[var(--app-card-bg)]"
+                  onInput={(e: any) => setFormTitle(e.target.value)}
+                  style={{ width: '100%' }}
                 />
               </div>
 
               {editingItem.type !== 'topic' && (
                 <div>
-                  <label className="block text-xs font-bold mb-1 text-[var(--app-text-secondary)]">
-                    {t.descLabel}
-                  </label>
-                  <textarea
+                  <md-outlined-text-field
+                    type="textarea"
                     rows={3}
+                    label={t.descLabel}
                     value={formDescription}
-                    onChange={(e) => setFormDescription(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm border border-[var(--app-border)] rounded-xl bg-[var(--app-card-bg)]"
+                    onInput={(e: any) => setFormDescription(e.target.value)}
+                    style={{ width: '100%' }}
                   />
                 </div>
               )}
@@ -2880,36 +3403,34 @@ export default function HomePage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {editingItem.type !== 'material' && (
                     <div>
-                      <label className="block text-xs font-bold mb-1 text-[var(--app-text-secondary)]">
-                        {t.pointsLabel}
-                      </label>
-                      <input
+                      <md-outlined-text-field
                         type="number"
                         min="0"
                         max="1000"
+                        label={t.pointsLabel}
                         value={formMaxPoints}
-                        onChange={(e) => setFormMaxPoints(Number(e.target.value))}
-                        className="w-full px-3.5 py-2.5 text-sm border border-[var(--app-border)] rounded-xl bg-[var(--app-card-bg)]"
+                        onInput={(e: any) => setFormMaxPoints(Number(e.target.value))}
+                        style={{ width: '100%' }}
                       />
                     </div>
                   )}
 
-                  <div>
-                    <label className="block text-xs font-bold mb-1 text-[var(--app-text-secondary)]">
-                      {t.topicLabel}
-                    </label>
-                    <select
+                  <div className={editingItem.type === 'material' ? 'sm:col-span-2' : ''}>
+                    <md-outlined-select
+                      label={t.topicLabel}
                       value={formTopicId}
-                      onChange={(e) => setFormTopicId(e.target.value)}
-                      className="w-full px-3.5 py-2.5 text-sm border border-[var(--app-border)] rounded-xl bg-[var(--app-card-bg)]"
+                      onChange={(e: any) => setFormTopicId(e.target.value)}
+                      style={{ width: '100%' }}
                     >
-                      <option value="">{t.chooseTopicPlaceholder}</option>
+                      <md-select-option value="">
+                        <div slot="headline">{t.chooseTopicPlaceholder}</div>
+                      </md-select-option>
                       {topics.map((tp) => (
-                        <option key={tp.id} value={tp.id}>
-                          {tp.name}
-                        </option>
+                        <md-select-option key={tp.id} value={tp.id}>
+                          <div slot="headline">{tp.name}</div>
+                        </md-select-option>
                       ))}
-                    </select>
+                    </md-outlined-select>
                   </div>
                 </div>
               )}
@@ -2931,7 +3452,7 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* MODAL 3: COURSE THEME COLOR PICKER */}
+      {/* MODAL 3: COURSE THEME COLOR PICKER (MD3 Only) */}
       {showColorPickerModal && selectedCourse && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-[var(--app-card-bg)] rounded-3xl max-w-md w-full p-6 shadow-2xl border border-[var(--app-border)]">
@@ -2957,10 +3478,10 @@ export default function HomePage() {
                 </label>
                 <div className="grid grid-cols-5 gap-2.5">
                   {PRESET_COURSE_COLORS.map((preset) => (
-                    <button
+                    <div
                       key={preset.hex}
                       onClick={() => setCustomColorInput(preset.hex)}
-                      className={`h-9 rounded-xl flex items-center justify-center transition-transform hover:scale-105 ${
+                      className={`h-9 rounded-xl flex items-center justify-center cursor-pointer transition-transform hover:scale-105 ${
                         customColorInput.toLowerCase() === preset.hex.toLowerCase()
                           ? 'ring-2 ring-offset-2 ring-black dark:ring-white scale-105'
                           : ''
@@ -2971,31 +3492,20 @@ export default function HomePage() {
                       {customColorInput.toLowerCase() === preset.hex.toLowerCase() && (
                         <span className="material-symbols-outlined text-white text-base">check</span>
                       )}
-                    </button>
+                    </div>
                   ))}
                 </div>
               </div>
 
               {/* Custom HEX Input */}
               <div>
-                <label className="block text-xs font-bold mb-1 text-[var(--app-text-secondary)]">
-                  {t.customHexColor}
-                </label>
-                <div className="flex items-center space-x-2">
-                  <input
-                    type="color"
-                    value={customColorInput}
-                    onChange={(e) => setCustomColorInput(e.target.value)}
-                    className="w-10 h-10 rounded-xl cursor-pointer border border-[var(--app-border)] p-0.5 bg-transparent"
-                  />
-                  <input
-                    type="text"
-                    value={customColorInput}
-                    onChange={(e) => setCustomColorInput(e.target.value)}
-                    placeholder="#1967d2"
-                    className="flex-1 px-3.5 py-2 text-sm border border-[var(--app-border)] rounded-xl bg-[var(--app-card-bg)] font-mono uppercase"
-                  />
-                </div>
+                <md-outlined-text-field
+                  label={t.customHexColor}
+                  value={customColorInput}
+                  onInput={(e: any) => setCustomColorInput(e.target.value)}
+                  placeholder="#1967d2"
+                  style={{ width: '100%' }}
+                />
               </div>
 
               {/* Actions */}
@@ -3020,7 +3530,7 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* MODAL 4: CREATE TEMPLATE COURSE */}
+      {/* MODAL 4: CREATE TEMPLATE COURSE (MD3 Only) */}
       {showCreateTemplateModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-[var(--app-card-bg)] rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-[var(--app-border)] max-h-[90vh] overflow-y-auto">
@@ -3036,57 +3546,47 @@ export default function HomePage() {
 
             <form onSubmit={handleCreateTemplate} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold mb-1 text-[var(--app-text-secondary)]">
-                  {t.className} *
-                </label>
-                <input
-                  type="text"
+                <md-outlined-text-field
+                  label={`${t.className} *`}
                   required
                   value={tmplTitle}
-                  onChange={(e) => setTmplTitle(e.target.value)}
+                  onInput={(e: any) => setTmplTitle(e.target.value)}
                   placeholder="Ví dụ: Tiếng Việt Sơ Cấp 1"
-                  className="w-full px-3.5 py-2.5 text-sm border border-[var(--app-border)] rounded-xl bg-[var(--app-card-bg)] text-[var(--app-text-primary)]"
+                  style={{ width: '100%' }}
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold mb-1 text-[var(--app-text-secondary)]">
-                    Mã khóa học (Code)
-                  </label>
-                  <input
-                    type="text"
+                  <md-outlined-text-field
+                    label="Mã khóa học (Code)"
                     value={tmplCode}
-                    onChange={(e) => setTmplCode(e.target.value)}
+                    onInput={(e: any) => setTmplCode(e.target.value)}
                     placeholder="VWR-BEG-01"
-                    className="w-full px-3.5 py-2.5 text-sm border border-[var(--app-border)] rounded-xl bg-[var(--app-card-bg)] text-[var(--app-text-primary)] uppercase font-mono"
+                    style={{ width: '100%' }}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold mb-1 text-[var(--app-text-secondary)]">
-                    {t.classSection}
-                  </label>
-                  <input
-                    type="text"
+                  <md-outlined-text-field
+                    label={t.classSection}
                     value={tmplSection}
-                    onChange={(e) => setTmplSection(e.target.value)}
+                    onInput={(e: any) => setTmplSection(e.target.value)}
                     placeholder="Học kỳ 1"
-                    className="w-full px-3.5 py-2.5 text-sm border border-[var(--app-border)] rounded-xl bg-[var(--app-card-bg)] text-[var(--app-text-primary)]"
+                    style={{ width: '100%' }}
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold mb-1 text-[var(--app-text-secondary)]">
-                  {t.descLabel}
-                </label>
-                <textarea
+                <md-outlined-text-field
+                  type="textarea"
                   rows={3}
+                  label={t.descLabel}
                   value={tmplDescription}
-                  onChange={(e) => setTmplDescription(e.target.value)}
+                  onInput={(e: any) => setTmplDescription(e.target.value)}
                   placeholder="Mô tả giáo trình và nội dung khóa học..."
-                  className="w-full px-3.5 py-2.5 text-sm border border-[var(--app-border)] rounded-xl bg-[var(--app-card-bg)] text-[var(--app-text-primary)]"
+                  style={{ width: '100%' }}
                 />
               </div>
 
@@ -3096,11 +3596,10 @@ export default function HomePage() {
                 </label>
                 <div className="flex flex-wrap gap-2">
                   {PRESET_COURSE_COLORS.map((preset) => (
-                    <button
+                    <div
                       key={preset.hex}
-                      type="button"
                       onClick={() => setTmplColor(preset.hex)}
-                      className={`w-8 h-8 rounded-full flex items-center justify-center transition-transform ${
+                      className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-transform ${
                         tmplColor.toLowerCase() === preset.hex.toLowerCase()
                           ? 'ring-2 ring-offset-2 ring-black dark:ring-white scale-110'
                           : 'hover:scale-105'
@@ -3110,7 +3609,7 @@ export default function HomePage() {
                       {tmplColor.toLowerCase() === preset.hex.toLowerCase() && (
                         <span className="material-symbols-outlined text-white text-sm">check</span>
                       )}
-                    </button>
+                    </div>
                   ))}
                 </div>
               </div>

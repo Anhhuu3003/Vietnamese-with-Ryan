@@ -98,6 +98,51 @@ export interface Translations {
   collapseAllTopics: string;
   deploySuccess: string;
   deploying: string;
+  topicFilterLabel: string;
+  classDetailsGroup: string;
+  generalGroup: string;
+  gradingGroup: string;
+  classLevels: string;
+  classSubject: string;
+  roomMeetHint: string;
+  saveClassDetails: string;
+  savingClassDetails: string;
+  classDetailsSaved: string;
+  inviteCodesHeading: string;
+  inviteCodeLabel: string;
+  inviteLink: string;
+  copyInviteLink: string;
+  linkCopied: string;
+  streamAndClassworkHeading: string;
+  streamPermissionsLabel: string;
+  streamPermStudentsCanPost: string;
+  streamPermStudentsCanComment: string;
+  streamPermTeachersOnly: string;
+  classworkOnStreamLabel: string;
+  classworkCondensed: string;
+  classworkDetailed: string;
+  classworkHide: string;
+  draftGradeMissingHeading: string;
+  applyDraftZero: string;
+  gradeCalculationHeading: string;
+  gradeCalcNone: string;
+  gradeCalcTotalPoints: string;
+  gradeCalcWeighted: string;
+  showOverallGradeToStudents: string;
+  gradeCategoriesHeading: string;
+  gradeCategoryName: string;
+  gradeCategoryWeight: string;
+  addGradeCategory: string;
+  saveSettings: string;
+  settingsSaved: string;
+  calendarPrevMonth: string;
+  calendarNextMonth: string;
+  calendarToday: string;
+  noEventsOnDay: string;
+  eventsOnDay: string;
+  driveFoldersHeading: string;
+  openClassFolder: string;
+  noDriveItemsFound: string;
   allTopics: string;
   noTopic: string;
   activitiesCount: string;
@@ -267,6 +312,51 @@ export const translations: Record<Language, Translations> = {
     collapseAllTopics: 'Collapse all',
     deploySuccess: 'Course created and deployed successfully to Google Classroom!',
     deploying: 'Deploying to Google Classroom...',
+    topicFilterLabel: 'Filter by topic',
+    classDetailsGroup: 'Class Details',
+    generalGroup: 'General',
+    gradingGroup: 'Grading',
+    classLevels: 'Level(s)',
+    classSubject: 'Subject',
+    roomMeetHint: 'If this is a Google Meet URL, a video meeting button will appear on the class stream.',
+    saveClassDetails: 'Save Class Details',
+    savingClassDetails: 'Saving...',
+    classDetailsSaved: 'Class details updated successfully on Google Classroom!',
+    inviteCodesHeading: 'Invite Codes',
+    inviteCodeLabel: 'Class code',
+    inviteLink: 'Invite link',
+    copyInviteLink: 'Copy invite link',
+    linkCopied: 'Invite link copied to clipboard!',
+    streamAndClassworkHeading: 'Stream and Classwork',
+    streamPermissionsLabel: 'Stream posting permissions',
+    streamPermStudentsCanPost: 'Students can post and comment',
+    streamPermStudentsCanComment: 'Students can only comment',
+    streamPermTeachersOnly: 'Only teachers can post or comment',
+    classworkOnStreamLabel: 'Classwork notifications on the stream',
+    classworkCondensed: 'Show condensed notifications',
+    classworkDetailed: 'Show attachments and details',
+    classworkHide: 'Hide notifications',
+    draftGradeMissingHeading: 'Draft grade for missing assignments',
+    applyDraftZero: 'Assign draft grade of 0 for missing assignments',
+    gradeCalculationHeading: 'Overall grade calculation',
+    gradeCalcNone: 'No overall grade',
+    gradeCalcTotalPoints: 'Total points',
+    gradeCalcWeighted: 'Weighted by category',
+    showOverallGradeToStudents: 'Show overall grade to students',
+    gradeCategoriesHeading: 'Grade categories',
+    gradeCategoryName: 'Category Name',
+    gradeCategoryWeight: 'Weight (%)',
+    addGradeCategory: '+ Add grade category',
+    saveSettings: 'Save Settings',
+    settingsSaved: 'Settings saved successfully!',
+    calendarPrevMonth: 'Previous Month',
+    calendarNextMonth: 'Next Month',
+    calendarToday: 'Today',
+    noEventsOnDay: 'No deadlines on this day.',
+    eventsOnDay: 'Assignment Deadlines',
+    driveFoldersHeading: 'Class Drive Folders & Files',
+    openClassFolder: 'Open in Google Drive',
+    noDriveItemsFound: 'No files or folders found in this class folder.',
     allTopics: 'All topics',
     noTopic: 'No topic',
     activitiesCount: 'activities',
@@ -434,6 +524,51 @@ export const translations: Record<Language, Translations> = {
     collapseAllTopics: 'Thu gọn tất cả',
     deploySuccess: 'Đã tạo lớp và đồng bộ thành công lên Google Classroom!',
     deploying: 'Đang tạo lớp trên Google Classroom...',
+    topicFilterLabel: 'Lọc theo chủ đề',
+    classDetailsGroup: 'Chi tiết lớp học',
+    generalGroup: 'Chung',
+    gradingGroup: 'Chấm điểm',
+    classLevels: 'Trình độ (Level)',
+    classSubject: 'Chủ đề môn học',
+    roomMeetHint: 'Nếu nhập link Google Meet vào đây, nút phòng học trực tuyến sẽ xuất hiện trên bảng tin.',
+    saveClassDetails: 'Lưu chi tiết lớp học',
+    savingClassDetails: 'Đang lưu...',
+    classDetailsSaved: 'Đã cập nhật thông tin lớp học thành công lên Google Classroom!',
+    inviteCodesHeading: 'Mã mời',
+    inviteCodeLabel: 'Mã lớp',
+    inviteLink: 'Đường liên kết mời',
+    copyInviteLink: 'Sao chép đường liên kết',
+    linkCopied: 'Đã sao chép đường liên kết mời!',
+    streamAndClassworkHeading: 'Bảng tin và Bài tập trên lớp',
+    streamPermissionsLabel: 'Quyền đăng bài trên bảng tin',
+    streamPermStudentsCanPost: 'Học sinh có thể đăng bài và nhận xét',
+    streamPermStudentsCanComment: 'Học sinh chỉ có thể nhận xét',
+    streamPermTeachersOnly: 'Chỉ giáo viên mới có thể đăng bài hoặc nhận xét',
+    classworkOnStreamLabel: 'Thông báo bài tập trên bảng tin',
+    classworkCondensed: 'Hiển thị thông báo thu gọn',
+    classworkDetailed: 'Hiển thị tệp đính kèm và thông tin chi tiết',
+    classworkHide: 'Ẩn thông báo',
+    draftGradeMissingHeading: 'Điểm nháp cho bài tập còn thiếu',
+    applyDraftZero: 'Tự động gán điểm nháp là 0 cho bài tập chưa nộp',
+    gradeCalculationHeading: 'Tính điểm tổng thể',
+    gradeCalcNone: 'Không tính điểm tổng thể',
+    gradeCalcTotalPoints: 'Tổng số điểm',
+    gradeCalcWeighted: 'Được tính theo trọng số của danh mục',
+    showOverallGradeToStudents: 'Hiển thị điểm tổng thể cho học sinh',
+    gradeCategoriesHeading: 'Danh mục điểm',
+    gradeCategoryName: 'Tên danh mục',
+    gradeCategoryWeight: 'Trọng số (%)',
+    addGradeCategory: '+ Thêm danh mục điểm',
+    saveSettings: 'Lưu cài đặt',
+    settingsSaved: 'Đã lưu cài đặt thành công!',
+    calendarPrevMonth: 'Tháng trước',
+    calendarNextMonth: 'Tháng sau',
+    calendarToday: 'Hôm nay',
+    noEventsOnDay: 'Không có hạn nộp bài tập nào trong ngày này.',
+    eventsOnDay: 'Bài tập đến hạn',
+    driveFoldersHeading: 'Thư mục & Tệp tin lớp học',
+    openClassFolder: 'Mở thư mục trên Google Drive',
+    noDriveItemsFound: 'Chưa có tệp tin hoặc thư mục con nào trong Drive lớp này.',
     allTopics: 'Tất cả chủ đề',
     noTopic: 'Không có chủ đề',
     activitiesCount: 'hoạt động',
