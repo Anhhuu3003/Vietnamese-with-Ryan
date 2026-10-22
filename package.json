@@ -10,6 +10,7 @@
     "db:sync": "node scripts/sync-schema.js"
   },
   "dependencies": {
+    "@lit/react": "^1.0.8",
     "@material/web": "^2.5.0",
     "@supabase/supabase-js": "^2.49.1",
     "clsx": "^2.1.1",

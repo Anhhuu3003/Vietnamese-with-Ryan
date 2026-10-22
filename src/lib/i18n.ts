@@ -18,6 +18,7 @@ export interface Translations {
   coursesSubtitle: string;
   refreshCourses: string;
   noCoursesFound: string;
+  noCoursework: string;
   courseCode: string;
   selectedCourseLabel: string;
   selectedCourseBadge: string;
@@ -225,6 +226,9 @@ export interface Translations {
   moveDown: string;
   moveTopicUp: string;
   moveTopicDown: string;
+  menuClasses: string;
+  menuTemplates: string;
+  menuProfile: string;
 }
 
 export const translations: Record<Language, Translations> = {
@@ -246,6 +250,7 @@ export const translations: Record<Language, Translations> = {
     coursesSubtitle: 'Select a class to manage coursework, topics, student rosters, and sync grades',
     refreshCourses: 'Sync Classes',
     noCoursesFound: 'No Google Classroom courses where you are a teacher were found.',
+    noCoursework: 'No classwork or materials found yet in this class.',
     courseCode: 'Code',
     selectedCourseLabel: 'Current Class',
     selectedCourseBadge: 'Active Class',
@@ -453,6 +458,9 @@ export const translations: Record<Language, Translations> = {
     moveDown: 'Move down',
     moveTopicUp: 'Move topic up',
     moveTopicDown: 'Move topic down',
+    menuClasses: 'Classes',
+    menuTemplates: 'Template Classes',
+    menuProfile: 'Profile',
   },
   vi: {
     appTitle: 'Vietnamese with Ryan',
@@ -472,6 +480,7 @@ export const translations: Record<Language, Translations> = {
     coursesSubtitle: 'Chọn một lớp để quản lý bài tập, chủ đề, danh sách học sinh và đồng bộ điểm',
     refreshCourses: 'Đồng bộ lớp học',
     noCoursesFound: 'Không tìm thấy lớp học nào mà bạn là giáo viên trên Google Classroom.',
+    noCoursework: 'Chưa có bài tập hoặc tài liệu nào trong lớp học này.',
     courseCode: 'Mã lớp',
     selectedCourseLabel: 'Lớp đang chọn',
     selectedCourseBadge: 'Lớp đang quản lý',
@@ -679,6 +688,9 @@ export const translations: Record<Language, Translations> = {
     moveDown: 'Di chuyển xuống',
     moveTopicUp: 'Di chuyển chủ đề lên',
     moveTopicDown: 'Di chuyển chủ đề xuống',
+    menuClasses: 'Lớp học',
+    menuTemplates: 'Khóa học mẫu',
+    menuProfile: 'Hồ sơ',
   },
 };
 

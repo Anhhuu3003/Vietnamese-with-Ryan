@@ -1,0 +1,164 @@
+'use client';
+
+import React from 'react';
+import { createComponent } from '@lit/react';
+
+// Import Material Web Components
+import { MdFilledButton as MdFilledButtonEl } from '@material/web/button/filled-button.js';
+import { MdOutlinedButton as MdOutlinedButtonEl } from '@material/web/button/outlined-button.js';
+import { MdTextButton as MdTextButtonEl } from '@material/web/button/text-button.js';
+import { MdElevatedButton as MdElevatedButtonEl } from '@material/web/button/elevated-button.js';
+import { MdFilledTonalButton as MdFilledTonalButtonEl } from '@material/web/button/filled-tonal-button.js';
+import { MdIconButton as MdIconButtonEl } from '@material/web/iconbutton/icon-button.js';
+
+import { MdOutlinedTextField as MdOutlinedTextFieldEl } from '@material/web/textfield/outlined-text-field.js';
+import { MdFilledTextField as MdFilledTextFieldEl } from '@material/web/textfield/filled-text-field.js';
+
+import { MdSwitch as MdSwitchEl } from '@material/web/switch/switch.js';
+import { MdCheckbox as MdCheckboxEl } from '@material/web/checkbox/checkbox.js';
+import { MdRadio as MdRadioEl } from '@material/web/radio/radio.js';
+
+import { MdCircularProgress as MdCircularProgressEl } from '@material/web/progress/circular-progress.js';
+import { MdLinearProgress as MdLinearProgressEl } from '@material/web/progress/linear-progress.js';
+import { MdDivider as MdDividerEl } from '@material/web/divider/divider.js';
+
+import { MdTabs as MdTabsEl } from '@material/web/tabs/tabs.js';
+import { MdPrimaryTab as MdPrimaryTabEl } from '@material/web/tabs/primary-tab.js';
+import { MdSecondaryTab as MdSecondaryTabEl } from '@material/web/tabs/secondary-tab.js';
+import { MdDialog as MdDialogEl } from '@material/web/dialog/dialog.js';
+
+// Wrapped React Components with native DOM event listeners
+export const MdFilledButton = createComponent({
+  tagName: 'md-filled-button',
+  elementClass: MdFilledButtonEl,
+  react: React,
+});
+
+export const MdOutlinedButton = createComponent({
+  tagName: 'md-outlined-button',
+  elementClass: MdOutlinedButtonEl,
+  react: React,
+});
+
+export const MdTextButton = createComponent({
+  tagName: 'md-text-button',
+  elementClass: MdTextButtonEl,
+  react: React,
+});
+
+export const MdElevatedButton = createComponent({
+  tagName: 'md-elevated-button',
+  elementClass: MdElevatedButtonEl,
+  react: React,
+});
+
+export const MdFilledTonalButton = createComponent({
+  tagName: 'md-filled-tonal-button',
+  elementClass: MdFilledTonalButtonEl,
+  react: React,
+});
+
+export const MdIconButton = createComponent({
+  tagName: 'md-icon-button',
+  elementClass: MdIconButtonEl,
+  react: React,
+});
+
+export const MdOutlinedTextField = createComponent({
+  tagName: 'md-outlined-text-field',
+  elementClass: MdOutlinedTextFieldEl,
+  react: React,
+  events: {
+    onInput: 'input',
+    onChange: 'change',
+  },
+});
+
+export const MdFilledTextField = createComponent({
+  tagName: 'md-filled-text-field',
+  elementClass: MdFilledTextFieldEl,
+  react: React,
+  events: {
+    onInput: 'input',
+    onChange: 'change',
+  },
+});
+
+export const MdSwitch = createComponent({
+  tagName: 'md-switch',
+  elementClass: MdSwitchEl,
+  react: React,
+  events: {
+    onChange: 'change',
+    onInput: 'input',
+  },
+});
+
+export const MdCheckbox = createComponent({
+  tagName: 'md-checkbox',
+  elementClass: MdCheckboxEl,
+  react: React,
+  events: {
+    onChange: 'change',
+    onInput: 'input',
+  },
+});
+
+export const MdRadio = createComponent({
+  tagName: 'md-radio',
+  elementClass: MdRadioEl,
+  react: React,
+  events: {
+    onChange: 'change',
+    onInput: 'input',
+  },
+});
+
+export const MdCircularProgress = createComponent({
+  tagName: 'md-circular-progress',
+  elementClass: MdCircularProgressEl,
+  react: React,
+});
+
+export const MdLinearProgress = createComponent({
+  tagName: 'md-linear-progress',
+  elementClass: MdLinearProgressEl,
+  react: React,
+});
+
+export const MdDivider = createComponent({
+  tagName: 'md-divider',
+  elementClass: MdDividerEl,
+  react: React,
+});
+
+export const MdTabs = createComponent({
+  tagName: 'md-tabs',
+  elementClass: MdTabsEl,
+  react: React,
+  events: {
+    onChange: 'change',
+  },
+});
+
+export const MdPrimaryTab = createComponent({
+  tagName: 'md-primary-tab',
+  elementClass: MdPrimaryTabEl,
+  react: React,
+});
+
+export const MdSecondaryTab = createComponent({
+  tagName: 'md-secondary-tab',
+  elementClass: MdSecondaryTabEl,
+  react: React,
+});
+
+export const MdDialog = createComponent({
+  tagName: 'md-dialog',
+  elementClass: MdDialogEl,
+  react: React,
+  events: {
+    onClose: 'close',
+    onClosed: 'closed',
+  },
+});

@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import MaterialWebLoader from '@/components/MaterialWebLoader';
+import { AppProvider } from '@/context/AppContext';
+import Header from '@/components/Header';
+import Footer from '@/components/Footer';
 
 export const metadata: Metadata = {
   title: 'Vietnamese with Ryan',
@@ -19,7 +22,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="vi" suppressHydrationWarning>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
@@ -35,9 +38,13 @@ export default function RootLayout({
         <link rel="manifest" href="/manifest.json" />
         <meta name="theme-color" content="#ab2124" />
       </head>
-      <body className="min-h-screen antialiased">
+      <body className="min-h-screen flex flex-col antialiased bg-[var(--app-bg)] text-[var(--app-text)] font-sans transition-colors">
         <MaterialWebLoader />
-        {children}
+        <AppProvider>
+          <Header />
+          <main className="flex-1 flex flex-col">{children}</main>
+          <Footer />
+        </AppProvider>
       </body>
     </html>
   );
