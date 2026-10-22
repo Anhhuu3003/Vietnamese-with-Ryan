@@ -110,7 +110,7 @@ async function main() {
   }
 
   if (missing.length === 0) {
-    console.log('\nAll 7 tables are already created and operational! No migration needed.');
+    console.log(`\nAll ${tablesToCheck.length} tables are already created and operational! No migration needed.`);
     return;
   }
 

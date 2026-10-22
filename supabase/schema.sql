@@ -98,8 +98,17 @@ ALTER TABLE template_topics ENABLE ROW LEVEL SECURITY;
 ALTER TABLE template_activities ENABLE ROW LEVEL SECURITY;
 ALTER TABLE student_activity_logs ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Allow all access to service role for teachers" ON teachers;
 CREATE POLICY "Allow all access to service role for teachers" ON teachers FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Allow all access to service role for template_courses" ON template_courses;
 CREATE POLICY "Allow all access to service role for template_courses" ON template_courses FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Allow all access to service role for template_topics" ON template_topics;
 CREATE POLICY "Allow all access to service role for template_topics" ON template_topics FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Allow all access to service role for template_activities" ON template_activities;
 CREATE POLICY "Allow all access to service role for template_activities" ON template_activities FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Allow all access to service role for student_activity_logs" ON student_activity_logs;
 CREATE POLICY "Allow all access to service role for student_activity_logs" ON student_activity_logs FOR ALL USING (true);
