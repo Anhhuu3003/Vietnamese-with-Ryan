@@ -75,7 +75,7 @@ async function runSqlViaPostgres(sql, password) {
 
 async function runSqlViaManagementApi(sql, token) {
   console.log(`Calling Supabase Management API for project ${projectRef}...`);
-  const res = await fetch(`https://api.supabase.com/v1/projects/${projectRef}/queries`, {
+  const res = await fetch(`https://api.supabase.com/v1/projects/${projectRef}/database/query`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -144,6 +144,8 @@ async function main() {
     console.log('\nFound Supabase Access Token. Applying schema via Management API...');
     try {
       await runSqlViaManagementApi(schemaSql, managementToken);
+      console.log('Waiting 2 seconds for PostgREST schema cache to refresh...');
+      await new Promise((r) => setTimeout(r, 2000));
       console.log('Verifying table status after schema migration...');
       const verification = await checkExistingTables(supabase);
       if (verification.missing.length === 0) {
