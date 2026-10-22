@@ -5,8 +5,13 @@ import Link from 'next/link';
 import { useApp } from '@/context/AppContext';
 
 export default function Footer() {
-  const { lang } = useApp();
+  const { lang, authStatus } = useApp();
   const currentYear = new Date().getFullYear();
+
+  // Hide footer completely when teacher is authenticated
+  if (authStatus.authenticated) {
+    return null;
+  }
 
   return (
     <footer className="mt-auto border-t border-[var(--app-border)] bg-[var(--app-card-bg)] py-6 text-center text-xs text-[var(--app-text-secondary)] transition-colors">
