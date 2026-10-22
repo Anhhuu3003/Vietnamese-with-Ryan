@@ -24,6 +24,16 @@ const LEVEL_OPTIONS = [
 
 type ActivityType = 'ASSIGNMENT' | 'QUIZ' | 'QUESTION' | 'MATERIAL' | 'TOPIC' | 'REUSE';
 
+interface UnifiedActivity {
+  id: string;
+  type: 'coursework' | 'material';
+  item: ClassroomCourseWork | ClassroomMaterial;
+  topicId: string | null;
+  creationTime: string | null;
+  updateTime: string | null;
+  title: string;
+}
+
 export default function HomePage() {
   // Theme & Language State
   const [lang, setLang] = useState<Language>('en');
@@ -107,6 +117,11 @@ export default function HomePage() {
 
   // Topic Collapsible State: { [topicId: string]: boolean }
   const [collapsedTopics, setCollapsedTopics] = useState<{ [topicId: string]: boolean }>({});
+
+  // Activity Sort & Custom Order State
+  const [activitySortMode, setActivitySortMode] = useState<'CHRONO_ASC' | 'CHRONO_DESC' | 'TITLE_ASC'>('CHRONO_ASC');
+  const [customActivityOrders, setCustomActivityOrders] = useState<{ [groupKey: string]: string[] }>({});
+  const [customTopicOrders, setCustomTopicOrders] = useState<{ [courseId: string]: string[] }>({});
 
   // Active Tab: 0 = Stream, 1 = Classwork, 2 = People, 3 = Grades, 4 = Calendar, 5 = Drive, 6 = Settings
   const [activeTabIndex, setActiveTabIndex] = useState(0);
@@ -250,6 +265,18 @@ export default function HomePage() {
       }
     } catch (e) {
       console.warn('Failed to load course levels:', e);
+    }
+
+    // Saved Activity Sorting & Custom Ordering
+    try {
+      const savedSort = localStorage.getItem('vwr_activity_sort');
+      if (savedSort) setActivitySortMode(savedSort as any);
+      const savedActOrders = localStorage.getItem('vwr_activity_orders');
+      if (savedActOrders) setCustomActivityOrders(JSON.parse(savedActOrders));
+      const savedTopOrders = localStorage.getItem('vwr_topic_orders');
+      if (savedTopOrders) setCustomTopicOrders(JSON.parse(savedTopOrders));
+    } catch (e) {
+      console.warn('Failed to load custom activity/topic orders:', e);
     }
 
     fetchAuth();
@@ -1051,30 +1078,142 @@ export default function HomePage() {
     window.location.reload();
   }
 
-  // Topic filter logic
+  // Topic filter & Unified activities logic
   const topicMap = useMemo(() => new Map(topics.map((t) => [t.id, t])), [topics]);
   const knownTopicIds = useMemo(() => new Set(topics.map((t) => t.id)), [topics]);
 
+  // Combine coursework and materials into unified activity list
+  const allActivities = useMemo<UnifiedActivity[]>(() => {
+    const works: UnifiedActivity[] = coursework.map((w) => ({
+      id: w.id,
+      type: 'coursework',
+      item: w,
+      topicId: w.topicId || null,
+      creationTime: w.creationTime || null,
+      updateTime: w.updateTime || null,
+      title: w.title || '',
+    }));
+    const mats: UnifiedActivity[] = materials.map((m) => ({
+      id: m.id,
+      type: 'material',
+      item: m,
+      topicId: m.topicId || null,
+      creationTime: m.creationTime || null,
+      updateTime: m.updateTime || null,
+      title: m.title || '',
+    }));
+    return [...works, ...mats];
+  }, [coursework, materials]);
+
+  function handleSortModeChange(newMode: 'CHRONO_ASC' | 'CHRONO_DESC' | 'TITLE_ASC') {
+    setActivitySortMode(newMode);
+    try {
+      localStorage.setItem('vwr_activity_sort', newMode);
+    } catch (_) {}
+  }
+
+  function sortGroupActivities(acts: UnifiedActivity[], groupKey: string): UnifiedActivity[] {
+    const customOrder = customActivityOrders[groupKey];
+    if (customOrder && customOrder.length > 0) {
+      const list = [...acts];
+      return list.sort((a, b) => {
+        const idxA = customOrder.indexOf(a.id);
+        const idxB = customOrder.indexOf(b.id);
+        if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+        if (idxA !== -1) return -1;
+        if (idxB !== -1) return 1;
+        const tA = a.creationTime ? new Date(a.creationTime).getTime() : 0;
+        const tB = b.creationTime ? new Date(b.creationTime).getTime() : 0;
+        return tA - tB;
+      });
+    }
+
+    const list = [...acts];
+    if (activitySortMode === 'CHRONO_ASC') {
+      return list.sort((a, b) => {
+        const tA = a.creationTime ? new Date(a.creationTime).getTime() : 0;
+        const tB = b.creationTime ? new Date(b.creationTime).getTime() : 0;
+        return tA - tB;
+      });
+    } else if (activitySortMode === 'CHRONO_DESC') {
+      return list.sort((a, b) => {
+        const tA = a.creationTime ? new Date(a.creationTime).getTime() : 0;
+        const tB = b.creationTime ? new Date(b.creationTime).getTime() : 0;
+        return tB - tA;
+      });
+    } else if (activitySortMode === 'TITLE_ASC') {
+      return list.sort((a, b) => a.title.localeCompare(b.title));
+    }
+    return list;
+  }
+
+  function moveActivity(groupKey: string, currentList: UnifiedActivity[], fromIndex: number, toIndex: number) {
+    if (toIndex < 0 || toIndex >= currentList.length) return;
+    const newItems = [...currentList];
+    const [moved] = newItems.splice(fromIndex, 1);
+    newItems.splice(toIndex, 0, moved);
+    const newOrder = newItems.map((item) => item.id);
+    const updatedOrders = { ...customActivityOrders, [groupKey]: newOrder };
+    setCustomActivityOrders(updatedOrders);
+    try {
+      localStorage.setItem('vwr_activity_orders', JSON.stringify(updatedOrders));
+    } catch (_) {}
+  }
+
+  function moveTopic(fromIndex: number, toIndex: number) {
+    if (!selectedCourse) return;
+    if (toIndex < 0 || toIndex >= displayedTopics.length) return;
+    const newTopics = [...displayedTopics];
+    const [moved] = newTopics.splice(fromIndex, 1);
+    newTopics.splice(toIndex, 0, moved);
+    const newOrder = newTopics.map((t) => t.id);
+    const updated = { ...customTopicOrders, [selectedCourse.id]: newOrder };
+    setCustomTopicOrders(updated);
+    try {
+      localStorage.setItem('vwr_topic_orders', JSON.stringify(updated));
+    } catch (_) {}
+  }
+
   const displayedTopics = useMemo(() => {
-    return selectedTopicFilter === 'ALL'
+    const filtered = selectedTopicFilter === 'ALL'
       ? topics
       : topics.filter((t) => t.id === selectedTopicFilter);
-  }, [topics, selectedTopicFilter]);
 
-  const unassignedWorks = useMemo(() => {
-    return coursework.filter((w) => !w.topicId || !knownTopicIds.has(w.topicId));
-  }, [coursework, knownTopicIds]);
+    if (!selectedCourse) return filtered;
+    const customOrder = customTopicOrders[selectedCourse.id];
+    if (customOrder && customOrder.length > 0 && selectedTopicFilter === 'ALL') {
+      const list = [...filtered];
+      return list.sort((a, b) => {
+        const idxA = customOrder.indexOf(a.id);
+        const idxB = customOrder.indexOf(b.id);
+        if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+        if (idxA !== -1) return -1;
+        if (idxB !== -1) return 1;
+        return 0;
+      });
+    }
+    return filtered;
+  }, [topics, selectedTopicFilter, selectedCourse, customTopicOrders]);
 
-  const unassignedMaterials = useMemo(() => {
-    return materials.filter((m) => !m.topicId || !knownTopicIds.has(m.topicId));
-  }, [materials, knownTopicIds]);
+  const unassignedActivities = useMemo(() => {
+    const unassigned = allActivities.filter((act) => !act.topicId || !knownTopicIds.has(act.topicId));
+    const groupKey = selectedCourse ? `${selectedCourse.id}_UNASSIGNED` : 'UNASSIGNED';
+    return sortGroupActivities(unassigned, groupKey);
+  }, [allActivities, knownTopicIds, selectedCourse, customActivityOrders, activitySortMode]);
 
   const hasUnassignedItems = (selectedTopicFilter === 'ALL' || selectedTopicFilter === 'NO_TOPIC') &&
-    (unassignedWorks.length > 0 || unassignedMaterials.length > 0);
+    unassignedActivities.length > 0;
 
-  const totalActivitiesCount = coursework.length + materials.length;
+  const totalActivitiesCount = allActivities.length;
 
-  function renderActivityCard(item: any, type: 'coursework' | 'material') {
+  function renderActivityCard(
+    item: any,
+    type: 'coursework' | 'material',
+    index?: number,
+    totalInGroup?: number,
+    onMoveUp?: () => void,
+    onMoveDown?: () => void
+  ) {
     const isMaterial = type === 'material';
     const isQuestion = item.workType === 'SHORT_ANSWER_QUESTION' || item.workType === 'MULTIPLE_CHOICE_QUESTION';
     const isQuiz = item.workType === 'ASSIGNMENT' && item.materials?.some((m: any) => m.form || m.link?.url?.includes('forms'));
@@ -1130,12 +1269,31 @@ export default function HomePage() {
         </div>
 
         {/* Actions */}
-        <div className="flex items-center space-x-1.5 self-end sm:self-center">
+        <div className="flex items-center space-x-1 self-end sm:self-center">
+          {onMoveUp && (
+            <md-icon-button
+              onClick={onMoveUp}
+              disabled={index === 0}
+              title={t.moveUp}
+            >
+              <span className="material-symbols-outlined text-base">arrow_upward</span>
+            </md-icon-button>
+          )}
+          {onMoveDown && (
+            <md-icon-button
+              onClick={onMoveDown}
+              disabled={index !== undefined && totalInGroup !== undefined && index === totalInGroup - 1}
+              title={t.moveDown}
+            >
+              <span className="material-symbols-outlined text-base">arrow_downward</span>
+            </md-icon-button>
+          )}
+
           {!isMaterial && (
             <md-outlined-button
               onClick={() => {
                 selectWorkForGrading(selectedCourse!.id, item);
-                setActiveTabIndex(1);
+                setActiveTabIndex(3);
               }}
             >
               <span className="material-symbols-outlined" slot="icon">grade</span>
@@ -1818,8 +1976,8 @@ export default function HomePage() {
 
                       {/* Action Bar: Create Menu & Topic Filter (MD3 Dropdown) */}
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-[var(--app-border)]">
-                        {/* Topic Filter Dropdown */}
-                        <div className="flex items-center space-x-2">
+                        {/* Topic Filter & Activity Sort Dropdowns */}
+                        <div className="flex items-center space-x-3 flex-wrap gap-y-2">
                           <md-outlined-select
                             label={t.topicFilterLabel}
                             value={selectedTopicFilter}
@@ -1834,6 +1992,23 @@ export default function HomePage() {
                                 <div slot="headline">{topic.name}</div>
                               </md-select-option>
                             ))}
+                          </md-outlined-select>
+
+                          <md-outlined-select
+                            label={t.sortActivitiesLabel}
+                            value={activitySortMode}
+                            onChange={(e: any) => handleSortModeChange(e.target.value)}
+                            style={{ minWidth: '220px' }}
+                          >
+                            <md-select-option value="CHRONO_ASC" selected={activitySortMode === 'CHRONO_ASC'}>
+                              <div slot="headline">{t.sortChronoAsc}</div>
+                            </md-select-option>
+                            <md-select-option value="CHRONO_DESC" selected={activitySortMode === 'CHRONO_DESC'}>
+                              <div slot="headline">{t.sortChronoDesc}</div>
+                            </md-select-option>
+                            <md-select-option value="TITLE_ASC" selected={activitySortMode === 'TITLE_ASC'}>
+                              <div slot="headline">{t.sortTitleAsc}</div>
+                            </md-select-option>
                           </md-outlined-select>
                         </div>
 
@@ -1906,20 +2081,30 @@ export default function HomePage() {
                           {hasUnassignedItems && (
                             <div className="space-y-3">
                               <div className="text-xs font-bold uppercase tracking-wider text-[var(--app-text-secondary)] pb-1 border-b border-[var(--app-border)]">
-                                {topics.length > 0 ? `${t.noTopic} (${unassignedWorks.length + unassignedMaterials.length})` : `${t.tabClasswork} (${unassignedWorks.length + unassignedMaterials.length})`}
+                                {topics.length > 0 ? `${t.noTopic} (${unassignedActivities.length})` : `${t.tabClasswork} (${unassignedActivities.length})`}
                               </div>
                               <div className="space-y-2">
-                                {unassignedWorks.map((work) => renderActivityCard(work, 'coursework'))}
-                                {unassignedMaterials.map((mat) => renderActivityCard(mat, 'material'))}
+                                {unassignedActivities.map((act, actIndex) => {
+                                  const unassignedGroupKey = selectedCourse ? `${selectedCourse.id}_UNASSIGNED` : 'UNASSIGNED';
+                                  return renderActivityCard(
+                                    act.item,
+                                    act.type,
+                                    actIndex,
+                                    unassignedActivities.length,
+                                    () => moveActivity(unassignedGroupKey, unassignedActivities, actIndex, actIndex - 1),
+                                    () => moveActivity(unassignedGroupKey, unassignedActivities, actIndex, actIndex + 1)
+                                  );
+                                })}
                               </div>
                             </div>
                           )}
 
                           {/* 2. Topics List */}
-                          {displayedTopics.map((topic) => {
-                            const topicWorks = coursework.filter((w) => w.topicId === topic.id);
-                            const topicMaterials = materials.filter((m) => m.topicId === topic.id);
-                            const count = topicWorks.length + topicMaterials.length;
+                          {displayedTopics.map((topic, topicIndex) => {
+                            const groupKey = selectedCourse ? `${selectedCourse.id}_${topic.id}` : topic.id;
+                            const rawActs = allActivities.filter((act) => act.topicId === topic.id);
+                            const topicActs = sortGroupActivities(rawActs, groupKey);
+                            const count = topicActs.length;
                             const isCollapsed = Boolean(collapsedTopics[topic.id]);
 
                             return (
@@ -1943,6 +2128,24 @@ export default function HomePage() {
                                     <span className="text-xs text-[var(--app-text-secondary)]">({count} {t.activitiesCount})</span>
                                   </div>
                                   <div className="flex items-center space-x-1">
+                                    {selectedTopicFilter === 'ALL' && (
+                                      <>
+                                        <md-icon-button
+                                          onClick={() => moveTopic(topicIndex, topicIndex - 1)}
+                                          disabled={topicIndex === 0}
+                                          title={t.moveTopicUp}
+                                        >
+                                          <span className="material-symbols-outlined">arrow_upward</span>
+                                        </md-icon-button>
+                                        <md-icon-button
+                                          onClick={() => moveTopic(topicIndex, topicIndex + 1)}
+                                          disabled={topicIndex === displayedTopics.length - 1}
+                                          title={t.moveTopicDown}
+                                        >
+                                          <span className="material-symbols-outlined">arrow_downward</span>
+                                        </md-icon-button>
+                                      </>
+                                    )}
                                     <md-icon-button onClick={() => openEditModal('topic', topic)}>
                                       <span className="material-symbols-outlined">edit</span>
                                     </md-icon-button>
@@ -1962,8 +2165,16 @@ export default function HomePage() {
                                     </div>
                                   ) : (
                                     <div className="space-y-2">
-                                      {topicWorks.map((work) => renderActivityCard(work, 'coursework'))}
-                                      {topicMaterials.map((mat) => renderActivityCard(mat, 'material'))}
+                                      {topicActs.map((act, actIndex) =>
+                                        renderActivityCard(
+                                          act.item,
+                                          act.type,
+                                          actIndex,
+                                          topicActs.length,
+                                          () => moveActivity(groupKey, topicActs, actIndex, actIndex - 1),
+                                          () => moveActivity(groupKey, topicActs, actIndex, actIndex + 1)
+                                        )
+                                      )}
                                     </div>
                                   )
                                 )}

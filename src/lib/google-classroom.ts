@@ -53,6 +53,7 @@ export interface ClassroomCourseWork {
   topicId?: string | null;
   alternateLink?: string | null;
   creationTime?: string | null;
+  updateTime?: string | null;
   multipleChoiceQuestion?: { choices?: string[] } | null;
   materials?: any[];
   dueDate?: {
@@ -75,6 +76,7 @@ export interface ClassroomMaterial {
   state?: string | null;
   alternateLink?: string | null;
   creationTime?: string | null;
+  updateTime?: string | null;
   materials?: any[];
 }
 
@@ -403,6 +405,7 @@ export async function getCourseWorkList(
     topicId: w.topicId || null,
     alternateLink: w.alternateLink || null,
     creationTime: w.creationTime || null,
+    updateTime: w.updateTime || null,
     multipleChoiceQuestion: (w.multipleChoiceQuestion as any) || null,
     materials: w.materials || [],
     dueDate: w.dueDate || null,
@@ -464,6 +467,7 @@ export async function createCourseWorkItem(
     topicId: w.topicId || null,
     alternateLink: w.alternateLink || null,
     creationTime: w.creationTime || null,
+    updateTime: w.updateTime || null,
     multipleChoiceQuestion: (w.multipleChoiceQuestion as any) || null,
   };
 }
@@ -550,6 +554,7 @@ export async function getCourseMaterials(
         state: m.state || 'PUBLISHED',
         alternateLink: m.alternateLink || null,
         creationTime: m.creationTime || null,
+        updateTime: m.updateTime || null,
         materials: m.materials || [],
       })),
       needReauth: false,

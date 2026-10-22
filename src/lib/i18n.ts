@@ -214,6 +214,15 @@ export interface Translations {
   ungraded: string;
   customLevelLabel: string;
   customLevelOption: string;
+  sortActivitiesLabel: string;
+  sortChronoAsc: string;
+  sortChronoDesc: string;
+  sortTitleAsc: string;
+  sortCustom: string;
+  moveUp: string;
+  moveDown: string;
+  moveTopicUp: string;
+  moveTopicDown: string;
 }
 
 export const translations: Record<Language, Translations> = {
@@ -431,6 +440,15 @@ export const translations: Record<Language, Translations> = {
     ungraded: 'Ungraded',
     customLevelLabel: 'Custom Level',
     customLevelOption: 'Custom / Type own...',
+    sortActivitiesLabel: 'Display Order',
+    sortChronoAsc: 'Creation order (Oldest first)',
+    sortChronoDesc: 'Newest first',
+    sortTitleAsc: 'Title (A → Z)',
+    sortCustom: 'Custom order',
+    moveUp: 'Move up',
+    moveDown: 'Move down',
+    moveTopicUp: 'Move topic up',
+    moveTopicDown: 'Move topic down',
   },
   vi: {
     appTitle: 'Vietnamese with Ryan',
@@ -646,6 +664,15 @@ export const translations: Record<Language, Translations> = {
     ungraded: 'Không chấm điểm',
     customLevelLabel: 'Trình độ tự nhập',
     customLevelOption: 'Tự nhập...',
+    sortActivitiesLabel: 'Thứ tự hiển thị',
+    sortChronoAsc: 'Theo thứ tự tạo (Cũ → Mới)',
+    sortChronoDesc: 'Mới nhất lên đầu (Mới → Cũ)',
+    sortTitleAsc: 'Theo tên (A → Z)',
+    sortCustom: 'Thứ tự tuỳ chỉnh',
+    moveUp: 'Di chuyển lên',
+    moveDown: 'Di chuyển xuống',
+    moveTopicUp: 'Di chuyển chủ đề lên',
+    moveTopicDown: 'Di chuyển chủ đề xuống',
   },
 };
 
