@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import {
   ClassroomCourse,
   ClassroomStudent,
@@ -76,6 +76,11 @@ export default function HomePage() {
   const [tmplSection, setTmplSection] = useState('');
   const [tmplDescription, setTmplDescription] = useState('');
   const [tmplColor, setTmplColor] = useState('#ab2124');
+  const [templateModalError, setTemplateModalError] = useState<string | null>(null);
+  const tmplTitleRef = useRef<any>(null);
+  const tmplCodeRef = useRef<any>(null);
+  const tmplSectionRef = useRef<any>(null);
+  const tmplDescRef = useRef<any>(null);
 
   // Google Meet URL derived strictly from room field if it contains a meet link
   const meetUrl = useMemo(() => {
@@ -134,6 +139,8 @@ export default function HomePage() {
   const [announcements, setAnnouncements] = useState<ClassroomAnnouncement[]>([]);
   const [loadingAnnouncements, setLoadingAnnouncements] = useState(false);
   const [announcementText, setAnnouncementText] = useState('');
+  const [streamPostError, setStreamPostError] = useState<string | null>(null);
+  const announcementRef = useRef<any>(null);
   const [isPostingAnnouncement, setIsPostingAnnouncement] = useState(false);
 
   // Drive State
@@ -406,21 +413,26 @@ export default function HomePage() {
 
   async function handleCreateTemplate(e?: React.FormEvent | React.MouseEvent) {
     if (e) e.preventDefault();
-    if (!tmplTitle.trim()) {
+    const title = (tmplTitle || tmplTitleRef.current?.value || '').trim();
+    if (!title) {
       alert(lang === 'vi' ? 'Vui lòng nhập tên khóa học mẫu' : 'Please enter a template class title');
       return;
     }
+    const code = (tmplCode || tmplCodeRef.current?.value || '').trim() || undefined;
+    const section = (tmplSection || tmplSectionRef.current?.value || '').trim() || undefined;
+    const description = (tmplDescription || tmplDescRef.current?.value || '').trim() || undefined;
+
     setIsSubmitting(true);
-    setErrorMessage(null);
+    setTemplateModalError(null);
     try {
       const res = await fetch('/api/templates/courses', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          title: tmplTitle.trim(),
-          code: tmplCode.trim() || undefined,
-          section: tmplSection.trim() || undefined,
-          description: tmplDescription.trim() || undefined,
+          title,
+          code,
+          section,
+          description,
           theme_color: tmplColor || '#ab2124',
         }),
       });
@@ -431,8 +443,13 @@ export default function HomePage() {
       setTmplCode('');
       setTmplSection('');
       setTmplDescription('');
+      if (tmplTitleRef.current) tmplTitleRef.current.value = '';
+      if (tmplCodeRef.current) tmplCodeRef.current.value = '';
+      if (tmplSectionRef.current) tmplSectionRef.current.value = '';
+      if (tmplDescRef.current) tmplDescRef.current.value = '';
       await loadTemplateCourses();
     } catch (err: any) {
+      setTemplateModalError(err.message);
       setErrorMessage(err.message);
     } finally {
       setIsSubmitting(false);
@@ -712,20 +729,30 @@ export default function HomePage() {
   // Post Announcement (Stream)
   async function handlePostAnnouncement(e?: React.FormEvent | React.MouseEvent) {
     if (e) e.preventDefault();
-    if (!selectedCourse || !announcementText.trim()) return;
+    const textToPost = (announcementText || announcementRef.current?.value || '').trim();
+    if (!textToPost) {
+      alert(lang === 'vi' ? 'Vui lòng nhập nội dung thông báo' : 'Please enter announcement content');
+      return;
+    }
+    if (!selectedCourse) return;
     setIsPostingAnnouncement(true);
+    setStreamPostError(null);
     setErrorMessage(null);
     try {
       const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/announcements`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: announcementText.trim() }),
+        body: JSON.stringify({ text: textToPost }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.details || data.error || 'Failed to post announcement');
       setAnnouncementText('');
+      if (announcementRef.current) {
+        announcementRef.current.value = '';
+      }
       await loadAnnouncements(selectedCourse.id);
     } catch (err: any) {
+      setStreamPostError(err.message);
       setErrorMessage(err.message);
     } finally {
       setIsPostingAnnouncement(false);
@@ -1905,6 +1932,18 @@ export default function HomePage() {
                                 )}
                                 <div className="flex-1">
                                   <md-outlined-text-field
+                                    ref={(el: any) => {
+                                      announcementRef.current = el;
+                                      if (el && !el._vwrBound) {
+                                        el._vwrBound = true;
+                                        el.addEventListener('input', (evt: any) => {
+                                          setAnnouncementText(el.value || evt.target?.value || '');
+                                        });
+                                        el.addEventListener('change', (evt: any) => {
+                                          setAnnouncementText(el.value || evt.target?.value || '');
+                                        });
+                                      }
+                                    }}
                                     type="textarea"
                                     rows={3}
                                     label={t.announcementPlaceholder}
@@ -1915,11 +1954,19 @@ export default function HomePage() {
                                   />
                                 </div>
                               </div>
+
+                              {streamPostError && (
+                                <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs flex items-center space-x-2">
+                                  <span className="material-symbols-outlined text-base">error</span>
+                                  <span>{streamPostError}</span>
+                                </div>
+                              )}
+
                               <div className="flex items-center justify-end space-x-2 pt-1 border-t border-[var(--app-border)]">
                                 <md-filled-button
-                                  type="submit"
+                                  type="button"
                                   onClick={handlePostAnnouncement}
-                                  disabled={isPostingAnnouncement || !announcementText.trim()}
+                                  disabled={isPostingAnnouncement}
                                 >
                                   <span className="material-symbols-outlined" slot="icon">send</span>
                                   {isPostingAnnouncement ? t.saving : t.postBtn}
@@ -3903,8 +3950,27 @@ export default function HomePage() {
             </div>
 
             <form onSubmit={handleCreateTemplate} className="space-y-4">
+              {templateModalError && (
+                <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs flex items-center space-x-2">
+                  <span className="material-symbols-outlined text-base">error</span>
+                  <span>{templateModalError}</span>
+                </div>
+              )}
+
               <div>
                 <md-outlined-text-field
+                  ref={(el: any) => {
+                    tmplTitleRef.current = el;
+                    if (el && !el._vwrBound) {
+                      el._vwrBound = true;
+                      el.addEventListener('input', (evt: any) => {
+                        setTmplTitle(el.value || evt.target?.value || '');
+                      });
+                      el.addEventListener('change', (evt: any) => {
+                        setTmplTitle(el.value || evt.target?.value || '');
+                      });
+                    }
+                  }}
                   label={`${t.className} *`}
                   required
                   value={tmplTitle}
@@ -3918,6 +3984,18 @@ export default function HomePage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <md-outlined-text-field
+                    ref={(el: any) => {
+                      tmplCodeRef.current = el;
+                      if (el && !el._vwrBound) {
+                        el._vwrBound = true;
+                        el.addEventListener('input', (evt: any) => {
+                          setTmplCode(el.value || evt.target?.value || '');
+                        });
+                        el.addEventListener('change', (evt: any) => {
+                          setTmplCode(el.value || evt.target?.value || '');
+                        });
+                      }
+                    }}
                     label="Mã khóa học (Code)"
                     value={tmplCode}
                     onInput={(e: any) => setTmplCode(e.target.value)}
@@ -3929,6 +4007,18 @@ export default function HomePage() {
 
                 <div>
                   <md-outlined-text-field
+                    ref={(el: any) => {
+                      tmplSectionRef.current = el;
+                      if (el && !el._vwrBound) {
+                        el._vwrBound = true;
+                        el.addEventListener('input', (evt: any) => {
+                          setTmplSection(el.value || evt.target?.value || '');
+                        });
+                        el.addEventListener('change', (evt: any) => {
+                          setTmplSection(el.value || evt.target?.value || '');
+                        });
+                      }
+                    }}
                     label={t.classSection}
                     value={tmplSection}
                     onInput={(e: any) => setTmplSection(e.target.value)}
@@ -3941,6 +4031,18 @@ export default function HomePage() {
 
               <div>
                 <md-outlined-text-field
+                  ref={(el: any) => {
+                    tmplDescRef.current = el;
+                    if (el && !el._vwrBound) {
+                      el._vwrBound = true;
+                      el.addEventListener('input', (evt: any) => {
+                        setTmplDescription(el.value || evt.target?.value || '');
+                      });
+                      el.addEventListener('change', (evt: any) => {
+                        setTmplDescription(el.value || evt.target?.value || '');
+                      });
+                    }
+                  }}
                   type="textarea"
                   rows={3}
                   label={t.descLabel}
@@ -3981,9 +4083,9 @@ export default function HomePage() {
                   {t.cancel}
                 </md-text-button>
                 <md-filled-button
-                  type="submit"
+                  type="button"
                   onClick={handleCreateTemplate}
-                  disabled={isSubmitting || !tmplTitle.trim()}
+                  disabled={isSubmitting}
                 >
                   {isSubmitting ? t.creating : t.createNow}
                 </md-filled-button>
