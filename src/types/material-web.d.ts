@@ -122,6 +122,7 @@ declare global {
       };
       'md-tabs': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement> & {
         activeTabIndex?: number;
+        'active-tab-index'?: number;
       };
       'md-primary-tab': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement> & {
         active?: boolean;

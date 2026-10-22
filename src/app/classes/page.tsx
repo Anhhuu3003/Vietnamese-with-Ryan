@@ -1168,9 +1168,6 @@ export default function ClassesPage() {
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-black/20 text-xs font-semibold backdrop-blur-xs mb-2">
-                    <span>{t.selectedCourseLabel}</span>
-                  </div>
                   <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">{selectedCourse.name}</h2>
                   <p className="text-sm opacity-90 mt-1 max-w-xl">
                     {[selectedCourse.section, courseLevels[selectedCourse.id], selectedCourse.descriptionHeading].filter(Boolean).join(' • ') || t.appSubtitle}
@@ -1213,32 +1210,61 @@ export default function ClassesPage() {
 
             {/* Material Design 3 Tabs with Active Indicator */}
             <div className="border-b border-[var(--app-border)] px-4 overflow-x-auto">
-              <md-tabs activeTabIndex={activeTabIndex}>
-                <md-primary-tab onClick={() => setActiveTabIndex(0)} active={activeTabIndex === 0}>
+              <md-tabs
+                active-tab-index={activeTabIndex}
+                activeTabIndex={activeTabIndex}
+                onChange={(e: any) => {
+                  if (typeof e.target?.activeTabIndex === 'number') {
+                    setActiveTabIndex(e.target.activeTabIndex);
+                  }
+                }}
+              >
+                <md-primary-tab
+                  onClick={() => setActiveTabIndex(0)}
+                  active={activeTabIndex === 0 ? true : undefined}
+                >
                   <span className="material-symbols-outlined" slot="icon">chat</span>
                   {t.tabStream}
                 </md-primary-tab>
-                <md-primary-tab onClick={() => setActiveTabIndex(1)} active={activeTabIndex === 1}>
+                <md-primary-tab
+                  onClick={() => setActiveTabIndex(1)}
+                  active={activeTabIndex === 1 ? true : undefined}
+                >
                   <span className="material-symbols-outlined" slot="icon">assignment</span>
                   {t.tabClasswork} ({totalActivitiesCount})
                 </md-primary-tab>
-                <md-primary-tab onClick={() => setActiveTabIndex(2)} active={activeTabIndex === 2}>
+                <md-primary-tab
+                  onClick={() => setActiveTabIndex(2)}
+                  active={activeTabIndex === 2 ? true : undefined}
+                >
                   <span className="material-symbols-outlined" slot="icon">group</span>
                   {t.tabPeople} ({teachers.length + students.length})
                 </md-primary-tab>
-                <md-primary-tab onClick={() => setActiveTabIndex(3)} active={activeTabIndex === 3}>
+                <md-primary-tab
+                  onClick={() => setActiveTabIndex(3)}
+                  active={activeTabIndex === 3 ? true : undefined}
+                >
                   <span className="material-symbols-outlined" slot="icon">grade</span>
                   {t.tabGrades}
                 </md-primary-tab>
-                <md-primary-tab onClick={() => setActiveTabIndex(4)} active={activeTabIndex === 4}>
+                <md-primary-tab
+                  onClick={() => setActiveTabIndex(4)}
+                  active={activeTabIndex === 4 ? true : undefined}
+                >
                   <span className="material-symbols-outlined" slot="icon">calendar_today</span>
                   {t.tabCalendar}
                 </md-primary-tab>
-                <md-primary-tab onClick={() => setActiveTabIndex(5)} active={activeTabIndex === 5}>
+                <md-primary-tab
+                  onClick={() => setActiveTabIndex(5)}
+                  active={activeTabIndex === 5 ? true : undefined}
+                >
                   <span className="material-symbols-outlined" slot="icon">folder_shared</span>
                   {t.tabDrive}
                 </md-primary-tab>
-                <md-primary-tab onClick={() => setActiveTabIndex(6)} active={activeTabIndex === 6}>
+                <md-primary-tab
+                  onClick={() => setActiveTabIndex(6)}
+                  active={activeTabIndex === 6 ? true : undefined}
+                >
                   <span className="material-symbols-outlined" slot="icon">settings</span>
                   {t.tabSettings}
                 </md-primary-tab>
