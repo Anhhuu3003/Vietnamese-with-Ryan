@@ -118,20 +118,28 @@ export async function getCourseStudents(
 export async function getCourseTopics(
   auth: OAuth2Client,
   courseId: string
-): Promise<ClassroomTopic[]> {
+): Promise<{ topics: ClassroomTopic[]; needReauth?: boolean }> {
   const classroom = getClassroomClient(auth);
   try {
     const res = await classroom.courses.topics.list({ courseId, pageSize: 100 });
-    const topics = res.data.topic || [];
-    return topics.map((t) => ({
-      id: t.topicId || '',
-      courseId,
-      name: t.name || 'Chủ đề không tên',
-      updateTime: t.updateTime || null,
-    }));
+    const rawTopics = (res.data as any).topic || (res.data as any).topics || [];
+    return {
+      topics: rawTopics.map((t: any) => ({
+        id: t.topicId || '',
+        courseId,
+        name: t.name || 'Chủ đề không tên',
+        updateTime: t.updateTime || null,
+      })),
+      needReauth: false,
+    };
   } catch (err: any) {
     console.warn('Get topics error:', err?.message);
-    return [];
+    const msg = err?.response?.data?.error?.message || err?.message || '';
+    const isScope = msg.includes('insufficient') || msg.includes('403') || msg.includes('scope');
+    return {
+      topics: [],
+      needReauth: isScope,
+    };
   }
 }
 
@@ -191,14 +199,23 @@ export async function getCourseWorkList(
   courseId: string
 ): Promise<ClassroomCourseWork[]> {
   const classroom = getClassroomClient(auth);
-  const response = await classroom.courses.courseWork.list({
-    courseId,
-    courseWorkStates: ['PUBLISHED'],
-    pageSize: 100,
-  });
+  let response;
+  try {
+    response = await classroom.courses.courseWork.list({
+      courseId,
+      courseWorkStates: ['PUBLISHED', 'DRAFT'],
+      pageSize: 100,
+    });
+  } catch (err: any) {
+    console.warn('Fallback courseWork list without states filter:', err?.message);
+    response = await classroom.courses.courseWork.list({
+      courseId,
+      pageSize: 100,
+    });
+  }
 
-  const works = response.data.courseWork || [];
-  return works.map((w) => ({
+  const works = (response.data as any).courseWork || (response.data as any).courseWorks || [];
+  return works.map((w: any) => ({
     id: w.id || '',
     courseId,
     title: w.title || 'Bài tập không tên',
@@ -334,7 +351,7 @@ export async function deleteCourseWorkItem(
 export async function getCourseMaterials(
   auth: OAuth2Client,
   courseId: string
-): Promise<ClassroomMaterial[]> {
+): Promise<{ materials: ClassroomMaterial[]; needReauth?: boolean }> {
   const classroom = getClassroomClient(auth);
   try {
     const response = await classroom.courses.courseWorkMaterials.list({
@@ -343,21 +360,29 @@ export async function getCourseMaterials(
       pageSize: 100,
     });
 
-    const materials = response.data.courseWorkMaterial || [];
-    return materials.map((m) => ({
-      id: m.id || '',
-      courseId,
-      title: m.title || 'Tài liệu không tên',
-      description: m.description || null,
-      topicId: m.topicId || null,
-      state: m.state || 'PUBLISHED',
-      alternateLink: m.alternateLink || null,
-      creationTime: m.creationTime || null,
-      materials: m.materials || [],
-    }));
+    const materials = (response.data as any).courseWorkMaterial || (response.data as any).courseWorkMaterials || [];
+    return {
+      materials: materials.map((m: any) => ({
+        id: m.id || '',
+        courseId,
+        title: m.title || 'Tài liệu không tên',
+        description: m.description || null,
+        topicId: m.topicId || null,
+        state: m.state || 'PUBLISHED',
+        alternateLink: m.alternateLink || null,
+        creationTime: m.creationTime || null,
+        materials: m.materials || [],
+      })),
+      needReauth: false,
+    };
   } catch (err: any) {
     console.warn('Get course materials error:', err?.message);
-    return [];
+    const msg = err?.response?.data?.error?.message || err?.message || '';
+    const isScope = msg.includes('insufficient') || msg.includes('403') || msg.includes('scope');
+    return {
+      materials: [],
+      needReauth: isScope,
+    };
   }
 }
 

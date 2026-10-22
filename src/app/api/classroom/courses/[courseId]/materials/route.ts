@@ -16,9 +16,13 @@ export async function GET(
 
     const { courseId } = params;
     const auth = await getAuthenticatedClient(session);
-    const materials = await getCourseMaterials(auth, courseId);
+    const result = await getCourseMaterials(auth, courseId);
 
-    return NextResponse.json({ materials, count: materials.length });
+    return NextResponse.json({
+      materials: result.materials,
+      count: result.materials.length,
+      needReauth: result.needReauth,
+    });
   } catch (error: any) {
     console.error('Fetch materials error:', error);
     return NextResponse.json(

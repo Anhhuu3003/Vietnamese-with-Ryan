@@ -67,6 +67,7 @@ export default function HomePage() {
   const [topics, setTopics] = useState<ClassroomTopic[]>([]);
   const [loadingTopics, setLoadingTopics] = useState(false);
   const [selectedTopicFilter, setSelectedTopicFilter] = useState<string>('ALL');
+  const [needReauth, setNeedReauth] = useState(false);
 
   // Coursework state
   const [coursework, setCoursework] = useState<ClassroomCourseWork[]>([]);
@@ -189,7 +190,10 @@ export default function HomePage() {
     try {
       const res = await fetch(`/api/classroom/courses/${courseId}/topics`);
       const data = await res.json();
-      if (res.ok) {
+      if (data.needReauth) {
+        setNeedReauth(true);
+      }
+      if (res.ok && data.topics) {
         setTopics(data.topics || []);
       }
     } catch (err) {
@@ -212,6 +216,7 @@ export default function HomePage() {
       }
     } catch (err: any) {
       console.error(err);
+      setErrorMessage(`Lỗi tải bài tập: ${err.message}`);
     } finally {
       setLoadingCoursework(false);
     }
@@ -223,7 +228,10 @@ export default function HomePage() {
     try {
       const res = await fetch(`/api/classroom/courses/${courseId}/materials`);
       const data = await res.json();
-      if (res.ok) {
+      if (data.needReauth) {
+        setNeedReauth(true);
+      }
+      if (res.ok && data.materials) {
         setMaterials(data.materials || []);
       }
     } catch (err) {
@@ -499,14 +507,18 @@ export default function HomePage() {
   }
 
   // Filter topics
+  const topicMap = new Map(topics.map((t) => [t.id, t]));
+  const knownTopicIds = new Set(topics.map((t) => t.id));
+
   const displayedTopics = selectedTopicFilter === 'ALL'
     ? topics
     : topics.filter((t) => t.id === selectedTopicFilter);
 
-  // Group coursework & materials without a topic
-  const unassignedWorks = coursework.filter((w) => !w.topicId);
-  const unassignedMaterials = materials.filter((m) => !m.topicId);
+  // Group coursework & materials without a topic OR whose topic is not loaded
+  const unassignedWorks = coursework.filter((w) => !w.topicId || !knownTopicIds.has(w.topicId));
+  const unassignedMaterials = materials.filter((m) => !m.topicId || !knownTopicIds.has(m.topicId));
   const hasUnassignedItems = (selectedTopicFilter === 'ALL' || selectedTopicFilter === 'NO_TOPIC') && (unassignedWorks.length > 0 || unassignedMaterials.length > 0);
+  const totalActivitiesCount = coursework.length + materials.length;
 
   function renderActivityRow(item: any, type: 'coursework' | 'material') {
     const isMaterial = type === 'material';
@@ -555,6 +567,11 @@ export default function HomePage() {
               {!isMaterial && (
                 <span className="text-[10px] font-medium text-slate-500">
                   {item.maxPoints ?? 100} điểm
+                </span>
+              )}
+              {item.topicId && (
+                <span className="text-[10px] font-medium bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">
+                  {topicMap.get(item.topicId)?.name || 'Chủ đề'}
                 </span>
               )}
             </div>
@@ -1008,6 +1025,26 @@ export default function HomePage() {
                         </div>
                       </div>
 
+                      {/* Re-auth banner if needed */}
+                      {needReauth && (
+                        <div className="p-4 bg-amber-50 border border-amber-300 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-900 text-xs sm:text-sm">
+                          <div className="flex items-start space-x-2.5">
+                            <AlertCircle className="w-5 h-5 text-amber-600 mt-0.5 flex-shrink-0" />
+                            <div>
+                              <strong className="font-semibold">Cần cập nhật quyền tài khoản Google:</strong>{' '}
+                              Ứng dụng vừa thêm tính năng đọc Chủ đề (Topics) & Tài liệu. Vui lòng bấm nút bên cạnh để cấp thêm quyền hiển thị.
+                            </div>
+                          </div>
+                          <a
+                            href="/api/auth/google"
+                            className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-semibold rounded-lg text-xs whitespace-nowrap shadow-xs self-start sm:self-center transition-colors"
+                          >
+                            <span>Cấp thêm quyền ngay</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </a>
+                        </div>
+                      )}
+
                       {/* Content grouped by Topic */}
                       {loadingCoursework || loadingMaterials || loadingTopics ? (
                         <div className="py-12 text-center text-slate-400 text-sm">
@@ -1015,11 +1052,11 @@ export default function HomePage() {
                         </div>
                       ) : (
                         <div className="space-y-8">
-                          {/* 1. Unassigned items (No Topic) */}
+                          {/* 1. Unassigned items (No Topic or topic not yet loaded) */}
                           {hasUnassignedItems && (
                             <div className="space-y-3">
                               <div className="text-xs font-bold uppercase tracking-wider text-slate-400 pb-1 border-b border-slate-200">
-                                Không có chủ đề ({unassignedWorks.length + unassignedMaterials.length})
+                                {topics.length > 0 ? `Chưa phân chủ đề (${unassignedWorks.length + unassignedMaterials.length})` : `Danh sách bài tập & hoạt động (${unassignedWorks.length + unassignedMaterials.length})`}
                               </div>
                               <div className="space-y-2">
                                 {unassignedWorks.map((work) => renderActivityRow(work, 'coursework'))}
@@ -1076,7 +1113,7 @@ export default function HomePage() {
                             );
                           })}
 
-                          {topics.length === 0 && !hasUnassignedItems && (
+                          {totalActivitiesCount === 0 && (
                             <div className="py-16 text-center text-slate-500 text-sm bg-slate-50 rounded-xl border border-slate-100">
                               <BookOpen className="w-8 h-8 text-slate-400 mx-auto mb-2" />
                               <p className="font-semibold text-slate-700">Lớp học chưa có hoạt động nào</p>
