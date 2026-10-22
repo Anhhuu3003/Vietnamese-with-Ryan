@@ -35,12 +35,9 @@ export interface DatabaseStatus {
   url: string;
   tables: {
     teachers: boolean;
-    courses: boolean;
-    students: boolean;
-    topics: boolean;
-    course_works: boolean;
-    materials: boolean;
-    student_submissions: boolean;
+    template_courses?: boolean;
+    template_topics?: boolean;
+    template_activities?: boolean;
   };
   missingTables: string[];
   allTablesReady: boolean;
@@ -56,12 +53,6 @@ export async function checkDatabaseHealth(): Promise<DatabaseStatus> {
     url: supabaseUrl,
     tables: {
       teachers: false,
-      courses: false,
-      students: false,
-      topics: false,
-      course_works: false,
-      materials: false,
-      student_submissions: false,
     },
     missingTables: [],
     allTablesReady: false,
@@ -73,21 +64,13 @@ export async function checkDatabaseHealth(): Promise<DatabaseStatus> {
     return status;
   }
 
-  const tableList = [
-    'teachers',
-    'courses',
-    'students',
-    'topics',
-    'course_works',
-    'materials',
-    'student_submissions',
-  ] as const;
+  // Required core tables
+  const coreTables = ['teachers'] as const;
 
   try {
-    for (const tbl of tableList) {
+    for (const tbl of coreTables) {
       const { error } = await client.from(tbl).select('*').limit(1);
       if (!error || error.code !== 'PGRST205') {
-        // PGRST205 means table not found in schema cache
         status.tables[tbl] = true;
       } else {
         status.tables[tbl] = false;

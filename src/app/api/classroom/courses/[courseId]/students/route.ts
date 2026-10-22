@@ -1,6 +1,5 @@
 import { getAuthenticatedClient, getCurrentSession } from '@/lib/auth';
 import { getCourseStudents } from '@/lib/google-classroom';
-import { getSupabase } from '@/lib/supabase';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -26,36 +25,9 @@ export async function GET(
     const auth = await getAuthenticatedClient(session);
     const students = await getCourseStudents(auth, courseId);
 
-    // Sync to Supabase if configured
-    let supabaseSynced = false;
-    const supabase = getSupabase();
-    if (supabase && students.length > 0) {
-      try {
-        const { error } = await supabase.from('students').upsert(
-          students.map((s) => ({
-            id: s.id,
-            course_id: courseId,
-            email: s.email,
-            full_name: s.fullName,
-            photo_url: s.photoUrl,
-            synced_at: new Date().toISOString(),
-          })),
-          { onConflict: 'id,course_id' }
-        );
-        if (!error) {
-          supabaseSynced = true;
-        } else {
-          console.warn('Supabase student sync error:', error);
-        }
-      } catch (dbErr) {
-        console.warn('Supabase student sync exception:', dbErr);
-      }
-    }
-
     return NextResponse.json({
       students,
       count: students.length,
-      supabaseSynced,
     });
   } catch (error: any) {
     console.error('Fetch students error:', error);

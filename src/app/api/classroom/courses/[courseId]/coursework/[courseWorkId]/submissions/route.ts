@@ -1,6 +1,5 @@
 import { getAuthenticatedClient, getCurrentSession } from '@/lib/auth';
 import { getCourseStudents, getCourseWorkSubmissions } from '@/lib/google-classroom';
-import { getSupabase } from '@/lib/supabase';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -36,35 +35,9 @@ export async function GET(
       };
     });
 
-    // Sync to Supabase if configured
-    let supabaseSynced = false;
-    const supabase = getSupabase();
-    if (supabase && enrichedSubmissions.length > 0) {
-      try {
-        await supabase.from('student_submissions').upsert(
-          enrichedSubmissions.map((s) => ({
-            id: s.id,
-            course_work_id: courseWorkId,
-            course_id: courseId,
-            user_id: s.userId,
-            state: s.state,
-            draft_grade: s.draftGrade,
-            assigned_grade: s.assignedGrade,
-            alternate_link: s.alternateLink,
-            synced_at: new Date().toISOString(),
-          })),
-          { onConflict: 'id' }
-        );
-        supabaseSynced = true;
-      } catch (dbErr) {
-        console.warn('Supabase submissions sync warning:', dbErr);
-      }
-    }
-
     return NextResponse.json({
       submissions: enrichedSubmissions,
       count: enrichedSubmissions.length,
-      supabaseSynced,
     });
   } catch (error: any) {
     console.error('Fetch submissions error:', error);

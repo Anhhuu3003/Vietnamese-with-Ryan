@@ -11,6 +11,7 @@ export interface Translations {
   supabaseDirect: string;
   supabaseActive: string;
   supabaseSchemaPending: string;
+  unauthorizedTeacherError: string;
   coursesTitle: string;
   coursesSubtitle: string;
   refreshCourses: string;
@@ -111,6 +112,7 @@ export const translations: Record<Language, Translations> = {
     supabaseDirect: 'Supabase: Google API Direct',
     supabaseActive: 'Supabase Active',
     supabaseSchemaPending: 'Supabase: Setup Schema',
+    unauthorizedTeacherError: 'Your account is not on the internal authorized teacher whitelist. Please contact the administrator.',
     coursesTitle: 'Your Classes',
     coursesSubtitle: 'Select a class to manage coursework, topics, student rosters, and sync grades',
     refreshCourses: 'Sync Classes',
@@ -209,6 +211,7 @@ export const translations: Record<Language, Translations> = {
     supabaseDirect: 'Supabase: Trực tiếp Google API',
     supabaseActive: 'Supabase: Đang hoạt động',
     supabaseSchemaPending: 'Supabase: Cần tạo bảng',
+    unauthorizedTeacherError: 'Tài khoản Google của bạn không có trong danh sách giáo viên nội bộ được cấp quyền. Vui lòng liên hệ quản trị viên.',
     coursesTitle: 'Lớp học của bạn',
     coursesSubtitle: 'Chọn một lớp để quản lý bài tập, chủ đề, danh sách học sinh và đồng bộ điểm',
     refreshCourses: 'Đồng bộ lớp học',

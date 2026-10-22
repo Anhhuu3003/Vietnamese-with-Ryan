@@ -28,12 +28,10 @@ const managementToken = process.env.SUPABASE_ACCESS_TOKEN || '';
 
 const tablesToCheck = [
   'teachers',
-  'courses',
-  'students',
-  'topics',
-  'course_works',
-  'materials',
-  'student_submissions',
+  'template_courses',
+  'template_topics',
+  'template_activities',
+  'student_activity_logs',
 ];
 
 async function checkExistingTables(client) {

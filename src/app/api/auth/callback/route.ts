@@ -42,23 +42,55 @@ export async function GET(req: NextRequest) {
       expiryDate: tokens.expiry_date || undefined,
     };
 
-    // If Supabase is configured, upsert into 'teachers' table
+    // Check internal teacher whitelist in Supabase
     const supabase = getSupabase();
     if (supabase) {
       try {
-        await supabase.from('teachers').upsert(
-          {
+        const { count, error: countErr } = await supabase
+          .from('teachers')
+          .select('*', { count: 'exact', head: true });
+
+        if (!countErr && (count === null || count === 0)) {
+          // If teachers table is completely empty, the first user to log in becomes the primary admin/teacher
+          await supabase.from('teachers').insert({
             google_id: userInfo.id,
-            email: userInfo.email,
+            email: userInfo.email.toLowerCase(),
             name: userInfo.name || 'Giáo viên',
             avatar_url: userInfo.picture || null,
             refresh_token: tokens.refresh_token || null,
+            role: 'admin',
+            is_active: true,
             updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'google_id' }
-        );
+          });
+        } else {
+          // Check if this email is in the teachers whitelist
+          const { data: teacher, error: findErr } = await supabase
+            .from('teachers')
+            .select('*')
+            .ilike('email', userInfo.email)
+            .single();
+
+          if (findErr || !teacher || teacher.is_active === false) {
+            console.warn(`Unauthorized login attempt by non-teacher: ${userInfo.email}`);
+            return NextResponse.redirect(
+              `${appUrl}?error=unauthorized_teacher&email=${encodeURIComponent(userInfo.email)}`
+            );
+          }
+
+          // Update existing teacher profile with latest Google credentials
+          await supabase
+            .from('teachers')
+            .update({
+              google_id: userInfo.id,
+              name: userInfo.name || teacher.name,
+              avatar_url: userInfo.picture || teacher.avatar_url,
+              refresh_token: tokens.refresh_token || teacher.refresh_token,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', teacher.id);
+        }
       } catch (dbErr) {
-        console.warn('Supabase teacher upsert warning:', dbErr);
+        console.warn('Supabase teacher check exception:', dbErr);
       }
     }
 

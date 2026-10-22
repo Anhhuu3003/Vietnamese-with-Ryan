@@ -1,6 +1,5 @@
 import { getAuthenticatedClient, getCurrentSession } from '@/lib/auth';
 import { syncGradeToGoogleClassroom } from '@/lib/google-classroom';
-import { getSupabase } from '@/lib/supabase';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -47,36 +46,10 @@ export async function POST(
       returnSubmission: Boolean(returnSubmission),
     });
 
-    // Update in Supabase if configured
-    let supabaseSynced = false;
-    const supabase = getSupabase();
-    if (supabase && result.submissionId) {
-      try {
-        const { error } = await supabase.from('student_submissions').upsert(
-          {
-            id: result.submissionId,
-            course_work_id: courseWorkId,
-            course_id: courseId,
-            user_id: userId || result.updated.userId || '',
-            state: result.updated.state || 'RETURNED',
-            draft_grade: result.draftGrade,
-            assigned_grade: result.assignedGrade,
-            alternate_link: result.updated.alternateLink || null,
-            synced_at: new Date().toISOString(),
-          },
-          { onConflict: 'id' }
-        );
-        if (!error) supabaseSynced = true;
-      } catch (dbErr) {
-        console.warn('Supabase sync-grade update warning:', dbErr);
-      }
-    }
-
     return NextResponse.json({
       success: true,
       message: 'Đồng bộ điểm lên Google Classroom thành công!',
       result,
-      supabaseSynced,
     });
   } catch (error: any) {
     console.error('Sync grade error:', error);

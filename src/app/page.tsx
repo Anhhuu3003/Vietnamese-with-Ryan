@@ -129,6 +129,22 @@ export default function HomePage() {
       setLang(savedLang);
     }
 
+    // Check error param from URL
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const err = urlParams.get('error');
+      const email = urlParams.get('email');
+      if (err === 'unauthorized_teacher') {
+        setErrorMessage(
+          email
+            ? `${t.unauthorizedTeacherError} (${email})`
+            : t.unauthorizedTeacherError
+        );
+      }
+    } catch (e) {
+      // ignore
+    }
+
     // Saved Course Colors
     try {
       const savedColors = localStorage.getItem('vwr_course_colors');
