@@ -2,7 +2,9 @@ import type { Metadata } from 'next';
 import './globals.css';
 import MaterialWebLoader from '@/components/MaterialWebLoader';
 import { AppProvider } from '@/context/AppContext';
-import Header from '@/components/Header';
+import Sidebar from '@/components/Sidebar';
+import MobileTopBar from '@/components/MobileTopBar';
+import BottomNav from '@/components/BottomNav';
 import Footer from '@/components/Footer';
 
 export const metadata: Metadata = {
@@ -38,12 +40,28 @@ export default function RootLayout({
         <link rel="manifest" href="/manifest.json" />
         <meta name="theme-color" content="#ab2124" />
       </head>
-      <body className="min-h-screen flex flex-col antialiased bg-[var(--app-bg)] text-[var(--app-text)] font-sans transition-colors">
+      <body className="min-h-screen antialiased bg-[var(--app-bg)] text-[var(--app-text)] font-sans transition-colors">
         <MaterialWebLoader />
         <AppProvider>
-          <Header />
-          <main className="flex-1 flex flex-col">{children}</main>
-          <Footer />
+          <div className="min-h-screen flex flex-col md:flex-row">
+            {/* Desktop Left Sidebar (hidden on mobile) */}
+            <Sidebar />
+
+            {/* Main Content Area */}
+            <div className="flex-1 flex flex-col min-w-0">
+              {/* Mobile Top Bar (only visible on mobile screens < md) */}
+              <MobileTopBar />
+
+              {/* Page Body: pb-20 on mobile to not be covered by BottomNav, pb-6 on desktop */}
+              <main className="flex-1 flex flex-col pb-20 md:pb-6">{children}</main>
+
+              {/* Footer */}
+              <Footer />
+            </div>
+
+            {/* Mobile Bottom Navigation Bar (only visible on mobile screens < md) */}
+            <BottomNav />
+          </div>
         </AppProvider>
       </body>
     </html>
