@@ -18,6 +18,9 @@ export const GOOGLE_SCOPES = [
   'https://www.googleapis.com/auth/classroom.topics',
   'https://www.googleapis.com/auth/classroom.courseworkmaterials',
   'https://www.googleapis.com/auth/classroom.profile.emails',
+  'https://www.googleapis.com/auth/classroom.announcements',
+  'https://www.googleapis.com/auth/drive.readonly',
+  'https://www.googleapis.com/auth/drive.file',
 ];
 
 export interface UserSession {

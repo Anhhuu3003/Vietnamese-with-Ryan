@@ -27,9 +27,59 @@ export interface Translations {
   customHexColor: string;
   applyColor: string;
   resetColor: string;
+  tabStream: string;
   tabClasswork: string;
+  tabPeople: string;
+  tabGrades: string;
+  tabCalendar: string;
+  tabDrive: string;
+  tabSettings: string;
   tabGradeSync: string;
   tabStudents: string;
+  announcementsTitle: string;
+  postAnnouncement: string;
+  announcementPlaceholder: string;
+  postBtn: string;
+  noAnnouncements: string;
+  meetLink: string;
+  copyCode: string;
+  codeCopied: string;
+  teachersTitle: string;
+  studentsTitle: string;
+  coTeachersDesc: string;
+  studentsEnrolled: string;
+  calendarTitle: string;
+  calendarSubtitle: string;
+  openGoogleCalendar: string;
+  upcomingDueDates: string;
+  noUpcomingDueDates: string;
+  due: string;
+  driveTitle: string;
+  driveSubtitle: string;
+  openInGoogleDrive: string;
+  shareWithTeachersTitle: string;
+  shareWithTeachersDesc: string;
+  shareWithTeacherBtn: string;
+  sharing: string;
+  sharedSuccess: string;
+  filesInFolder: string;
+  noDriveFiles: string;
+  fileName: string;
+  fileModified: string;
+  fileSize: string;
+  viewFile: string;
+  settingsTitle: string;
+  settingsSubtitle: string;
+  classDetails: string;
+  className: string;
+  classSection: string;
+  classRoom: string;
+  classDescription: string;
+  inviteCode: string;
+  courseColorTheme: string;
+  chooseColorForClass: string;
+  meetTitle: string;
+  meetSubtitle: string;
   allTopics: string;
   noTopic: string;
   activitiesCount: string;
@@ -128,9 +178,59 @@ export const translations: Record<Language, Translations> = {
     customHexColor: 'Custom HEX Color',
     applyColor: 'Apply Color',
     resetColor: 'Reset to Default',
-    tabClasswork: 'Classwork & Activities',
-    tabGradeSync: 'Grade Sync Runner',
+    tabStream: 'Stream',
+    tabClasswork: 'Classwork',
+    tabPeople: 'People',
+    tabGrades: 'Grades',
+    tabCalendar: 'Calendar',
+    tabDrive: 'Drive',
+    tabSettings: 'Settings',
+    tabGradeSync: 'Grade Sync',
     tabStudents: 'Students',
+    announcementsTitle: 'Class Stream & Announcements',
+    postAnnouncement: 'Announce something to your class',
+    announcementPlaceholder: 'Share an announcement with your students...',
+    postBtn: 'Post',
+    noAnnouncements: 'No announcements posted yet.',
+    meetLink: 'Google Meet',
+    copyCode: 'Copy class code',
+    codeCopied: 'Class code copied to clipboard!',
+    teachersTitle: 'Teachers',
+    studentsTitle: 'Students',
+    coTeachersDesc: 'Co-teachers can manage coursework, post announcements, and view grades.',
+    studentsEnrolled: 'Students enrolled',
+    calendarTitle: 'Course Calendar & Deadlines',
+    calendarSubtitle: 'View upcoming assignment deadlines and course events',
+    openGoogleCalendar: 'Open in Google Calendar',
+    upcomingDueDates: 'Upcoming Due Dates',
+    noUpcomingDueDates: 'No upcoming assignment deadlines found.',
+    due: 'Due',
+    driveTitle: 'Course Drive Folder',
+    driveSubtitle: 'Manage teaching materials, files, and student submissions on Google Drive',
+    openInGoogleDrive: 'Open Folder in Google Drive',
+    shareWithTeachersTitle: 'Share Class Folder with Co-Teachers',
+    shareWithTeachersDesc: 'This class folder is stored in your Google Drive. You can grant access to internal teachers so they can view and collaborate on course materials.',
+    shareWithTeacherBtn: 'Grant Access',
+    sharing: 'Sharing...',
+    sharedSuccess: 'Folder shared successfully!',
+    filesInFolder: 'Files in Class Folder',
+    noDriveFiles: 'No files found in this class folder yet.',
+    fileName: 'File Name',
+    fileModified: 'Last Modified',
+    fileSize: 'Size',
+    viewFile: 'View',
+    settingsTitle: 'Class Settings',
+    settingsSubtitle: 'General class info, invite code, theme color, and Google Classroom links',
+    classDetails: 'Class Details',
+    className: 'Class Name',
+    classSection: 'Section',
+    classRoom: 'Room',
+    classDescription: 'Description',
+    inviteCode: 'Class Invite Code',
+    courseColorTheme: 'Course Theme Color',
+    chooseColorForClass: 'Customize the color palette of this course',
+    meetTitle: 'Google Meet',
+    meetSubtitle: 'Video meetings for remote classes',
     allTopics: 'All topics',
     noTopic: 'No topic',
     activitiesCount: 'activities',
@@ -227,9 +327,59 @@ export const translations: Record<Language, Translations> = {
     customHexColor: 'Mã màu HEX tùy chọn',
     applyColor: 'Áp dụng màu',
     resetColor: 'Đặt lại mặc định',
-    tabClasswork: 'Bài tập & Hoạt động',
-    tabGradeSync: 'Chạy thử Đồng bộ Điểm',
+    tabStream: 'Bảng tin (Stream)',
+    tabClasswork: 'Bài tập trên lớp (Classwork)',
+    tabPeople: 'Mọi người (People)',
+    tabGrades: 'Sổ điểm (Grades)',
+    tabCalendar: 'Lịch (Calendar)',
+    tabDrive: 'Drive lớp học',
+    tabSettings: 'Cài đặt (Settings)',
+    tabGradeSync: 'Đồng bộ Điểm',
     tabStudents: 'Học sinh',
+    announcementsTitle: 'Bảng tin & Thông báo lớp học',
+    postAnnouncement: 'Thông báo nội dung nào đó cho lớp học của bạn',
+    announcementPlaceholder: 'Chia sẻ thông báo với học sinh trong lớp...',
+    postBtn: 'Đăng',
+    noAnnouncements: 'Chưa có thông báo nào được đăng trên bảng tin.',
+    meetLink: 'Google Meet',
+    copyCode: 'Sao chép mã lớp',
+    codeCopied: 'Đã sao chép mã lớp vào bộ nhớ tạm!',
+    teachersTitle: 'Giáo viên',
+    studentsTitle: 'Học sinh',
+    coTeachersDesc: 'Đồng giáo viên có thể quản lý bài tập, đăng thông báo và xem sổ điểm.',
+    studentsEnrolled: 'học sinh đã tham gia',
+    calendarTitle: 'Lịch & Hạn nộp bài tập',
+    calendarSubtitle: 'Theo dõi hạn nộp bài tập và các sự kiện của khóa học',
+    openGoogleCalendar: 'Mở Google Calendar của lớp',
+    upcomingDueDates: 'Hạn nộp sắp tới',
+    noUpcomingDueDates: 'Không có bài tập nào có hạn nộp sắp tới.',
+    due: 'Hạn nộp',
+    driveTitle: 'Thư mục Google Drive của lớp',
+    driveSubtitle: 'Quản lý tài liệu học tập, giáo trình và tệp nộp bài của học sinh trên Google Drive',
+    openInGoogleDrive: 'Mở thư mục trên Google Drive',
+    shareWithTeachersTitle: 'Chia sẻ thư mục lớp cho đồng giáo viên',
+    shareWithTeachersDesc: 'Thư mục lớp học được lưu trong Google Drive của bạn. Bạn có thể cấp quyền truy cập để giáo viên nội bộ cùng xem và chỉnh sửa tài liệu giảng dạy.',
+    shareWithTeacherBtn: 'Cấp quyền truy cập',
+    sharing: 'Đang chia sẻ...',
+    sharedSuccess: 'Đã phân quyền thư mục thành công!',
+    filesInFolder: 'Tệp tin trong thư mục lớp',
+    noDriveFiles: 'Chưa có tệp tin nào trong thư mục lớp học này.',
+    fileName: 'Tên tệp',
+    fileModified: 'Chỉnh sửa lần cuối',
+    fileSize: 'Kích thước',
+    viewFile: 'Xem',
+    settingsTitle: 'Cài đặt lớp học',
+    settingsSubtitle: 'Thông tin chung, mã mời, màu chủ đề và liên kết Google Classroom',
+    classDetails: 'Chi tiết lớp học',
+    className: 'Tên lớp học',
+    classSection: 'Phần / Học phần',
+    classRoom: 'Phòng học',
+    classDescription: 'Mô tả lớp học',
+    inviteCode: 'Mã mời tham gia lớp',
+    courseColorTheme: 'Màu sắc chủ đề lớp',
+    chooseColorForClass: 'Tùy chỉnh bảng màu đại diện cho khóa học này',
+    meetTitle: 'Phòng học Google Meet',
+    meetSubtitle: 'Họp trực tuyến và học từ xa qua Google Meet',
     allTopics: 'Tất cả chủ đề',
     noTopic: 'Không có chủ đề',
     activitiesCount: 'hoạt động',

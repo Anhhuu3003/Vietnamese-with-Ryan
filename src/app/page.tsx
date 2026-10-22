@@ -8,6 +8,9 @@ import {
   ClassroomSubmission,
   ClassroomTopic,
   ClassroomMaterial,
+  ClassroomTeacher,
+  ClassroomAnnouncement,
+  DriveFileItem,
 } from '@/lib/google-classroom';
 import { translations, Language, PRESET_COURSE_COLORS } from '@/lib/i18n';
 
@@ -41,8 +44,28 @@ export default function HomePage() {
   const [showColorPickerModal, setShowColorPickerModal] = useState(false);
   const [customColorInput, setCustomColorInput] = useState('#1967d2');
 
-  // Active Tab: 0 = Classwork, 1 = Grade Sync, 2 = Students
+  // Active Tab: 0 = Stream, 1 = Classwork, 2 = People, 3 = Grades, 4 = Calendar, 5 = Drive, 6 = Settings
   const [activeTabIndex, setActiveTabIndex] = useState(0);
+
+  // Teachers State (for People tab)
+  const [teachers, setTeachers] = useState<ClassroomTeacher[]>([]);
+  const [loadingTeachers, setLoadingTeachers] = useState(false);
+
+  // Stream / Announcements State
+  const [announcements, setAnnouncements] = useState<ClassroomAnnouncement[]>([]);
+  const [loadingAnnouncements, setLoadingAnnouncements] = useState(false);
+  const [announcementText, setAnnouncementText] = useState('');
+  const [isPostingAnnouncement, setIsPostingAnnouncement] = useState(false);
+
+  // Drive State
+  const [driveFiles, setDriveFiles] = useState<DriveFileItem[]>([]);
+  const [loadingDriveFiles, setLoadingDriveFiles] = useState(false);
+  const [driveShareEmail, setDriveShareEmail] = useState('');
+  const [isSharingDrive, setIsSharingDrive] = useState(false);
+  const [driveShareSuccess, setDriveShareSuccess] = useState<string | null>(null);
+
+  // Quick code copy feedback
+  const [codeCopied, setCodeCopied] = useState(false);
 
   // Topics & Coursework & Materials
   const [topics, setTopics] = useState<ClassroomTopic[]>([]);
@@ -214,9 +237,16 @@ export default function HomePage() {
   function selectCourse(course: ClassroomCourse) {
     setSelectedCourse(course);
     loadStudents(course.id);
+    loadTeachers(course.id);
     loadTopics(course.id);
     loadCoursework(course.id);
     loadMaterials(course.id);
+    loadAnnouncements(course.id);
+    if (course.teacherFolder?.id) {
+      loadDriveFiles(course.id, course.teacherFolder.id);
+    } else {
+      setDriveFiles([]);
+    }
     setSelectedWorkForGrading(null);
     setSubmissions([]);
     setLastSyncResult(null);
@@ -263,6 +293,109 @@ export default function HomePage() {
     } finally {
       setLoadingStudents(false);
     }
+  }
+
+  // Load Teachers
+  async function loadTeachers(courseId: string) {
+    setLoadingTeachers(true);
+    try {
+      const res = await fetch(`/api/classroom/courses/${courseId}/teachers`);
+      const data = await res.json();
+      setTeachers(data.teachers || []);
+    } catch (err: any) {
+      console.warn('Failed to load teachers:', err);
+    } finally {
+      setLoadingTeachers(false);
+    }
+  }
+
+  // Load Announcements (Stream)
+  async function loadAnnouncements(courseId: string) {
+    setLoadingAnnouncements(true);
+    try {
+      const res = await fetch(`/api/classroom/courses/${courseId}/announcements`);
+      const data = await res.json();
+      setAnnouncements(data.announcements || []);
+      if (data.needReauth) setNeedReauth(true);
+    } catch (err: any) {
+      console.warn('Failed to load announcements:', err);
+    } finally {
+      setLoadingAnnouncements(false);
+    }
+  }
+
+  // Post Announcement (Stream)
+  async function handlePostAnnouncement(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedCourse || !announcementText.trim()) return;
+    setIsPostingAnnouncement(true);
+    try {
+      const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/announcements`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: announcementText.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.details || data.error || 'Failed to post announcement');
+      setAnnouncementText('');
+      await loadAnnouncements(selectedCourse.id);
+    } catch (err: any) {
+      setErrorMessage(err.message);
+    } finally {
+      setIsPostingAnnouncement(false);
+    }
+  }
+
+  // Load Drive Files
+  async function loadDriveFiles(courseId: string, folderId: string) {
+    setLoadingDriveFiles(true);
+    try {
+      const res = await fetch(
+        `/api/classroom/courses/${courseId}/drive?folderId=${encodeURIComponent(folderId)}`
+      );
+      const data = await res.json();
+      setDriveFiles(data.files || []);
+      if (data.needReauth) setNeedReauth(true);
+    } catch (err: any) {
+      console.warn('Failed to load drive files:', err);
+    } finally {
+      setLoadingDriveFiles(false);
+    }
+  }
+
+  // Share Drive Folder with Teacher
+  async function handleShareDriveFolder(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedCourse?.teacherFolder?.id || !driveShareEmail.trim()) return;
+    setIsSharingDrive(true);
+    setDriveShareSuccess(null);
+    try {
+      const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/drive`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          folderId: selectedCourse.teacherFolder.id,
+          email: driveShareEmail.trim(),
+          role: 'writer',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.details || data.error || 'Failed to share folder');
+      setDriveShareSuccess(data.message || t.sharedSuccess);
+      setDriveShareEmail('');
+    } catch (err: any) {
+      setErrorMessage(err.message);
+    } finally {
+      setIsSharingDrive(false);
+    }
+  }
+
+  // Copy class code to clipboard
+  function handleCopyCode(code: string) {
+    if (!code) return;
+    navigator.clipboard.writeText(code);
+    setCodeCopied(true);
+    setTimeout(() => setCodeCopied(false), 2500);
   }
 
   // 6. Load Topics
@@ -989,27 +1122,215 @@ export default function HomePage() {
                 </div>
 
                 {/* Material Design 3 Tabs */}
-                <div className="border-b border-[var(--app-border)] px-4">
+                <div className="border-b border-[var(--app-border)] px-4 overflow-x-auto">
                   <md-tabs activeTabIndex={activeTabIndex}>
                     <md-primary-tab onClick={() => setActiveTabIndex(0)}>
+                      <span className="material-symbols-outlined" slot="icon">chat</span>
+                      {t.tabStream}
+                    </md-primary-tab>
+                    <md-primary-tab onClick={() => setActiveTabIndex(1)}>
                       <span className="material-symbols-outlined" slot="icon">assignment</span>
                       {t.tabClasswork} ({totalActivitiesCount})
                     </md-primary-tab>
-                    <md-primary-tab onClick={() => setActiveTabIndex(1)}>
-                      <span className="material-symbols-outlined" slot="icon">grade</span>
-                      {t.tabGradeSync}
-                    </md-primary-tab>
                     <md-primary-tab onClick={() => setActiveTabIndex(2)}>
                       <span className="material-symbols-outlined" slot="icon">group</span>
-                      {t.tabStudents} ({students.length})
+                      {t.tabPeople} ({teachers.length + students.length})
+                    </md-primary-tab>
+                    <md-primary-tab onClick={() => setActiveTabIndex(3)}>
+                      <span className="material-symbols-outlined" slot="icon">grade</span>
+                      {t.tabGrades}
+                    </md-primary-tab>
+                    <md-primary-tab onClick={() => setActiveTabIndex(4)}>
+                      <span className="material-symbols-outlined" slot="icon">calendar_today</span>
+                      {t.tabCalendar}
+                    </md-primary-tab>
+                    <md-primary-tab onClick={() => setActiveTabIndex(5)}>
+                      <span className="material-symbols-outlined" slot="icon">folder_shared</span>
+                      {t.tabDrive}
+                    </md-primary-tab>
+                    <md-primary-tab onClick={() => setActiveTabIndex(6)}>
+                      <span className="material-symbols-outlined" slot="icon">settings</span>
+                      {t.tabSettings}
                     </md-primary-tab>
                   </md-tabs>
                 </div>
 
                 {/* Tab Contents */}
                 <div className="p-6">
-                  {/* TAB 0: CLASSWORK & TOPICS */}
+                  {/* TAB 0: STREAM */}
                   {activeTabIndex === 0 && (
+                    <div className="space-y-6">
+                      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                        {/* Left Card: Class Info & Quick Actions */}
+                        <div className="md:col-span-1 space-y-4">
+                          {/* Class Code Box */}
+                          <div className="p-4 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs">
+                            <div className="flex items-center justify-between text-xs text-[var(--app-text-secondary)] font-medium mb-1">
+                              <span>{t.inviteCode}</span>
+                              <span className="material-symbols-outlined text-base">pin</span>
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-lg font-bold font-mono tracking-wider text-[var(--app-text-primary)]">
+                                {selectedCourse.enrollmentCode || '—'}
+                              </span>
+                              {selectedCourse.enrollmentCode && (
+                                <button
+                                  onClick={() => handleCopyCode(selectedCourse.enrollmentCode!)}
+                                  className="p-1.5 rounded-full hover:bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)] hover:text-[var(--app-primary)] transition-colors"
+                                  title={t.copyCode}
+                                >
+                                  <span className="material-symbols-outlined text-lg">
+                                    {codeCopied ? 'check' : 'content_copy'}
+                                  </span>
+                                </button>
+                              )}
+                            </div>
+                            {codeCopied && (
+                              <p className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-1 font-medium">
+                                {t.codeCopied}
+                              </p>
+                            )}
+                          </div>
+
+                          {/* Meet Link Box */}
+                          <div className="p-4 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs">
+                            <div className="flex items-center space-x-2 text-xs font-medium text-[var(--app-text-secondary)] mb-2">
+                              <span className="material-symbols-outlined text-base text-emerald-600">videocam</span>
+                              <span>{t.meetTitle}</span>
+                            </div>
+                            <a
+                              href={`https://meet.google.com/lookup/${selectedCourse.id}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="w-full inline-flex items-center justify-center space-x-2 py-2 px-3 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 transition-all"
+                            >
+                              <span>{t.meetLink}</span>
+                              <span className="material-symbols-outlined text-sm">open_in_new</span>
+                            </a>
+                          </div>
+
+                          {/* Upcoming Deadlines Widget */}
+                          <div className="p-4 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs">
+                            <div className="flex items-center justify-between text-xs font-bold text-[var(--app-text-secondary)] uppercase tracking-wider mb-2">
+                              <span>{t.upcomingDueDates}</span>
+                              <button onClick={() => setActiveTabIndex(4)} className="text-[var(--app-primary)] text-xs font-semibold hover:underline">
+                                {t.viewFile}
+                              </button>
+                            </div>
+                            {coursework.filter((w) => w.dueDate).slice(0, 3).length === 0 ? (
+                              <p className="text-xs text-[var(--app-text-secondary)] py-2">
+                                {t.noUpcomingDueDates}
+                              </p>
+                            ) : (
+                              <div className="space-y-2">
+                                {coursework
+                                  .filter((w) => w.dueDate)
+                                  .slice(0, 3)
+                                  .map((work) => (
+                                    <div key={work.id} className="text-xs pb-2 border-b border-[var(--app-border)] last:border-b-0">
+                                      <p className="font-semibold truncate">{work.title}</p>
+                                      <p className="text-[11px] text-[var(--app-text-secondary)] mt-0.5">
+                                        {t.due}: {work.dueDate?.year ? `${work.dueDate.day}/${work.dueDate.month}/${work.dueDate.year}` : '—'}
+                                      </p>
+                                    </div>
+                                  ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Right / Main Stream Column: Post Announcement & Stream List */}
+                        <div className="md:col-span-3 space-y-4">
+                          {/* Announce Input Box */}
+                          <div className="p-4 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs">
+                            <form onSubmit={handlePostAnnouncement} className="space-y-3">
+                              <div className="flex items-start space-x-3">
+                                {authStatus.user?.picture ? (
+                                  <img
+                                    src={authStatus.user.picture}
+                                    alt={authStatus.user.name}
+                                    className="w-9 h-9 rounded-full object-cover ring-1 ring-[var(--app-border)] flex-shrink-0 mt-0.5"
+                                    referrerPolicy="no-referrer"
+                                  />
+                                ) : (
+                                  <div className="w-9 h-9 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center font-bold text-xs flex-shrink-0 mt-0.5">
+                                    {authStatus.user?.name.charAt(0) || 'G'}
+                                  </div>
+                                )}
+                                <div className="flex-1">
+                                  <textarea
+                                    value={announcementText}
+                                    onChange={(e) => setAnnouncementText(e.target.value)}
+                                    placeholder={t.announcementPlaceholder}
+                                    rows={2}
+                                    className="w-full text-sm p-3 rounded-xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] focus:outline-none focus:ring-2 focus:ring-[var(--app-primary)] resize-none"
+                                  />
+                                </div>
+                              </div>
+                              <div className="flex items-center justify-end space-x-2 pt-1 border-t border-[var(--app-border)]">
+                                <md-filled-button type="submit" disabled={isPostingAnnouncement || !announcementText.trim()}>
+                                  <span className="material-symbols-outlined" slot="icon">send</span>
+                                  {isPostingAnnouncement ? t.saving : t.postBtn}
+                                </md-filled-button>
+                              </div>
+                            </form>
+                          </div>
+
+                          {/* Announcements List */}
+                          <div className="space-y-3">
+                            {loadingAnnouncements ? (
+                              <div className="py-8 text-center">
+                                <md-circular-progress indeterminate />
+                              </div>
+                            ) : announcements.length === 0 ? (
+                              <div className="py-12 text-center text-sm text-[var(--app-text-secondary)] bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--app-border)]">
+                                <span className="material-symbols-outlined text-4xl mb-2 opacity-50 block">chat_bubble_outline</span>
+                                {t.noAnnouncements}
+                              </div>
+                            ) : (
+                              announcements.map((ann) => (
+                                <div
+                                  key={ann.id}
+                                  className="p-5 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs space-y-3 hover:border-[var(--app-primary)]/40 transition-colors"
+                                >
+                                  <div className="flex items-center space-x-3">
+                                    <div className="w-9 h-9 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-text-primary)] flex items-center justify-center font-bold text-xs flex-shrink-0">
+                                      <span className="material-symbols-outlined text-lg">campaign</span>
+                                    </div>
+                                    <div>
+                                      <p className="text-xs font-semibold">{t.teachersTitle}</p>
+                                      <p className="text-[11px] text-[var(--app-text-secondary)]">
+                                        {ann.creationTime ? new Date(ann.creationTime).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US') : ''}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <div className="text-sm leading-relaxed whitespace-pre-wrap text-[var(--app-text-primary)]">
+                                    {ann.text}
+                                  </div>
+                                  {ann.alternateLink && (
+                                    <div className="pt-2 border-t border-[var(--app-border)]">
+                                      <a
+                                        href={ann.alternateLink}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="inline-flex items-center space-x-1 text-xs text-[var(--app-primary)] font-semibold hover:underline"
+                                      >
+                                        <span>{t.openInClassroom}</span>
+                                        <span className="material-symbols-outlined text-sm">open_in_new</span>
+                                      </a>
+                                    </div>
+                                  )}
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* TAB 1: CLASSWORK & TOPICS */}
+                  {activeTabIndex === 1 && (
                     <div className="space-y-6">
                       {/* Re-auth Permission Banner */}
                       {needReauth && (
@@ -1205,8 +1526,110 @@ export default function HomePage() {
                     </div>
                   )}
 
-                  {/* TAB 1: GRADE SYNC TEST RUNNER */}
-                  {activeTabIndex === 1 && (
+                  {/* TAB 2: PEOPLE (TEACHERS & STUDENTS) */}
+                  {activeTabIndex === 2 && (
+                    <div className="space-y-8 max-w-4xl mx-auto">
+                      {/* Section 1: Teachers */}
+                      <div className="space-y-4">
+                        <div className="flex items-center justify-between pb-3 border-b-2" style={{ borderColor: activeCourseColor }}>
+                          <h3 className="text-xl sm:text-2xl font-bold" style={{ color: activeCourseColor }}>
+                            {t.teachersTitle}
+                          </h3>
+                          <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)]">
+                            {teachers.length}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[var(--app-text-secondary)]">{t.coTeachersDesc}</p>
+                        {loadingTeachers ? (
+                          <div className="py-6 text-center"><md-circular-progress indeterminate /></div>
+                        ) : teachers.length === 0 ? (
+                          <div className="p-4 rounded-xl border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs text-[var(--app-text-secondary)] flex items-center space-x-3">
+                            <div className="w-9 h-9 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center font-bold text-xs">
+                              {authStatus.user?.name.charAt(0) || 'G'}
+                            </div>
+                            <div>
+                              <p className="font-semibold text-sm">{authStatus.user?.name}</p>
+                              <p className="text-xs text-[var(--app-text-secondary)]">{authStatus.user?.email}</p>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            {teachers.map((teacher) => (
+                              <div
+                                key={teacher.id}
+                                className="flex items-center space-x-3 p-3 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)]"
+                              >
+                                {teacher.photoUrl ? (
+                                  <img
+                                    src={teacher.photoUrl}
+                                    alt={teacher.fullName}
+                                    className="w-10 h-10 rounded-full object-cover ring-1 ring-[var(--app-border)]"
+                                    referrerPolicy="no-referrer"
+                                  />
+                                ) : (
+                                  <div className="w-10 h-10 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center font-bold text-sm">
+                                    {teacher.fullName.charAt(0)}
+                                  </div>
+                                )}
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-sm font-semibold truncate">{teacher.fullName}</p>
+                                  <p className="text-xs text-[var(--app-text-secondary)] truncate">{teacher.email || '—'}</p>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Section 2: Students */}
+                      <div className="space-y-4">
+                        <div className="flex items-center justify-between pb-3 border-b-2" style={{ borderColor: activeCourseColor }}>
+                          <h3 className="text-xl sm:text-2xl font-bold" style={{ color: activeCourseColor }}>
+                            {t.studentsTitle}
+                          </h3>
+                          <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)]">
+                            {students.length} {t.studentsEnrolled}
+                          </span>
+                        </div>
+                        {loadingStudents ? (
+                          <div className="py-6 text-center"><md-circular-progress indeterminate /></div>
+                        ) : students.length === 0 ? (
+                          <div className="py-12 text-center text-sm text-[var(--app-text-secondary)] bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--app-border)]">
+                            {t.noStudentsInClass}
+                          </div>
+                        ) : (
+                          <div className="divide-y divide-[var(--app-border)] border border-[var(--app-border)] rounded-2xl bg-[var(--app-card-bg)] overflow-hidden">
+                            {students.map((student) => (
+                              <div
+                                key={student.id}
+                                className="flex items-center space-x-3 p-3.5 hover:bg-[var(--md-sys-color-surface-container)] transition-colors"
+                              >
+                                {student.photoUrl ? (
+                                  <img
+                                    src={student.photoUrl}
+                                    alt={student.fullName}
+                                    className="w-9 h-9 rounded-full object-cover ring-1 ring-[var(--app-border)]"
+                                    referrerPolicy="no-referrer"
+                                  />
+                                ) : (
+                                  <div className="w-9 h-9 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-text-primary)] flex items-center justify-center font-bold text-xs">
+                                    {student.fullName.charAt(0)}
+                                  </div>
+                                )}
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-sm font-semibold truncate">{student.fullName}</p>
+                                  <p className="text-xs text-[var(--app-text-secondary)] truncate">{student.email || student.id}</p>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* TAB 3: GRADE SYNC TEST RUNNER */}
+                  {activeTabIndex === 3 && (
                     <div className="space-y-6">
                       {/* Notice Banner */}
                       <div className="p-4 bg-sky-500/10 border border-sky-500/30 rounded-2xl text-sky-700 dark:text-sky-300 text-xs sm:text-sm flex items-start space-x-3">
@@ -1422,57 +1845,305 @@ export default function HomePage() {
                     </div>
                   )}
 
-                  {/* TAB 2: STUDENTS ROSTER */}
-                  {activeTabIndex === 2 && (
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between">
-                        <div className="text-xs text-[var(--app-text-secondary)]">{t.studentRosterTitle}</div>
-                        <md-outlined-button onClick={() => loadStudents(selectedCourse.id)} disabled={loadingStudents}>
-                          <span className="material-symbols-outlined" slot="icon">refresh</span>
-                          {t.refreshRoster}
-                        </md-outlined-button>
+                  {/* TAB 4: CALENDAR */}
+                  {activeTabIndex === 4 && (
+                    <div className="space-y-6 max-w-4xl mx-auto">
+                      {/* Calendar Header Card */}
+                      <div className="p-6 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                          <h3 className="text-lg font-bold flex items-center space-x-2">
+                            <span className="material-symbols-outlined text-xl" style={{ color: activeCourseColor }}>calendar_month</span>
+                            <span>{t.calendarTitle}</span>
+                          </h3>
+                          <p className="text-xs text-[var(--app-text-secondary)] mt-1">
+                            {t.calendarSubtitle}
+                          </p>
+                        </div>
+                        <a
+                          href={selectedCourse.calendarId ? `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(selectedCourse.calendarId)}` : 'https://calendar.google.com'}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center space-x-2 px-4 py-2.5 rounded-full text-xs font-semibold text-white shadow-xs hover:opacity-90 transition-opacity"
+                          style={{ backgroundColor: activeCourseColor }}
+                        >
+                          <span className="material-symbols-outlined text-base">event</span>
+                          <span>{t.openGoogleCalendar}</span>
+                          <span className="material-symbols-outlined text-sm">open_in_new</span>
+                        </a>
                       </div>
 
-                      {loadingStudents ? (
-                        <div className="py-8 text-center text-xs text-[var(--app-text-secondary)]">
-                          <md-circular-progress indeterminate />
-                        </div>
-                      ) : students.length === 0 ? (
-                        <div className="py-12 text-center text-[var(--app-text-secondary)] text-sm bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--app-border)]">
-                          {t.noStudentsInClass}
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                          {students.map((student) => (
-                            <div
-                              key={student.id}
-                              className="flex items-center space-x-3 p-3 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] hover:bg-[var(--md-sys-color-surface-container)] transition-colors"
-                            >
-                              {student.photoUrl ? (
-                                <img
-                                  src={student.photoUrl}
-                                  alt={student.fullName}
-                                  className="w-10 h-10 rounded-full object-cover ring-1 ring-[var(--app-border)] flex-shrink-0"
-                                  referrerPolicy="no-referrer"
-                                  onError={(e) => {
-                                    (e.target as HTMLElement).style.display = 'none';
-                                  }}
-                                />
-                              ) : (
-                                <div className="w-10 h-10 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-text-primary)] flex items-center justify-center font-bold text-sm flex-shrink-0">
-                                  {student.fullName.charAt(0)}
+                      {/* Upcoming Deadlines Timeline */}
+                      <div className="space-y-4">
+                        <h4 className="text-sm font-bold text-[var(--app-text-secondary)] uppercase tracking-wider">
+                          {t.upcomingDueDates}
+                        </h4>
+                        {coursework.length === 0 ? (
+                          <div className="py-12 text-center text-sm text-[var(--app-text-secondary)] bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--app-border)]">
+                            {t.noUpcomingDueDates}
+                          </div>
+                        ) : (
+                          <div className="space-y-3">
+                            {coursework.map((work) => {
+                              const hasDue = Boolean(work.dueDate);
+                              return (
+                                <div
+                                  key={work.id}
+                                  className="p-4 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] flex items-center justify-between hover:border-[var(--app-primary)]/40 transition-colors"
+                                >
+                                  <div className="flex items-center space-x-3 min-w-0 flex-1">
+                                    <div
+                                      className="w-10 h-10 rounded-xl flex items-center justify-center text-white flex-shrink-0"
+                                      style={{ backgroundColor: activeCourseColor }}
+                                    >
+                                      <span className="material-symbols-outlined text-lg">assignment</span>
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                      <p className="text-sm font-semibold truncate">{work.title}</p>
+                                      <p className="text-xs text-[var(--app-text-secondary)] mt-0.5">
+                                        {hasDue && work.dueDate
+                                          ? `${t.due}: ${work.dueDate.day}/${work.dueDate.month}/${work.dueDate.year}${work.dueTime ? ` lúc ${work.dueTime.hours}:${String(work.dueTime.minutes || 0).padStart(2, '0')}` : ''}`
+                                          : t.noTopic}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center space-x-3 ml-4">
+                                    <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[var(--md-sys-color-surface-container)]">
+                                      {work.maxPoints} pts
+                                    </span>
+                                    {work.alternateLink && (
+                                      <a
+                                        href={work.alternateLink}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="p-2 rounded-full hover:bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)] hover:text-[var(--app-primary)] transition-colors"
+                                        title={t.openInClassroom}
+                                      >
+                                        <span className="material-symbols-outlined text-lg">open_in_new</span>
+                                      </a>
+                                    )}
+                                  </div>
                                 </div>
-                              )}
-                              <div className="min-w-0 flex-1">
-                                <div className="text-sm font-semibold truncate">{student.fullName}</div>
-                                <div className="text-xs text-[var(--app-text-secondary)] truncate">
-                                  {student.email || student.id}
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* TAB 5: DRIVE */}
+                  {activeTabIndex === 5 && (
+                    <div className="space-y-6 max-w-4xl mx-auto">
+                      {/* Drive Header Card */}
+                      <div className="p-6 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                          <h3 className="text-lg font-bold flex items-center space-x-2">
+                            <span className="material-symbols-outlined text-xl text-amber-500">folder_shared</span>
+                            <span>{t.driveTitle}</span>
+                          </h3>
+                          <p className="text-xs text-[var(--app-text-secondary)] mt-1">
+                            {t.driveSubtitle}
+                          </p>
+                          <p className="text-xs font-mono text-[var(--app-text-secondary)] mt-1">
+                            Folder ID: {selectedCourse.teacherFolder?.id || '—'}
+                          </p>
+                        </div>
+                        {selectedCourse.teacherFolder?.alternateLink && (
+                          <a
+                            href={selectedCourse.teacherFolder.alternateLink}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center space-x-2 px-4 py-2.5 rounded-full text-xs font-semibold text-white shadow-xs hover:opacity-90 transition-opacity"
+                            style={{ backgroundColor: activeCourseColor }}
+                          >
+                            <span className="material-symbols-outlined text-base">cloud_download</span>
+                            <span>{t.openInGoogleDrive}</span>
+                            <span className="material-symbols-outlined text-sm">open_in_new</span>
+                          </a>
+                        )}
+                      </div>
+
+                      {/* Share with Co-Teachers Card */}
+                      <div className="p-6 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs space-y-4">
+                        <div className="flex items-start space-x-3">
+                          <span className="material-symbols-outlined text-2xl text-[var(--app-primary)] mt-0.5">share</span>
+                          <div>
+                            <h4 className="text-sm font-bold">{t.shareWithTeachersTitle}</h4>
+                            <p className="text-xs text-[var(--app-text-secondary)] mt-0.5 leading-relaxed">
+                              {t.shareWithTeachersDesc}
+                            </p>
+                          </div>
+                        </div>
+
+                        {driveShareSuccess && (
+                          <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 rounded-xl text-xs font-semibold flex items-center space-x-2">
+                            <span className="material-symbols-outlined text-base">check_circle</span>
+                            <span>{driveShareSuccess}</span>
+                          </div>
+                        )}
+
+                        <form onSubmit={handleShareDriveFolder} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
+                          <input
+                            type="email"
+                            required
+                            value={driveShareEmail}
+                            onChange={(e) => setDriveShareEmail(e.target.value)}
+                            placeholder="teacher@school.edu.vn"
+                            className="flex-1 text-sm p-3 rounded-xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] focus:outline-none focus:ring-2 focus:ring-[var(--app-primary)]"
+                          />
+                          <md-filled-button type="submit" disabled={isSharingDrive || !driveShareEmail.trim()}>
+                            <span className="material-symbols-outlined" slot="icon">person_add</span>
+                            {isSharingDrive ? t.sharing : t.shareWithTeacherBtn}
+                          </md-filled-button>
+                        </form>
+                      </div>
+
+                      {/* Drive Files List */}
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-sm font-bold text-[var(--app-text-secondary)] uppercase tracking-wider">
+                            {t.filesInFolder} ({driveFiles.length})
+                          </h4>
+                          {selectedCourse.teacherFolder?.id && (
+                            <md-outlined-button onClick={() => loadDriveFiles(selectedCourse.id, selectedCourse.teacherFolder!.id!)} disabled={loadingDriveFiles}>
+                              <span className="material-symbols-outlined" slot="icon">refresh</span>
+                              {t.refreshCourses}
+                            </md-outlined-button>
+                          )}
+                        </div>
+
+                        {loadingDriveFiles ? (
+                          <div className="py-8 text-center"><md-circular-progress indeterminate /></div>
+                        ) : driveFiles.length === 0 ? (
+                          <div className="py-12 text-center text-sm text-[var(--app-text-secondary)] bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--app-border)]">
+                            <span className="material-symbols-outlined text-4xl mb-2 opacity-50 block">description</span>
+                            {t.noDriveFiles}
+                          </div>
+                        ) : (
+                          <div className="divide-y divide-[var(--app-border)] border border-[var(--app-border)] rounded-2xl bg-[var(--app-card-bg)] overflow-hidden">
+                            {driveFiles.map((file) => (
+                              <div
+                                key={file.id}
+                                className="flex items-center justify-between p-3.5 hover:bg-[var(--md-sys-color-surface-container)] transition-colors"
+                              >
+                                <div className="flex items-center space-x-3 min-w-0 flex-1">
+                                  <span className="material-symbols-outlined text-xl text-amber-500">article</span>
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-sm font-semibold truncate">{file.name}</p>
+                                    <p className="text-[11px] text-[var(--app-text-secondary)]">
+                                      {file.modifiedTime ? new Date(file.modifiedTime).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-US') : ''}
+                                    </p>
+                                  </div>
                                 </div>
+                                {file.webViewLink && (
+                                  <a
+                                    href={file.webViewLink}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="p-2 rounded-full hover:bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-text-secondary)] hover:text-[var(--app-primary)] transition-colors"
+                                    title={t.viewFile}
+                                  >
+                                    <span className="material-symbols-outlined text-lg">open_in_new</span>
+                                  </a>
+                                )}
                               </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* TAB 6: SETTINGS */}
+                  {activeTabIndex === 6 && (
+                    <div className="space-y-6 max-w-4xl mx-auto">
+                      {/* Class Info Box */}
+                      <div className="p-6 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs space-y-4">
+                        <h4 className="text-base font-bold flex items-center space-x-2">
+                          <span className="material-symbols-outlined text-xl" style={{ color: activeCourseColor }}>info</span>
+                          <span>{t.classDetails}</span>
+                        </h4>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div>
+                            <label className="text-xs font-semibold text-[var(--app-text-secondary)] block mb-1">{t.className}</label>
+                            <input type="text" readOnly value={selectedCourse.name} className="w-full text-sm p-3 rounded-xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] opacity-90" />
+                          </div>
+                          <div>
+                            <label className="text-xs font-semibold text-[var(--app-text-secondary)] block mb-1">{t.classSection}</label>
+                            <input type="text" readOnly value={selectedCourse.section || '—'} className="w-full text-sm p-3 rounded-xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] opacity-90" />
+                          </div>
+                          <div>
+                            <label className="text-xs font-semibold text-[var(--app-text-secondary)] block mb-1">{t.classRoom}</label>
+                            <input type="text" readOnly value={selectedCourse.room || '—'} className="w-full text-sm p-3 rounded-xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] opacity-90" />
+                          </div>
+                          <div>
+                            <label className="text-xs font-semibold text-[var(--app-text-secondary)] block mb-1">{t.inviteCode}</label>
+                            <div className="flex items-center space-x-2">
+                              <input type="text" readOnly value={selectedCourse.enrollmentCode || '—'} className="flex-1 text-sm font-mono font-bold p-3 rounded-xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] opacity-90" />
+                              {selectedCourse.enrollmentCode && (
+                                <md-outlined-button onClick={() => handleCopyCode(selectedCourse.enrollmentCode!)}>
+                                  <span className="material-symbols-outlined" slot="icon">{codeCopied ? 'check' : 'content_copy'}</span>
+                                  {codeCopied ? 'Done' : 'Copy'}
+                                </md-outlined-button>
+                              )}
                             </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Course Theme Color Box */}
+                      <div className="p-6 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs space-y-4">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <h4 className="text-base font-bold flex items-center space-x-2">
+                              <span className="material-symbols-outlined text-xl" style={{ color: activeCourseColor }}>palette</span>
+                              <span>{t.courseColorTheme}</span>
+                            </h4>
+                            <p className="text-xs text-[var(--app-text-secondary)] mt-0.5">{t.chooseColorForClass}</p>
+                          </div>
+                          <div className="w-8 h-8 rounded-full border-2 border-white shadow-sm ring-1 ring-[var(--app-border)]" style={{ backgroundColor: activeCourseColor }} />
+                        </div>
+                        <div className="flex flex-wrap gap-2.5 pt-2">
+                          {PRESET_COURSE_COLORS.map((preset) => (
+                            <button
+                              key={preset.hex}
+                              onClick={() => saveCourseColor(preset.hex)}
+                              className={`w-9 h-9 rounded-full transition-transform flex items-center justify-center ${
+                                activeCourseColor.toLowerCase() === preset.hex.toLowerCase()
+                                  ? 'ring-4 ring-offset-2 ring-[var(--app-primary)] scale-110'
+                                  : 'hover:scale-105'
+                              }`}
+                              style={{ backgroundColor: preset.hex }}
+                              title={preset.name}
+                            >
+                              {activeCourseColor.toLowerCase() === preset.hex.toLowerCase() && (
+                                <span className="material-symbols-outlined text-white text-base">check</span>
+                              )}
+                            </button>
                           ))}
                         </div>
-                      )}
+                        <div className="flex items-center space-x-3 pt-3 border-t border-[var(--app-border)]">
+                          <input
+                            type="color"
+                            value={customColorInput}
+                            onChange={(e) => setCustomColorInput(e.target.value)}
+                            className="w-10 h-10 rounded-xl cursor-pointer border border-[var(--app-border)] p-1 bg-[var(--md-sys-color-surface-container)]"
+                          />
+                          <input
+                            type="text"
+                            value={customColorInput}
+                            onChange={(e) => setCustomColorInput(e.target.value)}
+                            placeholder="#1967d2"
+                            className="w-32 text-sm font-mono p-2.5 rounded-xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)]"
+                          />
+                          <md-filled-button onClick={() => saveCourseColor(customColorInput)}>
+                            {t.applyColor}
+                          </md-filled-button>
+                          <md-text-button onClick={resetCourseColor}>
+                            {t.resetColor}
+                          </md-text-button>
+                        </div>
+                      </div>
                     </div>
                   )}
                 </div>

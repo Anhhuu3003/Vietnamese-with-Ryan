@@ -6,10 +6,25 @@ export interface ClassroomCourse {
   name: string;
   section?: string | null;
   descriptionHeading?: string | null;
+  description?: string | null;
   room?: string | null;
   enrollmentCode?: string | null;
   alternateLink?: string | null;
   courseState?: string | null;
+  calendarId?: string | null;
+  teacherFolder?: {
+    id?: string | null;
+    title?: string | null;
+    alternateLink?: string | null;
+  } | null;
+}
+
+export interface ClassroomTeacher {
+  id: string;
+  courseId: string;
+  fullName: string;
+  email?: string | null;
+  photoUrl?: string | null;
 }
 
 export interface ClassroomStudent {
@@ -40,6 +55,15 @@ export interface ClassroomCourseWork {
   creationTime?: string | null;
   multipleChoiceQuestion?: { choices?: string[] } | null;
   materials?: any[];
+  dueDate?: {
+    year?: number | null;
+    month?: number | null;
+    day?: number | null;
+  } | null;
+  dueTime?: {
+    hours?: number | null;
+    minutes?: number | null;
+  } | null;
 }
 
 export interface ClassroomMaterial {
@@ -89,6 +113,15 @@ export async function getTeacherCourses(auth: OAuth2Client): Promise<ClassroomCo
     enrollmentCode: c.enrollmentCode || null,
     alternateLink: c.alternateLink || null,
     courseState: c.courseState || 'ACTIVE',
+    calendarId: c.calendarId || null,
+    description: c.description || null,
+    teacherFolder: c.teacherFolder
+      ? {
+          id: c.teacherFolder.id || null,
+          title: c.teacherFolder.title || null,
+          alternateLink: c.teacherFolder.alternateLink || null,
+        }
+      : null,
   }));
 }
 
@@ -110,6 +143,31 @@ export async function getCourseStudents(
     email: s.profile?.emailAddress || null,
     photoUrl: s.profile?.photoUrl || null,
   }));
+}
+
+export async function getCourseTeachers(
+  auth: OAuth2Client,
+  courseId: string
+): Promise<ClassroomTeacher[]> {
+  try {
+    const classroom = getClassroomClient(auth);
+    const response = await classroom.courses.teachers.list({
+      courseId,
+      pageSize: 50,
+    });
+
+    const teachers = response.data.teachers || [];
+    return teachers.map((t) => ({
+      id: t.userId || '',
+      courseId,
+      fullName: t.profile?.name?.fullName || 'Giáo viên',
+      email: t.profile?.emailAddress || null,
+      photoUrl: t.profile?.photoUrl || null,
+    }));
+  } catch (err) {
+    console.warn('Failed to fetch teachers:', err);
+    return [];
+  }
 }
 
 // ==========================================
@@ -228,6 +286,8 @@ export async function getCourseWorkList(
     creationTime: w.creationTime || null,
     multipleChoiceQuestion: (w.multipleChoiceQuestion as any) || null,
     materials: w.materials || [],
+    dueDate: w.dueDate || null,
+    dueTime: w.dueTime || null,
   }));
 }
 
@@ -603,4 +663,152 @@ export async function syncGradeToGoogleClassroom(
     assignedGrade,
     draftGrade,
   };
+}
+
+// ==========================================
+// STREAM / ANNOUNCEMENTS (BẢNG TIN)
+// ==========================================
+export interface ClassroomAnnouncement {
+  id: string;
+  courseId: string;
+  text: string;
+  alternateLink?: string | null;
+  creationTime?: string | null;
+  updateTime?: string | null;
+  creatorUserId?: string | null;
+  materials?: any[];
+}
+
+export async function getCourseAnnouncements(
+  auth: OAuth2Client,
+  courseId: string
+): Promise<{ announcements: ClassroomAnnouncement[]; needReauth?: boolean }> {
+  try {
+    const classroom = getClassroomClient(auth);
+    const response = await classroom.courses.announcements.list({
+      courseId,
+      announcementStates: ['PUBLISHED'],
+      pageSize: 30,
+    });
+    const items = response.data.announcements || [];
+    return {
+      announcements: items.map((a) => ({
+        id: a.id || '',
+        courseId,
+        text: a.text || '',
+        alternateLink: a.alternateLink || null,
+        creationTime: a.creationTime || null,
+        updateTime: a.updateTime || null,
+        creatorUserId: a.creatorUserId || null,
+        materials: a.materials || [],
+      })),
+    };
+  } catch (err: any) {
+    const msg = err.message || '';
+    if (
+      msg.includes('insufficient authentication scopes') ||
+      msg.includes('ACCESS_TOKEN_SCOPE_INSUFFICIENT')
+    ) {
+      return { announcements: [], needReauth: true };
+    }
+    console.warn('Announcements fetch notice:', err.message);
+    return { announcements: [] };
+  }
+}
+
+export async function createCourseAnnouncement(
+  auth: OAuth2Client,
+  courseId: string,
+  text: string
+): Promise<ClassroomAnnouncement> {
+  const classroom = getClassroomClient(auth);
+  const res = await classroom.courses.announcements.create({
+    courseId,
+    requestBody: { text },
+  });
+  return {
+    id: res.data.id || '',
+    courseId,
+    text: res.data.text || text,
+    alternateLink: res.data.alternateLink || null,
+    creationTime: res.data.creationTime || null,
+    updateTime: res.data.updateTime || null,
+    creatorUserId: res.data.creatorUserId || null,
+    materials: res.data.materials || [],
+  };
+}
+
+// ==========================================
+// GOOGLE DRIVE INTEGRATION (DRIVE LỚP HỌC)
+// ==========================================
+export function getDriveClient(auth: OAuth2Client) {
+  return google.drive({ version: 'v3', auth });
+}
+
+export interface DriveFileItem {
+  id: string;
+  name: string;
+  mimeType: string;
+  webViewLink?: string | null;
+  iconLink?: string | null;
+  thumbnailLink?: string | null;
+  size?: string | null;
+  modifiedTime?: string | null;
+}
+
+export async function getFolderFiles(
+  auth: OAuth2Client,
+  folderId: string
+): Promise<{ files: DriveFileItem[]; needReauth?: boolean }> {
+  try {
+    const drive = getDriveClient(auth);
+    const response = await drive.files.list({
+      q: `'${folderId}' in parents and trashed = false`,
+      fields: 'files(id, name, mimeType, webViewLink, iconLink, thumbnailLink, size, modifiedTime)',
+      pageSize: 50,
+      orderBy: 'modifiedTime desc',
+    });
+    const items = response.data.files || [];
+    return {
+      files: items.map((f) => ({
+        id: f.id || '',
+        name: f.name || 'Tài liệu',
+        mimeType: f.mimeType || '',
+        webViewLink: f.webViewLink || null,
+        iconLink: f.iconLink || null,
+        thumbnailLink: f.thumbnailLink || null,
+        size: f.size || null,
+        modifiedTime: f.modifiedTime || null,
+      })),
+    };
+  } catch (err: any) {
+    const msg = err.message || '';
+    if (
+      msg.includes('insufficient authentication scopes') ||
+      msg.includes('ACCESS_TOKEN_SCOPE_INSUFFICIENT')
+    ) {
+      return { files: [], needReauth: true };
+    }
+    console.warn('Drive files list notice:', err.message);
+    return { files: [] };
+  }
+}
+
+export async function shareFolderWithEmail(
+  auth: OAuth2Client,
+  folderId: string,
+  emailAddress: string,
+  role: 'reader' | 'commenter' | 'writer' = 'writer'
+) {
+  const drive = getDriveClient(auth);
+  const res = await drive.permissions.create({
+    fileId: folderId,
+    sendNotificationEmail: true,
+    requestBody: {
+      role,
+      type: 'user',
+      emailAddress,
+    },
+  });
+  return res.data;
 }
