@@ -984,6 +984,31 @@ export default function HomePage() {
         )}
       </main>
 
+      {/* Footer with Terms and Privacy Links */}
+      <footer className="border-t border-slate-200 bg-white py-6 mt-auto">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-4">
+          <div className="flex items-center space-x-2">
+            <span>© 2026 Vietnamese with Ryan. Hỗ trợ giảng dạy và đồng bộ Google Classroom.</span>
+          </div>
+          <div className="flex items-center space-x-6 font-medium">
+            <a href="/terms" className="hover:text-rose-600 transition-colors">
+              Điều khoản Dịch vụ
+            </a>
+            <a href="/privacy" className="hover:text-rose-600 transition-colors">
+              Chính sách Bảo mật
+            </a>
+            <a
+              href="https://developers.google.com/terms/api-services-user-data-policy"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-rose-600 transition-colors hidden md:inline"
+            >
+              Google API User Data Policy
+            </a>
+          </div>
+        </div>
+      </footer>
+
       {/* Modal: Create Activity */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
