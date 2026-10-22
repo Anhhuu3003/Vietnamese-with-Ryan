@@ -252,7 +252,7 @@ export default function HomePage() {
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || data.details || 'Lỗi đồng bộ điểm');
+        throw new Error(data.details || data.error || 'Lỗi đồng bộ điểm');
       }
 
       setLastSyncResult({
@@ -754,6 +754,15 @@ export default function HomePage() {
                   {/* TAB 3: GRADE SYNC TEST RUNNER */}
                   {activeTab === 'gradesync' && (
                     <div className="space-y-6">
+                      {/* Notice about Google Classroom API ownership */}
+                      <div className="p-4 bg-sky-50 border border-sky-200 rounded-xl text-sky-900 text-xs sm:text-sm flex items-start space-x-3">
+                        <AlertCircle className="w-5 h-5 text-sky-600 mt-0.5 flex-shrink-0" />
+                        <div className="leading-relaxed">
+                          <strong className="font-semibold">Lưu ý quan trọng từ Google Classroom:</strong>{' '}
+                          Theo chính sách bảo mật của Google Classroom API, ứng dụng chỉ có thể cập nhật điểm cho các hoạt động/bài tập được <strong>tạo từ chính ứng dụng này</strong> (qua tab <strong>Hoạt động & Bài tập &gt; nút &quot;+ Tạo hoạt động mới&quot;</strong>). Nếu chọn bài tập cũ tạo thủ công trên web Google Classroom, Google sẽ chặn quyền ghi điểm.
+                        </div>
+                      </div>
+
                       {/* Step 1: Select which activity to grade */}
                       <div>
                         <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">

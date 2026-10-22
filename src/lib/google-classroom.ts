@@ -210,17 +210,44 @@ export async function syncGradeToGoogleClassroom(
 
   const draftGrade = params.draftGrade ?? assignedGrade;
 
-  // 1. Patch assignedGrade and draftGrade
-  const patchRes = await classroom.courses.courseWork.studentSubmissions.patch({
-    courseId,
-    courseWorkId,
-    id: submissionId,
-    updateMask: 'assignedGrade,draftGrade',
-    requestBody: {
-      assignedGrade,
-      draftGrade,
-    },
-  });
+  let patchRes;
+  try {
+    // 1. First attempt: patch both draftGrade and assignedGrade
+    patchRes = await classroom.courses.courseWork.studentSubmissions.patch({
+      courseId,
+      courseWorkId,
+      id: submissionId,
+      updateMask: 'draftGrade,assignedGrade',
+      requestBody: {
+        draftGrade,
+        assignedGrade,
+      },
+    });
+  } catch (err: any) {
+    const errorMsg = err.response?.data?.error?.message || err.message || '';
+    
+    // If it's a project permission denied error, throw with clear explanation
+    if (
+      errorMsg.includes('@ProjectPermissionDenied') ||
+      errorMsg.includes('Developer Console project is not permitted')
+    ) {
+      throw new Error(
+        'Google Classroom chặn quyền: Bài tập này được tạo trước đó trên web Google Classroom. Theo quy định của Google, chỉ những bài tập được TẠO TỪ CHÍNH ỨNG DỤNG NÀY (bằng nút "+ Tạo hoạt động mới" ở tab Hoạt động) mới được phép cập nhật điểm qua API.'
+      );
+    }
+
+    // If it's not a permission issue, try updating draftGrade only
+    console.warn('Retrying patch with draftGrade only because:', errorMsg);
+    patchRes = await classroom.courses.courseWork.studentSubmissions.patch({
+      courseId,
+      courseWorkId,
+      id: submissionId,
+      updateMask: 'draftGrade',
+      requestBody: {
+        draftGrade,
+      },
+    });
+  }
 
   let returnRes = null;
   // 2. If returnSubmission is requested, return the graded assignment to student

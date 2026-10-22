@@ -80,10 +80,21 @@ export async function POST(
     });
   } catch (error: any) {
     console.error('Sync grade error:', error);
+    const rawError = error.response?.data?.error?.message || error.message || 'Lỗi không xác định từ Google API';
+
+    let formattedDetails = rawError;
+    if (
+      rawError.includes('@ProjectPermissionDenied') ||
+      rawError.includes('Developer Console project is not permitted')
+    ) {
+      formattedDetails =
+        'Google Classroom chặn quyền sửa: Bài tập này được tạo trên web Google Classroom. Theo chính sách của Google, chỉ những bài tập được TẠO TỪ CHÍNH ỨNG DỤNG NÀY (qua nút "+ Tạo hoạt động mới" ở tab Hoạt động) mới có thể đồng bộ điểm qua API.';
+    }
+
     return NextResponse.json(
       {
         error: 'Lỗi khi đồng bộ điểm lên Google Classroom',
-        details: error.message,
+        details: formattedDetails,
       },
       { status: 500 }
     );
