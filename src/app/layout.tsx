@@ -3,8 +3,14 @@ import './globals.css';
 import MaterialWebLoader from '@/components/MaterialWebLoader';
 
 export const metadata: Metadata = {
-  title: 'Vietnamese with Ryan - Classroom & Grade Sync',
-  description: 'Material Design 3 activities & grade sync system for Google Classroom',
+  title: 'Vietnamese with Ryan',
+  description: 'Vietnamese with Ryan - Web App đồng bộ hoạt động & điểm số Google Classroom',
+  manifest: '/manifest.json',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'Vietnamese with Ryan',
+  },
 };
 
 export default function RootLayout({
@@ -25,6 +31,9 @@ export default function RootLayout({
           rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200"
         />
+        <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+        <link rel="manifest" href="/manifest.json" />
+        <meta name="theme-color" content="#ab2124" />
       </head>
       <body className="min-h-screen antialiased">
         <MaterialWebLoader />

@@ -66,16 +66,59 @@ body {
   font-family: 'Material Symbols Outlined';
   font-weight: normal;
   font-style: normal;
-  font-size: 22px;
+  font-size: 20px;
   line-height: 1;
   letter-spacing: normal;
   text-transform: none;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   white-space: nowrap;
   word-wrap: normal;
   direction: ltr;
   -webkit-font-smoothing: antialiased;
   vertical-align: middle;
+}
+
+/* Perfect alignment for icons slotted inside Material Web components */
+md-filled-button [slot="icon"],
+md-outlined-button [slot="icon"],
+md-text-button [slot="icon"],
+md-elevated-button [slot="icon"],
+md-primary-tab [slot="icon"],
+md-secondary-tab [slot="icon"],
+md-filter-chip [slot="icon"],
+md-assist-chip [slot="icon"] {
+  font-size: 18px !important;
+  width: 18px !important;
+  height: 18px !important;
+  line-height: 1 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  vertical-align: middle !important;
+  box-sizing: border-box;
+}
+
+md-icon-button,
+md-filled-icon-button,
+md-outlined-icon-button {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+md-icon-button .material-symbols-outlined,
+md-filled-icon-button .material-symbols-outlined,
+md-outlined-icon-button .material-symbols-outlined {
+  font-size: 20px !important;
+  width: 20px !important;
+  height: 20px !important;
+  line-height: 1 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  vertical-align: middle !important;
 }
 
 /* Custom styles for MD3 Web Components */

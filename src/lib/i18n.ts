@@ -80,6 +80,24 @@ export interface Translations {
   chooseColorForClass: string;
   meetTitle: string;
   meetSubtitle: string;
+  navClasses: string;
+  navTemplates: string;
+  navProfile: string;
+  allClasses: string;
+  createTemplateCourse: string;
+  noTemplatesFound: string;
+  deployToClassroom: string;
+  teacherProfile: string;
+  authorizedTeacher: string;
+  accountEmail: string;
+  accountRole: string;
+  connectedScopes: string;
+  templateClassesTitle: string;
+  templateClassesSubtitle: string;
+  expandAllTopics: string;
+  collapseAllTopics: string;
+  deploySuccess: string;
+  deploying: string;
   allTopics: string;
   noTopic: string;
   activitiesCount: string;
@@ -231,6 +249,24 @@ export const translations: Record<Language, Translations> = {
     chooseColorForClass: 'Customize the color palette of this course',
     meetTitle: 'Google Meet',
     meetSubtitle: 'Video meetings for remote classes',
+    navClasses: 'Classes',
+    navTemplates: 'Template Classes',
+    navProfile: 'Profile',
+    allClasses: 'All Classes',
+    createTemplateCourse: 'Create Template Class',
+    noTemplatesFound: 'No template classes found yet.',
+    deployToClassroom: 'Deploy to Google Classroom',
+    teacherProfile: 'Teacher Profile',
+    authorizedTeacher: 'Authorized Internal Teacher',
+    accountEmail: 'Google Email',
+    accountRole: 'Role',
+    connectedScopes: 'Google Classroom Permissions',
+    templateClassesTitle: 'Template Classes',
+    templateClassesSubtitle: 'Pre-configured course curricula with topics and activities ready to deploy to Google Classroom.',
+    expandAllTopics: 'Expand all',
+    collapseAllTopics: 'Collapse all',
+    deploySuccess: 'Course created and deployed successfully to Google Classroom!',
+    deploying: 'Deploying to Google Classroom...',
     allTopics: 'All topics',
     noTopic: 'No topic',
     activitiesCount: 'activities',
@@ -380,6 +416,24 @@ export const translations: Record<Language, Translations> = {
     chooseColorForClass: 'Tùy chỉnh bảng màu đại diện cho khóa học này',
     meetTitle: 'Phòng học Google Meet',
     meetSubtitle: 'Họp trực tuyến và học từ xa qua Google Meet',
+    navClasses: 'Lớp học',
+    navTemplates: 'Khóa học mẫu',
+    navProfile: 'Hồ sơ',
+    allClasses: 'Tất cả lớp học',
+    createTemplateCourse: 'Tạo khóa học mẫu mới',
+    noTemplatesFound: 'Chưa có khóa học mẫu nào trong cơ sở dữ liệu.',
+    deployToClassroom: 'Tạo lớp trên Google Classroom',
+    teacherProfile: 'Hồ sơ giáo viên',
+    authorizedTeacher: 'Giáo viên nội bộ được cấp quyền',
+    accountEmail: 'Email Google',
+    accountRole: 'Vai trò hệ thống',
+    connectedScopes: 'Quyền Google Classroom đã liên kết',
+    templateClassesTitle: 'Khóa học mẫu',
+    templateClassesSubtitle: 'Các mẫu giáo trình có sẵn chủ đề, bài tập và hoạt động để tạo nhanh lớp học trên Google Classroom.',
+    expandAllTopics: 'Mở rộng tất cả',
+    collapseAllTopics: 'Thu gọn tất cả',
+    deploySuccess: 'Đã tạo lớp và đồng bộ thành công lên Google Classroom!',
+    deploying: 'Đang tạo lớp trên Google Classroom...',
     allTopics: 'Tất cả chủ đề',
     noTopic: 'Không có chủ đề',
     activitiesCount: 'hoạt động',

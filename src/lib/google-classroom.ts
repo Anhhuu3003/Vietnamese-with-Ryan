@@ -125,6 +125,51 @@ export async function getTeacherCourses(auth: OAuth2Client): Promise<ClassroomCo
   }));
 }
 
+export async function createNewCourse(
+  auth: OAuth2Client,
+  courseData: {
+    name: string;
+    section?: string;
+    descriptionHeading?: string;
+    description?: string;
+    room?: string;
+  }
+): Promise<ClassroomCourse> {
+  const classroom = getClassroomClient(auth);
+  const res = await classroom.courses.create({
+    requestBody: {
+      name: courseData.name,
+      section: courseData.section,
+      descriptionHeading: courseData.descriptionHeading,
+      description: courseData.description,
+      room: courseData.room,
+      ownerId: 'me',
+      courseState: 'ACTIVE',
+    },
+  });
+
+  const c = res.data;
+  return {
+    id: c.id || '',
+    name: c.name || '',
+    section: c.section || null,
+    descriptionHeading: c.descriptionHeading || null,
+    room: c.room || null,
+    enrollmentCode: c.enrollmentCode || null,
+    alternateLink: c.alternateLink || null,
+    courseState: c.courseState || 'ACTIVE',
+    calendarId: c.calendarId || null,
+    description: c.description || null,
+    teacherFolder: c.teacherFolder
+      ? {
+          id: c.teacherFolder.id || null,
+          title: c.teacherFolder.title || null,
+          alternateLink: c.teacherFolder.alternateLink || null,
+        }
+      : null,
+  };
+}
+
 export async function getCourseStudents(
   auth: OAuth2Client,
   courseId: string

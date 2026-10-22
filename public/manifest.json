@@ -1,0 +1,17 @@
+{
+  "name": "Vietnamese with Ryan",
+  "short_name": "VWR",
+  "description": "Google Classroom Companion & Activities Management Web App",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ab2124",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

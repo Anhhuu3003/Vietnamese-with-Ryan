@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ab2124" />
+      <stop offset="100%" stop-color="#7d1316" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="128" fill="url(#bgGrad)" />
+  <!-- Graduation Cap / Book Icon -->
+  <path d="M256 120L72 216l184 96 152-79.3V344h32V216L256 120zm0 136.8L129.6 216 256 150.2 382.4 216 256 256.8zM152 289.4v68.3c0 53.6 46.6 97.1 104 97.1s104-43.5 104-97.1v-68.3L256 344l-104-54.6zm32 68.3v-35.1l72 37.8 72-37.8v35.1c0 36.3-32.3 65.1-72 65.1s-72-28.8-72-65.1z" fill="#ffffff" />
+  <!-- Small Star for Vietnam -->
+  <path d="M256 220l5.9 18.1h19.1l-15.5 11.2 5.9 18.1-15.4-11.2-15.4 11.2 5.9-18.1-15.5-11.2h19.1z" fill="#ffc000" />
+</svg>

@@ -61,6 +61,7 @@ declare global {
         placeholder?: string;
         type?: string;
         disabled?: boolean;
+        readOnly?: boolean;
         required?: boolean;
         rows?: number;
         step?: string | number;
@@ -74,6 +75,7 @@ declare global {
         placeholder?: string;
         type?: string;
         disabled?: boolean;
+        readOnly?: boolean;
         required?: boolean;
         rows?: number;
         step?: string | number;
@@ -102,6 +104,12 @@ declare global {
         checked?: boolean;
         disabled?: boolean;
         indeterminate?: boolean;
+      };
+      'md-radio': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement> & {
+        checked?: boolean;
+        disabled?: boolean;
+        name?: string;
+        value?: string;
       };
       'md-switch': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement> & {
         selected?: boolean;
