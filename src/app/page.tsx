@@ -1213,18 +1213,25 @@ export default function HomePage() {
               </div>
             )}
 
-            {/* Language Toggle Chip - MD3 */}
-            <div className="flex items-center space-x-1">
-              <md-filter-chip
-                label="EN"
-                selected={lang === 'en'}
-                onClick={() => changeLanguage('en')}
-              />
-              <md-filter-chip
-                label="VI"
+            {/* Language Switch - MD3 */}
+            <div
+              className="flex items-center space-x-1.5 cursor-pointer select-none bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] border border-[var(--app-border)] px-2.5 py-1 rounded-full transition-colors"
+              onClick={() => changeLanguage(lang === 'en' ? 'vi' : 'en')}
+              title={lang === 'vi' ? 'Chuyển sang English' : 'Chuyển sang Tiếng Việt'}
+            >
+              <span className={`text-xs font-bold transition-colors ${lang === 'en' ? 'text-[var(--app-primary)]' : 'text-[var(--app-text-secondary)] opacity-50'}`}>
+                EN
+              </span>
+              <md-switch
                 selected={lang === 'vi'}
-                onClick={() => changeLanguage('vi')}
+                onClick={(e: any) => {
+                  e.stopPropagation();
+                  changeLanguage(lang === 'en' ? 'vi' : 'en');
+                }}
               />
+              <span className={`text-xs font-bold transition-colors ${lang === 'vi' ? 'text-[var(--app-primary)]' : 'text-[var(--app-text-secondary)] opacity-50'}`}>
+                VI
+              </span>
             </div>
 
             {/* Dark Mode MD3 Switch */}
@@ -2615,16 +2622,16 @@ export default function HomePage() {
                               style={{ width: '100%' }}
                             >
                               <md-select-option value="All Levels">
-                                <div slot="headline">All Levels (Mọi trình độ)</div>
+                                <div slot="headline">{lang === 'vi' ? 'Tất cả trình độ' : 'All Levels'}</div>
                               </md-select-option>
                               <md-select-option value="Beginner">
-                                <div slot="headline">Beginner (Sơ cấp)</div>
+                                <div slot="headline">{lang === 'vi' ? 'Sơ cấp' : 'Beginner'}</div>
                               </md-select-option>
                               <md-select-option value="Intermediate">
-                                <div slot="headline">Intermediate (Trung cấp)</div>
+                                <div slot="headline">{lang === 'vi' ? 'Trung cấp' : 'Intermediate'}</div>
                               </md-select-option>
                               <md-select-option value="Advanced">
-                                <div slot="headline">Advanced (Cao cấp)</div>
+                                <div slot="headline">{lang === 'vi' ? 'Cao cấp' : 'Advanced'}</div>
                               </md-select-option>
                             </md-outlined-select>
                           </div>
@@ -3056,7 +3063,7 @@ export default function HomePage() {
                         </span>
                         <span className="inline-flex items-center space-x-1 px-3 py-1 rounded-full text-xs font-semibold bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/30">
                           <span className="material-symbols-outlined text-sm">badge</span>
-                          <span>Internal Teacher / Admin</span>
+                          <span>{lang === 'vi' ? 'Giáo viên nội bộ' : 'Internal Teacher'}</span>
                         </span>
                       </div>
                     </div>
@@ -3089,15 +3096,26 @@ export default function HomePage() {
                       {t.connectedScopes}
                     </h4>
                     <div className="space-y-2 text-xs">
-                      {[
-                        'classroom.courses (Xem & quản lý khóa học)',
-                        'classroom.coursework.students (Quản lý bài tập & đồng bộ điểm)',
-                        'classroom.topics (Quản lý chủ đề)',
-                        'classroom.materials (Quản lý tài liệu học tập)',
-                        'classroom.rosters (Danh sách giáo viên & học sinh)',
-                        'classroom.announcements (Bảng tin thông báo)',
-                        'drive.file (Quản lý và chia sẻ thư mục Google Drive)',
-                      ].map((scope, idx) => (
+                      {(lang === 'vi'
+                        ? [
+                            'classroom.courses - Xem & quản lý khóa học',
+                            'classroom.coursework.students - Quản lý bài tập & đồng bộ điểm',
+                            'classroom.topics - Quản lý chủ đề',
+                            'classroom.materials - Quản lý tài liệu học tập',
+                            'classroom.rosters - Danh sách giáo viên & học sinh',
+                            'classroom.announcements - Bảng tin thông báo',
+                            'drive.file - Quản lý và chia sẻ thư mục Google Drive',
+                          ]
+                        : [
+                            'classroom.courses - View & manage courses',
+                            'classroom.coursework.students - Manage coursework & sync grades',
+                            'classroom.topics - Manage topics',
+                            'classroom.materials - Manage course materials',
+                            'classroom.rosters - Teacher & student rosters',
+                            'classroom.announcements - Stream announcements',
+                            'drive.file - Google Drive folder integration',
+                          ]
+                      ).map((scope, idx) => (
                         <div key={idx} className="flex items-center space-x-2 text-[var(--app-text-primary)]">
                           <span className="material-symbols-outlined text-emerald-500 text-base">check_circle</span>
                           <span className="font-medium">{scope}</span>
