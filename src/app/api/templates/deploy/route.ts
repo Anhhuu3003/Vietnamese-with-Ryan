@@ -74,7 +74,7 @@ export async function POST(req: NextRequest) {
                 await createCourseWorkItem(auth, createdCourse.id, {
                   title: act.title,
                   description: act.description || undefined,
-                  maxPoints: act.max_points || 100,
+                  maxPoints: act.max_points !== undefined && act.max_points !== null ? Number(act.max_points) : 100,
                   workType: act.type === 'question' ? 'SHORT_ANSWER_QUESTION' : 'ASSIGNMENT',
                   topicId: classroomTopicId,
                 });

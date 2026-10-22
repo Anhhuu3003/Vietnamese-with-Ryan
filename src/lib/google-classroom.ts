@@ -234,6 +234,16 @@ export async function updateCourseDetails(
   };
 }
 
+export function formatPhotoUrl(url?: string | null): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('//')) {
+    return `https:${trimmed}`;
+  }
+  return trimmed;
+}
+
 export async function getCourseStudents(
   auth: OAuth2Client,
   courseId: string
@@ -250,7 +260,7 @@ export async function getCourseStudents(
     courseId,
     fullName: s.profile?.name?.fullName || 'Học sinh',
     email: s.profile?.emailAddress || null,
-    photoUrl: s.profile?.photoUrl || null,
+    photoUrl: formatPhotoUrl(s.profile?.photoUrl),
   }));
 }
 
@@ -271,7 +281,7 @@ export async function getCourseTeachers(
       courseId,
       fullName: t.profile?.name?.fullName || 'Giáo viên',
       email: t.profile?.emailAddress || null,
-      photoUrl: t.profile?.photoUrl || null,
+      photoUrl: formatPhotoUrl(t.profile?.photoUrl),
     }));
   } catch (err) {
     console.warn('Failed to fetch teachers:', err);
@@ -387,7 +397,7 @@ export async function getCourseWorkList(
     courseId,
     title: w.title || 'Bài tập không tên',
     description: w.description || null,
-    maxPoints: w.maxPoints || 100,
+    maxPoints: (w.maxPoints !== undefined && w.maxPoints !== null && Number(w.maxPoints) > 0) ? Number(w.maxPoints) : 0,
     workType: w.workType || 'ASSIGNMENT',
     state: w.state || 'PUBLISHED',
     topicId: w.topicId || null,
@@ -448,7 +458,7 @@ export async function createCourseWorkItem(
     courseId,
     title: w.title || params.title,
     description: w.description || null,
-    maxPoints: w.maxPoints || 100,
+    maxPoints: (w.maxPoints !== undefined && w.maxPoints !== null && Number(w.maxPoints) > 0) ? Number(w.maxPoints) : 0,
     workType: w.workType || workType,
     state: w.state || 'PUBLISHED',
     topicId: w.topicId || null,
@@ -493,7 +503,7 @@ export async function updateCourseWorkItem(
     courseId,
     title: w.title || params.title,
     description: w.description || null,
-    maxPoints: w.maxPoints || 100,
+    maxPoints: (w.maxPoints !== undefined && w.maxPoints !== null && Number(w.maxPoints) > 0) ? Number(w.maxPoints) : 0,
     workType: w.workType || 'ASSIGNMENT',
     state: w.state || 'PUBLISHED',
     topicId: w.topicId || null,

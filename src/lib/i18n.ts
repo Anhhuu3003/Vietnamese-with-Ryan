@@ -211,6 +211,9 @@ export interface Translations {
   lightMode: string;
   darkMode: string;
   languageLabel: string;
+  ungraded: string;
+  customLevelLabel: string;
+  customLevelOption: string;
 }
 
 export const translations: Record<Language, Translations> = {
@@ -425,6 +428,9 @@ export const translations: Record<Language, Translations> = {
     lightMode: 'Light Mode',
     darkMode: 'Dark Mode',
     languageLabel: 'Language',
+    ungraded: 'Ungraded',
+    customLevelLabel: 'Custom Level',
+    customLevelOption: 'Custom / Type own...',
   },
   vi: {
     appTitle: 'Vietnamese with Ryan',
@@ -637,6 +643,9 @@ export const translations: Record<Language, Translations> = {
     lightMode: 'Giao diện Sáng',
     darkMode: 'Giao diện Tối',
     languageLabel: 'Ngôn ngữ',
+    ungraded: 'Không chấm điểm',
+    customLevelLabel: 'Trình độ tự nhập',
+    customLevelOption: 'Tự nhập...',
   },
 };
 

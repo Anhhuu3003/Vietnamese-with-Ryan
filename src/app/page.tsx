@@ -14,6 +14,14 @@ import {
 } from '@/lib/google-classroom';
 import { translations, Language, PRESET_COURSE_COLORS } from '@/lib/i18n';
 
+const LEVEL_OPTIONS = [
+  'Tiền Bậc 1 | Pre A1',
+  'Bậc 1 | A1',
+  'Bậc 2 | A2',
+  'Bậc 3 | B1',
+  'Bậc 4 | B2',
+] as const;
+
 type ActivityType = 'ASSIGNMENT' | 'QUIZ' | 'QUESTION' | 'MATERIAL' | 'TOPIC' | 'REUSE';
 
 export default function HomePage() {
@@ -80,7 +88,9 @@ export default function HomePage() {
   const [settingsSubject, setSettingsSubject] = useState('');
   const [settingsRoom, setSettingsRoom] = useState('');
   const [settingsDescription, setSettingsDescription] = useState('');
-  const [settingsLevel, setSettingsLevel] = useState('All Levels');
+  const [selectedLevelOption, setSelectedLevelOption] = useState<string>(LEVEL_OPTIONS[0]);
+  const [customLevelText, setCustomLevelText] = useState<string>('');
+  const [courseLevels, setCourseLevels] = useState<{ [courseId: string]: string }>({});
   const [streamPermissions, setStreamPermissions] = useState<'POST_AND_COMMENT' | 'COMMENT_ONLY' | 'TEACHER_ONLY'>('POST_AND_COMMENT');
   const [classworkOnStream, setClassworkOnStream] = useState<'CONDENSED' | 'DETAILED' | 'HIDE'>('CONDENSED');
   const [draftZeroForMissing, setDraftZeroForMissing] = useState(true);
@@ -230,6 +240,16 @@ export default function HomePage() {
       }
     } catch (e) {
       console.warn('Failed to load course colors:', e);
+    }
+
+    // Saved Course Levels
+    try {
+      const savedLevels = localStorage.getItem('vwr_course_levels');
+      if (savedLevels) {
+        setCourseLevels(JSON.parse(savedLevels));
+      }
+    } catch (e) {
+      console.warn('Failed to load course levels:', e);
     }
 
     fetchAuth();
@@ -491,6 +511,15 @@ export default function HomePage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to update course details');
+
+      // Save Level mapping
+      const finalLevel = selectedLevelOption === 'CUSTOM' ? customLevelText.trim() : selectedLevelOption;
+      const updatedLevels = { ...courseLevels, [selectedCourse.id]: finalLevel };
+      setCourseLevels(updatedLevels);
+      try {
+        localStorage.setItem('vwr_course_levels', JSON.stringify(updatedLevels));
+      } catch (_) {}
+
       setSettingsSuccessMessage(t.classDetailsSaved);
       setSelectedCourse(data.course);
       setCourses((prev) => prev.map((c) => (c.id === data.course.id ? data.course : c)));
@@ -523,7 +552,27 @@ export default function HomePage() {
     setSettingsSubject(course.descriptionHeading || '');
     setSettingsRoom(course.room || '');
     setSettingsDescription(course.description || '');
-    setSettingsLevel('All Levels');
+
+    // Initialize course level from saved settings
+    const savedLevelsStr = typeof window !== 'undefined' ? localStorage.getItem('vwr_course_levels') : null;
+    let currentLevels = courseLevels;
+    if (savedLevelsStr) {
+      try {
+        currentLevels = JSON.parse(savedLevelsStr);
+      } catch (_) {}
+    }
+    const courseLevel = currentLevels[course.id] || '';
+    if (LEVEL_OPTIONS.includes(courseLevel as any)) {
+      setSelectedLevelOption(courseLevel);
+      setCustomLevelText('');
+    } else if (courseLevel) {
+      setSelectedLevelOption('CUSTOM');
+      setCustomLevelText(courseLevel);
+    } else {
+      setSelectedLevelOption(LEVEL_OPTIONS[0]);
+      setCustomLevelText('');
+    }
+
     setSettingsSuccessMessage(null);
 
     loadStudents(course.id);
@@ -851,7 +900,7 @@ export default function HomePage() {
     } else {
       setFormTitle(item.title);
       setFormDescription(item.description || '');
-      setFormMaxPoints(item.maxPoints ?? 100);
+      setFormMaxPoints(item.maxPoints && item.maxPoints > 0 ? item.maxPoints : 0);
       setFormTopicId(item.topicId || '');
     }
   }
@@ -980,7 +1029,7 @@ export default function HomePage() {
       setLastSyncResult({
         submissionId: submission.id,
         success: true,
-        message: `${t.syncSuccess} (${gradeNumber}/${selectedWorkForGrading.maxPoints || 100})`,
+        message: `${t.syncSuccess} (${gradeNumber}/${selectedWorkForGrading.maxPoints && selectedWorkForGrading.maxPoints > 0 ? selectedWorkForGrading.maxPoints : t.ungraded})`,
         timestamp: new Date().toLocaleTimeString(),
       });
 
@@ -1070,7 +1119,7 @@ export default function HomePage() {
               </span>
               {!isMaterial && (
                 <span className="text-[10px] font-semibold text-[var(--app-text-secondary)]">
-                  {item.maxPoints ?? 100} pts
+                  {item.maxPoints && item.maxPoints > 0 ? `${item.maxPoints} pts` : t.ungraded}
                 </span>
               )}
             </div>
@@ -1410,7 +1459,7 @@ export default function HomePage() {
                                     {course.name}
                                   </h3>
                                   <p className="text-xs text-white/90 truncate mt-1">
-                                    {course.section || course.descriptionHeading || ''}
+                                    {[course.section, courseLevels[course.id], course.descriptionHeading].filter(Boolean).join(' • ')}
                                   </p>
                                 </div>
 
@@ -1422,12 +1471,20 @@ export default function HomePage() {
                                       alt={authStatus.user.name}
                                       className="w-12 h-12 rounded-full object-cover ring-4 ring-[var(--app-card-bg)] shadow-md"
                                       referrerPolicy="no-referrer"
+                                      onError={(e) => {
+                                        (e.target as HTMLElement).style.display = 'none';
+                                        const fallback = (e.target as HTMLElement).nextElementSibling;
+                                        if (fallback) fallback.classList.remove('hidden');
+                                      }}
                                     />
-                                  ) : (
-                                    <div className="w-12 h-12 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] ring-4 ring-[var(--app-card-bg)] flex items-center justify-center font-bold text-base shadow-md">
-                                      {authStatus.user?.name.charAt(0) || 'T'}
-                                    </div>
-                                  )}
+                                  ) : null}
+                                  <div
+                                    className={`w-12 h-12 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] ring-4 ring-[var(--app-card-bg)] flex items-center justify-center font-bold text-base shadow-md ${
+                                      authStatus.user?.picture ? 'hidden' : ''
+                                    }`}
+                                  >
+                                    {authStatus.user?.name.charAt(0) || 'T'}
+                                  </div>
                                 </div>
                               </div>
 
@@ -1492,7 +1549,7 @@ export default function HomePage() {
                       </div>
                       <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">{selectedCourse.name}</h2>
                       <p className="text-sm opacity-90 mt-1 max-w-xl">
-                        {selectedCourse.section || selectedCourse.descriptionHeading || t.appSubtitle}
+                        {[selectedCourse.section, courseLevels[selectedCourse.id], selectedCourse.descriptionHeading].filter(Boolean).join(' • ') || t.appSubtitle}
                       </p>
                     </div>
 
@@ -1951,7 +2008,24 @@ export default function HomePage() {
                           <div className="py-6 text-center"><md-circular-progress indeterminate /></div>
                         ) : teachers.length === 0 ? (
                           <div className="p-4 rounded-xl border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs text-[var(--app-text-secondary)] flex items-center space-x-3">
-                            <div className="w-9 h-9 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center font-bold text-xs">
+                            {authStatus.user?.picture ? (
+                              <img
+                                src={authStatus.user.picture}
+                                alt={authStatus.user.name}
+                                className="w-10 h-10 rounded-full object-cover ring-1 ring-[var(--app-border)] bg-[var(--md-sys-color-surface-container)]"
+                                referrerPolicy="no-referrer"
+                                onError={(e) => {
+                                  (e.target as HTMLElement).style.display = 'none';
+                                  const fallback = (e.target as HTMLElement).nextElementSibling;
+                                  if (fallback) fallback.classList.remove('hidden');
+                                }}
+                              />
+                            ) : null}
+                            <div
+                              className={`w-10 h-10 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center font-bold text-xs ${
+                                authStatus.user?.picture ? 'hidden' : ''
+                              }`}
+                            >
                               {authStatus.user?.name.charAt(0) || 'G'}
                             </div>
                             <div>
@@ -1961,29 +2035,40 @@ export default function HomePage() {
                           </div>
                         ) : (
                           <div className="space-y-2">
-                            {teachers.map((teacher) => (
-                              <div
-                                key={teacher.id}
-                                className="flex items-center space-x-3 p-3 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)]"
-                              >
-                                {teacher.photoUrl ? (
-                                  <img
-                                    src={teacher.photoUrl}
-                                    alt={teacher.fullName}
-                                    className="w-10 h-10 rounded-full object-cover ring-1 ring-[var(--app-border)]"
-                                    referrerPolicy="no-referrer"
-                                  />
-                                ) : (
-                                  <div className="w-10 h-10 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center font-bold text-sm">
-                                    {teacher.fullName.charAt(0)}
+                            {teachers.map((teacher) => {
+                              const photo = teacher.photoUrl || (teacher.email === authStatus.user?.email ? authStatus.user?.picture : null);
+                              return (
+                                <div
+                                  key={teacher.id}
+                                  className="flex items-center space-x-3 p-3 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)]"
+                                >
+                                  {photo ? (
+                                    <img
+                                      src={photo}
+                                      alt={teacher.fullName}
+                                      className="w-10 h-10 rounded-full object-cover ring-1 ring-[var(--app-border)] bg-[var(--md-sys-color-surface-container)]"
+                                      referrerPolicy="no-referrer"
+                                      onError={(e) => {
+                                        (e.target as HTMLElement).style.display = 'none';
+                                        const fallback = (e.target as HTMLElement).nextElementSibling;
+                                        if (fallback) fallback.classList.remove('hidden');
+                                      }}
+                                    />
+                                  ) : null}
+                                  <div
+                                    className={`w-10 h-10 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center font-bold text-sm ${
+                                      photo ? 'hidden' : ''
+                                    }`}
+                                  >
+                                    {teacher.fullName.charAt(0) || 'T'}
                                   </div>
-                                )}
-                                <div className="min-w-0 flex-1">
-                                  <p className="text-sm font-semibold truncate">{teacher.fullName}</p>
-                                  <p className="text-xs text-[var(--app-text-secondary)] truncate">{teacher.email || '—'}</p>
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-sm font-semibold truncate">{teacher.fullName}</p>
+                                    <p className="text-xs text-[var(--app-text-secondary)] truncate">{teacher.email || '—'}</p>
+                                  </div>
                                 </div>
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         )}
                       </div>
@@ -2015,14 +2100,22 @@ export default function HomePage() {
                                   <img
                                     src={student.photoUrl}
                                     alt={student.fullName}
-                                    className="w-9 h-9 rounded-full object-cover ring-1 ring-[var(--app-border)]"
+                                    className="w-9 h-9 rounded-full object-cover ring-1 ring-[var(--app-border)] bg-[var(--md-sys-color-surface-container)]"
                                     referrerPolicy="no-referrer"
+                                    onError={(e) => {
+                                      (e.target as HTMLElement).style.display = 'none';
+                                      const fallback = (e.target as HTMLElement).nextElementSibling;
+                                      if (fallback) fallback.classList.remove('hidden');
+                                    }}
                                   />
-                                ) : (
-                                  <div className="w-9 h-9 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-text-primary)] flex items-center justify-center font-bold text-xs">
-                                    {student.fullName.charAt(0)}
-                                  </div>
-                                )}
+                                ) : null}
+                                <div
+                                  className={`w-9 h-9 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-text-primary)] flex items-center justify-center font-bold text-xs ${
+                                    student.photoUrl ? 'hidden' : ''
+                                  }`}
+                                >
+                                  {student.fullName.charAt(0) || 'S'}
+                                </div>
                                 <div className="min-w-0 flex-1">
                                   <p className="text-sm font-semibold truncate">{student.fullName}</p>
                                   <p className="text-xs text-[var(--app-text-secondary)] truncate">{student.email || student.id}</p>
@@ -2064,7 +2157,7 @@ export default function HomePage() {
                           >
                             {coursework.map((w) => (
                               <md-select-option key={w.id} value={w.id}>
-                                <div slot="headline">{w.title} ({w.maxPoints ?? 100} pts)</div>
+                                <div slot="headline">{w.title} ({w.maxPoints && w.maxPoints > 0 ? `${w.maxPoints} pts` : t.ungraded})</div>
                               </md-select-option>
                             ))}
                           </md-outlined-select>
@@ -2099,7 +2192,7 @@ export default function HomePage() {
                             <div>
                               <h4 className="text-sm font-bold">{selectedWorkForGrading.title}</h4>
                               <p className="text-xs text-[var(--app-text-secondary)]">
-                                {t.pointsLabel}: {selectedWorkForGrading.maxPoints ?? 100}
+                                {t.pointsLabel}: {selectedWorkForGrading.maxPoints && selectedWorkForGrading.maxPoints > 0 ? `${selectedWorkForGrading.maxPoints} pts` : t.ungraded}
                               </p>
                             </div>
                             <md-outlined-button
@@ -2185,11 +2278,15 @@ export default function HomePage() {
                                           <div className="text-xs">
                                             {sub.assignedGrade !== null && sub.assignedGrade !== undefined ? (
                                               <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                                                {sub.assignedGrade} / {selectedWorkForGrading.maxPoints ?? 100}
+                                                {selectedWorkForGrading.maxPoints && selectedWorkForGrading.maxPoints > 0
+                                                  ? `${sub.assignedGrade} / ${selectedWorkForGrading.maxPoints}`
+                                                  : `${sub.assignedGrade} (${t.ungraded})`}
                                               </span>
                                             ) : sub.draftGrade !== null && sub.draftGrade !== undefined ? (
                                               <span className="font-medium text-amber-600 dark:text-amber-400">
-                                                {sub.draftGrade} / {selectedWorkForGrading.maxPoints ?? 100}{' '}
+                                                {selectedWorkForGrading.maxPoints && selectedWorkForGrading.maxPoints > 0
+                                                  ? `${sub.draftGrade} / ${selectedWorkForGrading.maxPoints}`
+                                                  : `${sub.draftGrade}`}{' '}
                                                 <span className="text-[10px] opacity-75">{t.draftGradeSuffix}</span>
                                               </span>
                                             ) : (
@@ -2204,13 +2301,13 @@ export default function HomePage() {
                                             <md-outlined-text-field
                                               type="number"
                                               min="0"
-                                              max={selectedWorkForGrading.maxPoints ?? 100}
+                                              max={selectedWorkForGrading.maxPoints && selectedWorkForGrading.maxPoints > 0 ? selectedWorkForGrading.maxPoints : 100}
                                               step="0.5"
                                               value={gradeInputs[sub.id] || ''}
                                               onInput={(e: any) =>
                                                 setGradeInputs((prev) => ({ ...prev, [sub.id]: e.target.value }))
                                               }
-                                              placeholder={`0 - ${selectedWorkForGrading.maxPoints ?? 100}`}
+                                              placeholder={selectedWorkForGrading.maxPoints && selectedWorkForGrading.maxPoints > 0 ? `0 - ${selectedWorkForGrading.maxPoints}` : t.ungraded}
                                               style={{ width: '130px' }}
                                             />
                                             <div
@@ -2433,7 +2530,7 @@ export default function HomePage() {
                                       <p className="text-xs sm:text-sm font-semibold truncate">{work.title}</p>
                                       <p className="text-[11px] text-[var(--app-text-secondary)] mt-0.5">
                                         {work.dueDate?.year
-                                          ? `${t.due}: ${work.dueDate.day}/${work.dueDate.month}/${work.dueDate.year}${work.dueTime ? ` lúc ${work.dueTime.hours}:${String(work.dueTime.minutes || 0).padStart(2, '0')}` : ''}`
+                                          ? `${t.due}: ${work.dueDate.day}/${work.dueDate.month}/${work.dueDate.year}${work.dueTime ? ` ${lang === 'vi' ? 'lúc' : 'at'} ${work.dueTime.hours}:${String(work.dueTime.minutes || 0).padStart(2, '0')}` : ''}`
                                           : t.noTopic}
                                       </p>
                                     </div>
@@ -2441,7 +2538,7 @@ export default function HomePage() {
 
                                   <div className="flex items-center space-x-2 ml-3">
                                     <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[var(--app-card-bg)] border border-[var(--app-border)]">
-                                      {work.maxPoints ?? 100} pts
+                                      {work.maxPoints && work.maxPoints > 0 ? `${work.maxPoints} pts` : t.ungraded}
                                     </span>
                                     {work.alternateLink && (
                                       <md-icon-button href={work.alternateLink} target="_blank" title={t.openInClassroom}>
@@ -2614,26 +2711,31 @@ export default function HomePage() {
                             />
                           </div>
 
-                          <div>
+                          <div className="space-y-3">
                             <md-outlined-select
                               label={t.classLevels}
-                              value={settingsLevel}
-                              onChange={(e: any) => setSettingsLevel(e.target.value)}
+                              value={selectedLevelOption}
+                              onChange={(e: any) => setSelectedLevelOption(e.target.value)}
                               style={{ width: '100%' }}
                             >
-                              <md-select-option value="All Levels">
-                                <div slot="headline">{lang === 'vi' ? 'Tất cả trình độ' : 'All Levels'}</div>
-                              </md-select-option>
-                              <md-select-option value="Beginner">
-                                <div slot="headline">{lang === 'vi' ? 'Sơ cấp' : 'Beginner'}</div>
-                              </md-select-option>
-                              <md-select-option value="Intermediate">
-                                <div slot="headline">{lang === 'vi' ? 'Trung cấp' : 'Intermediate'}</div>
-                              </md-select-option>
-                              <md-select-option value="Advanced">
-                                <div slot="headline">{lang === 'vi' ? 'Cao cấp' : 'Advanced'}</div>
+                              {LEVEL_OPTIONS.map((lvl) => (
+                                <md-select-option key={lvl} value={lvl} selected={selectedLevelOption === lvl}>
+                                  <div slot="headline">{lvl}</div>
+                                </md-select-option>
+                              ))}
+                              <md-select-option value="CUSTOM" selected={selectedLevelOption === 'CUSTOM'}>
+                                <div slot="headline">{t.customLevelOption}</div>
                               </md-select-option>
                             </md-outlined-select>
+
+                            {selectedLevelOption === 'CUSTOM' && (
+                              <md-outlined-text-field
+                                label={t.customLevelLabel}
+                                value={customLevelText}
+                                onInput={(e: any) => setCustomLevelText(e.target.value)}
+                                style={{ width: '100%' }}
+                              />
+                            )}
                           </div>
 
                           <div>
@@ -3193,14 +3295,14 @@ export default function HomePage() {
                       if (found) {
                         setFormTitle(`${found.title} (Copy)`);
                         setFormDescription(found.description || '');
-                        setFormMaxPoints(found.maxPoints ?? 100);
+                        setFormMaxPoints(found.maxPoints && found.maxPoints > 0 ? found.maxPoints : 0);
                         setFormTopicId(found.topicId || '');
                       }
                     }}
                     style={{ width: '100%' }}
                   >
                     <md-select-option value="">
-                      <div slot="headline">-- Choose item to duplicate --</div>
+                      <div slot="headline">{lang === 'vi' ? '-- Chọn bài tập để sao chép --' : '-- Choose item to duplicate --'}</div>
                     </md-select-option>
                     {coursework.map((w) => (
                       <md-select-option key={w.id} value={w.id}>
