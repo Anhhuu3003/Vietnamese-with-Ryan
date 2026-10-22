@@ -307,6 +307,12 @@ export default function HomePage() {
       setAuthStatus(data);
       if (data.authenticated) {
         loadCourses();
+      } else if (data.unauthorizedTeacher) {
+        setErrorMessage(
+          data.email
+            ? `${t.unauthorizedTeacherError} (${data.email})`
+            : t.unauthorizedTeacherError
+        );
       }
     } catch (err) {
       console.error('Failed to load auth:', err);
@@ -389,10 +395,14 @@ export default function HomePage() {
     }
   }
 
-  async function handleCreateTemplate(e: React.FormEvent) {
-    e.preventDefault();
-    if (!tmplTitle.trim()) return;
+  async function handleCreateTemplate(e?: React.FormEvent | React.MouseEvent) {
+    if (e) e.preventDefault();
+    if (!tmplTitle.trim()) {
+      alert(lang === 'vi' ? 'Vui lòng nhập tên khóa học mẫu' : 'Please enter a template class title');
+      return;
+    }
     setIsSubmitting(true);
+    setErrorMessage(null);
     try {
       const res = await fetch('/api/templates/courses', {
         method: 'POST',
@@ -691,10 +701,11 @@ export default function HomePage() {
   }
 
   // Post Announcement (Stream)
-  async function handlePostAnnouncement(e: React.FormEvent) {
-    e.preventDefault();
+  async function handlePostAnnouncement(e?: React.FormEvent | React.MouseEvent) {
+    if (e) e.preventDefault();
     if (!selectedCourse || !announcementText.trim()) return;
     setIsPostingAnnouncement(true);
+    setErrorMessage(null);
     try {
       const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/announcements`, {
         method: 'POST',
@@ -862,8 +873,8 @@ export default function HomePage() {
   }
 
   // 11. Handle Create
-  async function handleCreateSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleCreateSubmit(e?: React.FormEvent | React.MouseEvent) {
+    if (e) e.preventDefault();
     if (!selectedCourse) return;
 
     setIsSubmitting(true);
@@ -933,8 +944,8 @@ export default function HomePage() {
   }
 
   // 13. Handle Edit Submit
-  async function handleEditSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleEditSubmit(e?: React.FormEvent | React.MouseEvent) {
+    if (e) e.preventDefault();
     if (!selectedCourse || !editingItem) return;
 
     setIsSubmitting(true);
@@ -1890,12 +1901,17 @@ export default function HomePage() {
                                     label={t.announcementPlaceholder}
                                     value={announcementText}
                                     onInput={(e: any) => setAnnouncementText(e.target.value)}
+                                    onChange={(e: any) => setAnnouncementText(e.target.value)}
                                     style={{ width: '100%' }}
                                   />
                                 </div>
                               </div>
                               <div className="flex items-center justify-end space-x-2 pt-1 border-t border-[var(--app-border)]">
-                                <md-filled-button type="submit" disabled={isPostingAnnouncement || !announcementText.trim()}>
+                                <md-filled-button
+                                  type="submit"
+                                  onClick={handlePostAnnouncement}
+                                  disabled={isPostingAnnouncement || !announcementText.trim()}
+                                >
                                   <span className="material-symbols-outlined" slot="icon">send</span>
                                   {isPostingAnnouncement ? t.saving : t.postBtn}
                                 </md-filled-button>
@@ -3681,6 +3697,7 @@ export default function HomePage() {
                 </md-text-button>
                 <md-filled-button
                   type="submit"
+                  onClick={handleCreateSubmit}
                   disabled={isSubmitting}
                   style={{ backgroundColor: activeCourseColor }}
                 >
@@ -3772,6 +3789,7 @@ export default function HomePage() {
                 </md-text-button>
                 <md-filled-button
                   type="submit"
+                  onClick={handleEditSubmit}
                   disabled={isSubmitting}
                   style={{ backgroundColor: activeCourseColor }}
                 >
@@ -3882,6 +3900,7 @@ export default function HomePage() {
                   required
                   value={tmplTitle}
                   onInput={(e: any) => setTmplTitle(e.target.value)}
+                  onChange={(e: any) => setTmplTitle(e.target.value)}
                   placeholder="Ví dụ: Tiếng Việt Sơ Cấp 1"
                   style={{ width: '100%' }}
                 />
@@ -3893,6 +3912,7 @@ export default function HomePage() {
                     label="Mã khóa học (Code)"
                     value={tmplCode}
                     onInput={(e: any) => setTmplCode(e.target.value)}
+                    onChange={(e: any) => setTmplCode(e.target.value)}
                     placeholder="VWR-BEG-01"
                     style={{ width: '100%' }}
                   />
@@ -3903,6 +3923,7 @@ export default function HomePage() {
                     label={t.classSection}
                     value={tmplSection}
                     onInput={(e: any) => setTmplSection(e.target.value)}
+                    onChange={(e: any) => setTmplSection(e.target.value)}
                     placeholder="Học kỳ 1"
                     style={{ width: '100%' }}
                   />
@@ -3916,6 +3937,7 @@ export default function HomePage() {
                   label={t.descLabel}
                   value={tmplDescription}
                   onInput={(e: any) => setTmplDescription(e.target.value)}
+                  onChange={(e: any) => setTmplDescription(e.target.value)}
                   placeholder="Mô tả giáo trình và nội dung khóa học..."
                   style={{ width: '100%' }}
                 />
@@ -3949,7 +3971,11 @@ export default function HomePage() {
                 <md-text-button type="button" onClick={() => setShowCreateTemplateModal(false)}>
                   {t.cancel}
                 </md-text-button>
-                <md-filled-button type="submit" disabled={isSubmitting}>
+                <md-filled-button
+                  type="submit"
+                  onClick={handleCreateTemplate}
+                  disabled={isSubmitting || !tmplTitle.trim()}
+                >
                   {isSubmitting ? t.creating : t.createNow}
                 </md-filled-button>
               </div>

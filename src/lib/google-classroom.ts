@@ -848,7 +848,7 @@ export async function createCourseAnnouncement(
   const classroom = getClassroomClient(auth);
   const res = await classroom.courses.announcements.create({
     courseId,
-    requestBody: { text },
+    requestBody: { text: text.trim(), state: 'PUBLISHED' },
   });
   return {
     id: res.data.id || '',
