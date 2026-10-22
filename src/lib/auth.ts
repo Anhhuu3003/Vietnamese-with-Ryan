@@ -28,11 +28,36 @@ export interface UserSession {
   expiryDate?: number;
 }
 
-export function getOAuth2Client() {
+export function getAppUrl(): string {
+  let url = process.env.NEXT_PUBLIC_APP_URL?.trim();
+
+  if (!url) {
+    if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+      return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+    }
+    if (process.env.VERCEL_URL) {
+      return `https://${process.env.VERCEL_URL}`;
+    }
+    return 'http://localhost:3000';
+  }
+
+  // Tự động thêm protocol nếu người dùng quên nhập https:// hoặc http://
+  if (!url.startsWith('http://') && !url.startsWith('https://')) {
+    url = url.includes('localhost') ? `http://${url}` : `https://${url}`;
+  }
+
+  // Tự động loại bỏ /api/auth/callback nếu người dùng vô tình dán cả đường dẫn callback
+  url = url.replace(/\/api\/auth\/callback\/?$/, '');
+  url = url.replace(/\/$/, '');
+
+  return url;
+}
+
+export function getOAuth2Client(customRedirectUri?: string) {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/\/$/, '');
-  const redirectUri = `${appUrl}/api/auth/callback`;
+  const appUrl = getAppUrl();
+  const redirectUri = customRedirectUri || `${appUrl}/api/auth/callback`;
 
   if (!clientId || !clientSecret) {
     throw new Error('GOOGLE_CLIENT_ID hoặc GOOGLE_CLIENT_SECRET chưa được cấu hình trong .env.local');

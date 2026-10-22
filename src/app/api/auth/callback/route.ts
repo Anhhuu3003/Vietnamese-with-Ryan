@@ -1,4 +1,4 @@
-import { COOKIE_NAME, createSessionToken, getOAuth2Client, UserSession } from '@/lib/auth';
+import { COOKIE_NAME, createSessionToken, getAppUrl, getOAuth2Client, UserSession } from '@/lib/auth';
 import { getSupabase } from '@/lib/supabase';
 import { google } from 'googleapis';
 import { NextRequest, NextResponse } from 'next/server';
@@ -8,7 +8,7 @@ export async function GET(req: NextRequest) {
   const code = searchParams.get('code');
   const error = searchParams.get('error');
 
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin).replace(/\/$/, '');
+  const appUrl = getAppUrl();
 
   if (error) {
     return NextResponse.redirect(`${appUrl}?error=${encodeURIComponent(error)}`);
