@@ -46,10 +46,21 @@ CREATE TABLE IF NOT EXISTS students (
 
 CREATE INDEX IF NOT EXISTS idx_students_course_id ON students(course_id);
 
--- 4. Course Works / Activities (Bài tập, hoạt động)
+-- 4. Topics Table (Chủ đề phân nhóm)
+CREATE TABLE IF NOT EXISTS topics (
+    id TEXT PRIMARY KEY, -- Google Topic ID
+    course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    synced_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_topics_course_id ON topics(course_id);
+
+-- 5. Course Works / Activities (Bài tập, câu hỏi, trắc nghiệm)
 CREATE TABLE IF NOT EXISTS course_works (
     id TEXT PRIMARY KEY, -- Google CourseWork ID
     course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    topic_id TEXT,
     title TEXT NOT NULL,
     description TEXT,
     max_points NUMERIC DEFAULT 100,
@@ -61,8 +72,23 @@ CREATE TABLE IF NOT EXISTS course_works (
 );
 
 CREATE INDEX IF NOT EXISTS idx_course_works_course_id ON course_works(course_id);
+CREATE INDEX IF NOT EXISTS idx_course_works_topic_id ON course_works(topic_id);
 
--- 5. Student Submissions & Grades (Điểm số đồng bộ Google Classroom)
+-- 6. Course Work Materials (Tài liệu học tập)
+CREATE TABLE IF NOT EXISTS materials (
+    id TEXT PRIMARY KEY, -- Google Material ID
+    course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    topic_id TEXT,
+    title TEXT NOT NULL,
+    description TEXT,
+    alternate_link TEXT,
+    synced_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_materials_course_id ON materials(course_id);
+CREATE INDEX IF NOT EXISTS idx_materials_topic_id ON materials(topic_id);
+
+-- 7. Student Submissions & Grades (Điểm số đồng bộ Google Classroom)
 CREATE TABLE IF NOT EXISTS student_submissions (
     id TEXT PRIMARY KEY, -- Google Submission ID
     course_work_id TEXT NOT NULL REFERENCES course_works(id) ON DELETE CASCADE,

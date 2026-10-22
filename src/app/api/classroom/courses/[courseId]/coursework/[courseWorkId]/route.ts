@@ -1,0 +1,65 @@
+import { getAuthenticatedClient, getCurrentSession } from '@/lib/auth';
+import { deleteCourseWorkItem, updateCourseWorkItem } from '@/lib/google-classroom';
+import { NextRequest, NextResponse } from 'next/server';
+
+export const dynamic = 'force-dynamic';
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: { courseId: string; courseWorkId: string } }
+) {
+  try {
+    const session = await getCurrentSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
+    }
+
+    const { courseId, courseWorkId } = params;
+    const body = await req.json();
+    const { title, description, maxPoints, topicId } = body;
+
+    if (!title || !title.trim()) {
+      return NextResponse.json({ error: 'Tiêu đề không được để trống' }, { status: 400 });
+    }
+
+    const auth = await getAuthenticatedClient(session);
+    const updated = await updateCourseWorkItem(auth, courseId, courseWorkId, {
+      title: title.trim(),
+      description: description || '',
+      maxPoints: maxPoints !== undefined ? Number(maxPoints) : 100,
+      topicId: topicId !== undefined ? topicId : null,
+    });
+
+    return NextResponse.json({ success: true, coursework: updated });
+  } catch (error: any) {
+    console.error('Update coursework error:', error);
+    return NextResponse.json(
+      { error: 'Không thể cập nhật bài tập', details: error.message },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: { courseId: string; courseWorkId: string } }
+) {
+  try {
+    const session = await getCurrentSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
+    }
+
+    const { courseId, courseWorkId } = params;
+    const auth = await getAuthenticatedClient(session);
+    await deleteCourseWorkItem(auth, courseId, courseWorkId);
+
+    return NextResponse.json({ success: true });
+  } catch (error: any) {
+    console.error('Delete coursework error:', error);
+    return NextResponse.json(
+      { error: 'Không thể xóa bài tập', details: error.message },
+      { status: 500 }
+    );
+  }
+}

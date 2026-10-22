@@ -20,16 +20,38 @@ export interface ClassroomStudent {
   photoUrl?: string | null;
 }
 
+export interface ClassroomTopic {
+  id: string;
+  courseId: string;
+  name: string;
+  updateTime?: string | null;
+}
+
 export interface ClassroomCourseWork {
   id: string;
   courseId: string;
   title: string;
   description?: string | null;
   maxPoints?: number | null;
-  workType?: string | null;
+  workType?: string | null; // 'ASSIGNMENT' | 'SHORT_ANSWER_QUESTION' | 'MULTIPLE_CHOICE_QUESTION'
+  state?: string | null;
+  topicId?: string | null;
+  alternateLink?: string | null;
+  creationTime?: string | null;
+  multipleChoiceQuestion?: { choices?: string[] } | null;
+  materials?: any[];
+}
+
+export interface ClassroomMaterial {
+  id: string;
+  courseId: string;
+  title: string;
+  description?: string | null;
+  topicId?: string | null;
   state?: string | null;
   alternateLink?: string | null;
   creationTime?: string | null;
+  materials?: any[];
 }
 
 export interface ClassroomSubmission {
@@ -90,6 +112,80 @@ export async function getCourseStudents(
   }));
 }
 
+// ==========================================
+// TOPICS (CHỦ ĐỀ)
+// ==========================================
+export async function getCourseTopics(
+  auth: OAuth2Client,
+  courseId: string
+): Promise<ClassroomTopic[]> {
+  const classroom = getClassroomClient(auth);
+  try {
+    const res = await classroom.courses.topics.list({ courseId, pageSize: 100 });
+    const topics = res.data.topic || [];
+    return topics.map((t) => ({
+      id: t.topicId || '',
+      courseId,
+      name: t.name || 'Chủ đề không tên',
+      updateTime: t.updateTime || null,
+    }));
+  } catch (err: any) {
+    console.warn('Get topics error:', err?.message);
+    return [];
+  }
+}
+
+export async function createTopic(
+  auth: OAuth2Client,
+  courseId: string,
+  name: string
+): Promise<ClassroomTopic> {
+  const classroom = getClassroomClient(auth);
+  const res = await classroom.courses.topics.create({
+    courseId,
+    requestBody: { name: name.trim() },
+  });
+  return {
+    id: res.data.topicId || '',
+    courseId,
+    name: res.data.name || name,
+    updateTime: res.data.updateTime || null,
+  };
+}
+
+export async function updateTopic(
+  auth: OAuth2Client,
+  courseId: string,
+  topicId: string,
+  name: string
+): Promise<ClassroomTopic> {
+  const classroom = getClassroomClient(auth);
+  const res = await classroom.courses.topics.patch({
+    courseId,
+    id: topicId,
+    updateMask: 'name',
+    requestBody: { name: name.trim() },
+  });
+  return {
+    id: res.data.topicId || topicId,
+    courseId,
+    name: res.data.name || name,
+    updateTime: res.data.updateTime || null,
+  };
+}
+
+export async function deleteTopic(
+  auth: OAuth2Client,
+  courseId: string,
+  topicId: string
+) {
+  const classroom = getClassroomClient(auth);
+  return await classroom.courses.topics.delete({ courseId, id: topicId });
+}
+
+// ==========================================
+// COURSEWORK (BÀI TẬP, TRẮC NGHIỆM, CÂU HỎI)
+// ==========================================
 export async function getCourseWorkList(
   auth: OAuth2Client,
   courseId: string
@@ -110,8 +206,11 @@ export async function getCourseWorkList(
     maxPoints: w.maxPoints || 100,
     workType: w.workType || 'ASSIGNMENT',
     state: w.state || 'PUBLISHED',
+    topicId: w.topicId || null,
     alternateLink: w.alternateLink || null,
     creationTime: w.creationTime || null,
+    multipleChoiceQuestion: (w.multipleChoiceQuestion as any) || null,
+    materials: w.materials || [],
   }));
 }
 
@@ -122,18 +221,39 @@ export async function createCourseWorkItem(
     title: string;
     description?: string;
     maxPoints?: number;
+    workType?: 'ASSIGNMENT' | 'SHORT_ANSWER_QUESTION' | 'MULTIPLE_CHOICE_QUESTION';
+    topicId?: string;
+    choices?: string[];
+    link?: string;
   }
 ): Promise<ClassroomCourseWork> {
   const classroom = getClassroomClient(auth);
+  const workType = params.workType || 'ASSIGNMENT';
+
+  const materials: any[] = [];
+  if (params.link?.trim()) {
+    materials.push({ link: { url: params.link.trim() } });
+  }
+
+  const requestBody: any = {
+    title: params.title.trim(),
+    description: params.description || '',
+    maxPoints: params.maxPoints ?? 100,
+    workType,
+    state: 'PUBLISHED',
+    topicId: params.topicId || undefined,
+    materials: materials.length > 0 ? materials : undefined,
+  };
+
+  if (workType === 'MULTIPLE_CHOICE_QUESTION' && params.choices && params.choices.length > 0) {
+    requestBody.multipleChoiceQuestion = {
+      choices: params.choices.filter((c) => c.trim().length > 0),
+    };
+  }
+
   const response = await classroom.courses.courseWork.create({
     courseId,
-    requestBody: {
-      title: params.title,
-      description: params.description || '',
-      maxPoints: params.maxPoints ?? 100,
-      workType: 'ASSIGNMENT',
-      state: 'PUBLISHED',
-    },
+    requestBody,
   });
 
   const w = response.data;
@@ -143,13 +263,200 @@ export async function createCourseWorkItem(
     title: w.title || params.title,
     description: w.description || null,
     maxPoints: w.maxPoints || 100,
+    workType: w.workType || workType,
+    state: w.state || 'PUBLISHED',
+    topicId: w.topicId || null,
+    alternateLink: w.alternateLink || null,
+    creationTime: w.creationTime || null,
+    multipleChoiceQuestion: (w.multipleChoiceQuestion as any) || null,
+  };
+}
+
+export async function updateCourseWorkItem(
+  auth: OAuth2Client,
+  courseId: string,
+  courseWorkId: string,
+  params: {
+    title: string;
+    description?: string;
+    maxPoints?: number;
+    topicId?: string | null;
+  }
+): Promise<ClassroomCourseWork> {
+  const classroom = getClassroomClient(auth);
+  const updateMaskParts = ['title', 'description', 'maxPoints'];
+  if (params.topicId !== undefined) {
+    updateMaskParts.push('topicId');
+  }
+
+  const response = await classroom.courses.courseWork.patch({
+    courseId,
+    id: courseWorkId,
+    updateMask: updateMaskParts.join(','),
+    requestBody: {
+      title: params.title.trim(),
+      description: params.description || '',
+      maxPoints: params.maxPoints ?? 100,
+      topicId: params.topicId || '',
+    },
+  });
+
+  const w = response.data;
+  return {
+    id: w.id || courseWorkId,
+    courseId,
+    title: w.title || params.title,
+    description: w.description || null,
+    maxPoints: w.maxPoints || 100,
     workType: w.workType || 'ASSIGNMENT',
     state: w.state || 'PUBLISHED',
+    topicId: w.topicId || null,
     alternateLink: w.alternateLink || null,
     creationTime: w.creationTime || null,
   };
 }
 
+export async function deleteCourseWorkItem(
+  auth: OAuth2Client,
+  courseId: string,
+  courseWorkId: string
+) {
+  const classroom = getClassroomClient(auth);
+  return await classroom.courses.courseWork.delete({
+    courseId,
+    id: courseWorkId,
+  });
+}
+
+// ==========================================
+// COURSEWORK MATERIALS (TÀI LIỆU)
+// ==========================================
+export async function getCourseMaterials(
+  auth: OAuth2Client,
+  courseId: string
+): Promise<ClassroomMaterial[]> {
+  const classroom = getClassroomClient(auth);
+  try {
+    const response = await classroom.courses.courseWorkMaterials.list({
+      courseId,
+      courseWorkMaterialStates: ['PUBLISHED'],
+      pageSize: 100,
+    });
+
+    const materials = response.data.courseWorkMaterial || [];
+    return materials.map((m) => ({
+      id: m.id || '',
+      courseId,
+      title: m.title || 'Tài liệu không tên',
+      description: m.description || null,
+      topicId: m.topicId || null,
+      state: m.state || 'PUBLISHED',
+      alternateLink: m.alternateLink || null,
+      creationTime: m.creationTime || null,
+      materials: m.materials || [],
+    }));
+  } catch (err: any) {
+    console.warn('Get course materials error:', err?.message);
+    return [];
+  }
+}
+
+export async function createMaterialItem(
+  auth: OAuth2Client,
+  courseId: string,
+  params: {
+    title: string;
+    description?: string;
+    topicId?: string;
+    link?: string;
+  }
+): Promise<ClassroomMaterial> {
+  const classroom = getClassroomClient(auth);
+  const materials: any[] = [];
+  if (params.link?.trim()) {
+    materials.push({ link: { url: params.link.trim() } });
+  }
+
+  const response = await classroom.courses.courseWorkMaterials.create({
+    courseId,
+    requestBody: {
+      title: params.title.trim(),
+      description: params.description || '',
+      topicId: params.topicId || undefined,
+      materials: materials.length > 0 ? materials : undefined,
+      state: 'PUBLISHED',
+    },
+  });
+
+  const m = response.data;
+  return {
+    id: m.id || '',
+    courseId,
+    title: m.title || params.title,
+    description: m.description || null,
+    topicId: m.topicId || null,
+    state: m.state || 'PUBLISHED',
+    alternateLink: m.alternateLink || null,
+    creationTime: m.creationTime || null,
+    materials: m.materials || [],
+  };
+}
+
+export async function updateMaterialItem(
+  auth: OAuth2Client,
+  courseId: string,
+  materialId: string,
+  params: {
+    title: string;
+    description?: string;
+    topicId?: string | null;
+  }
+): Promise<ClassroomMaterial> {
+  const classroom = getClassroomClient(auth);
+  const updateMaskParts = ['title', 'description'];
+  if (params.topicId !== undefined) {
+    updateMaskParts.push('topicId');
+  }
+
+  const response = await classroom.courses.courseWorkMaterials.patch({
+    courseId,
+    id: materialId,
+    updateMask: updateMaskParts.join(','),
+    requestBody: {
+      title: params.title.trim(),
+      description: params.description || '',
+      topicId: params.topicId || '',
+    },
+  });
+
+  const m = response.data;
+  return {
+    id: m.id || materialId,
+    courseId,
+    title: m.title || params.title,
+    description: m.description || null,
+    topicId: m.topicId || null,
+    state: m.state || 'PUBLISHED',
+    alternateLink: m.alternateLink || null,
+    creationTime: m.creationTime || null,
+  };
+}
+
+export async function deleteMaterialItem(
+  auth: OAuth2Client,
+  courseId: string,
+  materialId: string
+) {
+  const classroom = getClassroomClient(auth);
+  return await classroom.courses.courseWorkMaterials.delete({
+    courseId,
+    id: materialId,
+  });
+}
+
+// ==========================================
+// SUBMISSIONS & GRADES
+// ==========================================
 export async function getCourseWorkSubmissions(
   auth: OAuth2Client,
   courseId: string,

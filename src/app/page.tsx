@@ -11,14 +11,33 @@ import {
   RefreshCw,
   LogOut,
   Send,
-  PlusCircle,
+  Plus,
   ArrowRight,
   Database,
-  ShieldCheck,
   Award,
   Sparkles,
+  ClipboardList,
+  FileSpreadsheet,
+  HelpCircle,
+  Bookmark,
+  Repeat,
+  FolderPlus,
+  MoreVertical,
+  Pencil,
+  Trash2,
+  X,
+  ChevronDown,
 } from 'lucide-react';
-import { ClassroomCourse, ClassroomStudent, ClassroomCourseWork, ClassroomSubmission } from '@/lib/google-classroom';
+import {
+  ClassroomCourse,
+  ClassroomStudent,
+  ClassroomCourseWork,
+  ClassroomSubmission,
+  ClassroomTopic,
+  ClassroomMaterial,
+} from '@/lib/google-classroom';
+
+type ActivityType = 'ASSIGNMENT' | 'QUIZ' | 'QUESTION' | 'MATERIAL' | 'TOPIC' | 'REUSE';
 
 export default function HomePage() {
   const [authStatus, setAuthStatus] = useState<{
@@ -38,22 +57,48 @@ export default function HomePage() {
   const [selectedCourse, setSelectedCourse] = useState<ClassroomCourse | null>(null);
 
   // Active Tab
-  const [activeTab, setActiveTab] = useState<'students' | 'coursework' | 'gradesync'>('students');
+  const [activeTab, setActiveTab] = useState<'students' | 'coursework' | 'gradesync'>('coursework');
 
   // Students state
   const [students, setStudents] = useState<ClassroomStudent[]>([]);
   const [loadingStudents, setLoadingStudents] = useState(false);
 
+  // Topics state
+  const [topics, setTopics] = useState<ClassroomTopic[]>([]);
+  const [loadingTopics, setLoadingTopics] = useState(false);
+  const [selectedTopicFilter, setSelectedTopicFilter] = useState<string>('ALL');
+
   // Coursework state
   const [coursework, setCoursework] = useState<ClassroomCourseWork[]>([]);
   const [loadingCoursework, setLoadingCoursework] = useState(false);
 
-  // Create Coursework state
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [newTitle, setNewTitle] = useState('');
-  const [newDescription, setNewDescription] = useState('');
-  const [newMaxPoints, setNewMaxPoints] = useState(100);
-  const [creatingWork, setCreatingWork] = useState(false);
+  // Materials state
+  const [materials, setMaterials] = useState<ClassroomMaterial[]>([]);
+  const [loadingMaterials, setLoadingMaterials] = useState(false);
+
+  // Dropdown & Modal states for Creating Activities
+  const [showCreateDropdown, setShowCreateDropdown] = useState(false);
+  const [createModalType, setCreateModalType] = useState<ActivityType | null>(null);
+
+  // Form states for Create/Edit
+  const [formTitle, setFormTitle] = useState('');
+  const [formDescription, setFormDescription] = useState('');
+  const [formMaxPoints, setFormMaxPoints] = useState(100);
+  const [formTopicId, setFormTopicId] = useState('');
+  const [formQuestionType, setFormQuestionType] = useState<'SHORT_ANSWER_QUESTION' | 'MULTIPLE_CHOICE_QUESTION'>('SHORT_ANSWER_QUESTION');
+  const [formChoices, setFormChoices] = useState<string[]>(['Lựa chọn 1', 'Lựa chọn 2']);
+  const [formLink, setFormLink] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Edit modal state
+  const [editingItem, setEditingItem] = useState<{
+    type: 'coursework' | 'material' | 'topic';
+    id: string;
+    item: any;
+  } | null>(null);
+
+  // Delete state
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // Grade sync state
   const [selectedWorkForGrading, setSelectedWorkForGrading] = useState<ClassroomCourseWork | null>(null);
@@ -115,7 +160,9 @@ export default function HomePage() {
   function selectCourse(course: ClassroomCourse) {
     setSelectedCourse(course);
     loadStudents(course.id);
+    loadTopics(course.id);
     loadCoursework(course.id);
+    loadMaterials(course.id);
     setSelectedWorkForGrading(null);
     setSubmissions([]);
     setLastSyncResult(null);
@@ -136,7 +183,23 @@ export default function HomePage() {
     }
   }
 
-  // 5. Fetch coursework for course
+  // 5. Fetch Topics
+  async function loadTopics(courseId: string) {
+    setLoadingTopics(true);
+    try {
+      const res = await fetch(`/api/classroom/courses/${courseId}/topics`);
+      const data = await res.json();
+      if (res.ok) {
+        setTopics(data.topics || []);
+      }
+    } catch (err) {
+      console.error('Failed to load topics:', err);
+    } finally {
+      setLoadingTopics(false);
+    }
+  }
+
+  // 6. Fetch coursework for course
   async function loadCoursework(courseId: string) {
     setLoadingCoursework(true);
     try {
@@ -154,7 +217,23 @@ export default function HomePage() {
     }
   }
 
-  // 6. Select coursework for grading
+  // 7. Fetch materials for course
+  async function loadMaterials(courseId: string) {
+    setLoadingMaterials(true);
+    try {
+      const res = await fetch(`/api/classroom/courses/${courseId}/materials`);
+      const data = await res.json();
+      if (res.ok) {
+        setMaterials(data.materials || []);
+      }
+    } catch (err) {
+      console.error('Failed to load materials:', err);
+    } finally {
+      setLoadingMaterials(false);
+    }
+  }
+
+  // 8. Select coursework for grading
   async function selectWorkForGrading(courseId: string, work: ClassroomCourseWork) {
     setSelectedWorkForGrading(work);
     setLoadingSubmissions(true);
@@ -165,7 +244,6 @@ export default function HomePage() {
       if (!res.ok) throw new Error(data.error || data.details || 'Không thể tải bài nộp');
       setSubmissions(data.submissions || []);
 
-      // Initialize inputs with current assigned or draft grades
       const initialGrades: { [id: string]: string } = {};
       data.submissions?.forEach((sub: ClassroomSubmission) => {
         if (sub.assignedGrade !== null && sub.assignedGrade !== undefined) {
@@ -182,39 +260,176 @@ export default function HomePage() {
     }
   }
 
-  // 7. Create Coursework
-  async function handleCreateCoursework(e: React.FormEvent) {
+  // 9. Reset and Open Create Modal
+  function openCreateModal(type: ActivityType) {
+    setShowCreateDropdown(false);
+    setCreateModalType(type);
+    setFormTitle('');
+    setFormDescription('');
+    setFormMaxPoints(100);
+    setFormTopicId(topics.length > 0 ? topics[0].id : '');
+    setFormQuestionType('SHORT_ANSWER_QUESTION');
+    setFormChoices(['Lựa chọn 1', 'Lựa chọn 2']);
+    setFormLink('');
+  }
+
+  // 10. Handle Create
+  async function handleCreateSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!selectedCourse || !newTitle.trim()) return;
+    if (!selectedCourse) return;
 
-    setCreatingWork(true);
+    setIsSubmitting(true);
     try {
-      const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/coursework`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: newTitle,
-          description: newDescription,
-          maxPoints: newMaxPoints,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || data.details || 'Lỗi khi tạo hoạt động');
+      if (createModalType === 'TOPIC') {
+        const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/topics`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: formTitle }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.details || data.error || 'Lỗi khi tạo chủ đề');
+        await loadTopics(selectedCourse.id);
+      } else if (createModalType === 'MATERIAL') {
+        const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/materials`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: formTitle,
+            description: formDescription,
+            topicId: formTopicId || undefined,
+            link: formLink || undefined,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.details || data.error || 'Lỗi khi tạo tài liệu');
+        await loadMaterials(selectedCourse.id);
+      } else {
+        // CourseWork types: ASSIGNMENT, QUIZ, QUESTION
+        const workType =
+          createModalType === 'QUESTION'
+            ? formQuestionType
+            : 'ASSIGNMENT';
 
-      setShowCreateModal(false);
-      setNewTitle('');
-      setNewDescription('');
-      setNewMaxPoints(100);
-      loadCoursework(selectedCourse.id);
-      setActiveTab('coursework');
+        const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/coursework`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: formTitle,
+            description: formDescription,
+            maxPoints: formMaxPoints,
+            workType,
+            topicId: formTopicId || undefined,
+            choices: formQuestionType === 'MULTIPLE_CHOICE_QUESTION' ? formChoices : undefined,
+            link: formLink || undefined,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.details || data.error || 'Lỗi khi tạo hoạt động');
+        await loadCoursework(selectedCourse.id);
+      }
+
+      setCreateModalType(null);
     } catch (err: any) {
       alert(err.message);
     } finally {
-      setCreatingWork(false);
+      setIsSubmitting(false);
     }
   }
 
-  // 8. Grade Sync Runner
+  // 11. Open Edit Modal
+  function openEditModal(type: 'coursework' | 'material' | 'topic', item: any) {
+    setEditingItem({ type, id: item.id, item });
+    if (type === 'topic') {
+      setFormTitle(item.name);
+    } else {
+      setFormTitle(item.title);
+      setFormDescription(item.description || '');
+      setFormMaxPoints(item.maxPoints ?? 100);
+      setFormTopicId(item.topicId || '');
+    }
+  }
+
+  // 12. Handle Edit Submit
+  async function handleEditSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedCourse || !editingItem) return;
+
+    setIsSubmitting(true);
+    try {
+      if (editingItem.type === 'topic') {
+        const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/topics/${editingItem.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: formTitle }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.details || data.error || 'Lỗi khi cập nhật chủ đề');
+        await loadTopics(selectedCourse.id);
+      } else if (editingItem.type === 'material') {
+        const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/materials/${editingItem.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: formTitle,
+            description: formDescription,
+            topicId: formTopicId || null,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.details || data.error || 'Lỗi khi cập nhật tài liệu');
+        await loadMaterials(selectedCourse.id);
+      } else {
+        const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/coursework/${editingItem.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: formTitle,
+            description: formDescription,
+            maxPoints: formMaxPoints,
+            topicId: formTopicId || null,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.details || data.error || 'Lỗi khi cập nhật bài tập');
+        await loadCoursework(selectedCourse.id);
+      }
+
+      setEditingItem(null);
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  // 13. Handle Delete
+  async function handleDelete(type: 'coursework' | 'material' | 'topic', id: string, name: string) {
+    if (!selectedCourse) return;
+    const confirmDelete = window.confirm(`Bạn có chắc chắn muốn xóa "${name}" trên Google Classroom không?`);
+    if (!confirmDelete) return;
+
+    setDeletingId(id);
+    try {
+      let endpoint = '';
+      if (type === 'topic') endpoint = `/api/classroom/courses/${selectedCourse.id}/topics/${id}`;
+      else if (type === 'material') endpoint = `/api/classroom/courses/${selectedCourse.id}/materials/${id}`;
+      else endpoint = `/api/classroom/courses/${selectedCourse.id}/coursework/${id}`;
+
+      const res = await fetch(endpoint, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.details || data.error || 'Lỗi khi xóa');
+
+      if (type === 'topic') await loadTopics(selectedCourse.id);
+      else if (type === 'material') await loadMaterials(selectedCourse.id);
+      else await loadCoursework(selectedCourse.id);
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  // 14. Grade Sync Runner
   async function handleSyncGrade(submission: ClassroomSubmission) {
     if (!selectedCourse || !selectedWorkForGrading) return;
 
@@ -283,6 +498,120 @@ export default function HomePage() {
     window.location.reload();
   }
 
+  // Filter topics
+  const displayedTopics = selectedTopicFilter === 'ALL'
+    ? topics
+    : topics.filter((t) => t.id === selectedTopicFilter);
+
+  // Group coursework & materials without a topic
+  const unassignedWorks = coursework.filter((w) => !w.topicId);
+  const unassignedMaterials = materials.filter((m) => !m.topicId);
+  const hasUnassignedItems = (selectedTopicFilter === 'ALL' || selectedTopicFilter === 'NO_TOPIC') && (unassignedWorks.length > 0 || unassignedMaterials.length > 0);
+
+  function renderActivityRow(item: any, type: 'coursework' | 'material') {
+    const isMaterial = type === 'material';
+    const isQuestion = item.workType === 'SHORT_ANSWER_QUESTION' || item.workType === 'MULTIPLE_CHOICE_QUESTION';
+    const isQuiz = item.workType === 'ASSIGNMENT' && item.materials?.some((m: any) => m.form || m.link?.url?.includes('forms'));
+
+    return (
+      <div
+        key={item.id}
+        className="p-3.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors shadow-xs"
+      >
+        <div className="flex items-start space-x-3">
+          <div className="mt-0.5 p-2 rounded-lg bg-slate-50 border border-slate-100 flex-shrink-0">
+            {isMaterial ? (
+              <Bookmark className="w-4 h-4 text-violet-600" />
+            ) : isQuestion ? (
+              <HelpCircle className="w-4 h-4 text-amber-600" />
+            ) : isQuiz ? (
+              <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+            ) : (
+              <ClipboardList className="w-4 h-4 text-blue-600" />
+            )}
+          </div>
+          <div>
+            <div className="flex items-center space-x-2">
+              <h4 className="text-sm font-semibold text-slate-900">{item.title}</h4>
+              <span
+                className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                  isMaterial
+                    ? 'bg-violet-50 text-violet-700'
+                    : isQuestion
+                    ? 'bg-amber-50 text-amber-700'
+                    : isQuiz
+                    ? 'bg-emerald-50 text-emerald-700'
+                    : 'bg-blue-50 text-blue-700'
+                }`}
+              >
+                {isMaterial
+                  ? 'Tài liệu'
+                  : isQuestion
+                  ? 'Câu hỏi'
+                  : isQuiz
+                  ? 'Trắc nghiệm'
+                  : 'Bài tập'}
+              </span>
+              {!isMaterial && (
+                <span className="text-[10px] font-medium text-slate-500">
+                  {item.maxPoints ?? 100} điểm
+                </span>
+              )}
+            </div>
+            {item.description && (
+              <p className="text-xs text-slate-500 line-clamp-1 mt-0.5">{item.description}</p>
+            )}
+          </div>
+        </div>
+
+        {/* Actions: Grade Sync / Edit / Delete / Link */}
+        <div className="flex items-center space-x-1.5 self-end sm:self-center">
+          {!isMaterial && (
+            <button
+              onClick={() => {
+                selectWorkForGrading(selectedCourse!.id, item);
+                setActiveTab('gradesync');
+              }}
+              className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors"
+            >
+              <Award className="w-3.5 h-3.5" />
+              <span>Đồng bộ điểm</span>
+            </button>
+          )}
+
+          {item.alternateLink && (
+            <a
+              href={item.alternateLink}
+              target="_blank"
+              rel="noreferrer"
+              className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg border border-slate-200 text-xs"
+              title="Mở trên Google Classroom"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          )}
+
+          <button
+            onClick={() => openEditModal(type, item)}
+            className="p-1.5 text-slate-500 hover:text-slate-800 rounded-lg border border-slate-200 text-xs hover:bg-slate-50"
+            title="Sửa hoạt động"
+          >
+            <Pencil className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            onClick={() => handleDelete(type, item.id, item.title)}
+            disabled={deletingId === item.id}
+            className="p-1.5 text-slate-500 hover:text-rose-600 rounded-lg border border-slate-200 text-xs hover:bg-rose-50"
+            title="Xóa hoạt động"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       {/* Top Navbar */}
@@ -297,7 +626,7 @@ export default function HomePage() {
                 Vietnamese with Ryan
               </span>
               <span className="block text-xs text-slate-500">
-                Google Classroom Activity & Grade Sync
+                Google Classroom Activities & Grade Sync
               </span>
             </div>
           </div>
@@ -310,11 +639,6 @@ export default function HomePage() {
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                   : 'bg-amber-50 text-amber-700 border-amber-200'
               }`}
-              title={
-                authStatus.supabaseConfigured
-                  ? 'Supabase đã kết nối, dữ liệu tự động đồng bộ vào database'
-                  : 'Supabase chưa bật, dữ liệu đang đồng bộ trực tiếp với Google Classroom API'
-              }
             >
               <Database className="w-3.5 h-3.5" />
               <span>
@@ -373,7 +697,7 @@ export default function HomePage() {
           <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 flex items-start space-x-3 text-rose-800">
             <AlertCircle className="w-5 h-5 text-rose-600 mt-0.5 flex-shrink-0" />
             <div className="flex-1 text-sm">
-              <strong className="font-semibold">Thông báo lỗi: </strong>
+              <strong className="font-semibold">Thông báo: </strong>
               <span>{errorMessage}</span>
             </div>
           </div>
@@ -390,8 +714,8 @@ export default function HomePage() {
                 Đăng nhập để đồng bộ Google Classroom
               </h1>
               <p className="text-slate-600 text-base max-w-xl mx-auto mb-8">
-                Hệ thống yêu cầu quyền truy cập Google Classroom của giáo viên để đồng bộ danh sách lớp học,
-                danh sách học sinh, bài tập và tự động cập nhật điểm số.
+                Hệ thống quản lý toàn bộ các loại hoạt động (Bài tập, Trắc nghiệm, Câu hỏi, Tài liệu, Chủ đề)
+                và đồng bộ điểm số tức thì với Google Classroom.
               </p>
 
               <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-10">
@@ -420,37 +744,6 @@ export default function HomePage() {
                   <span>Tiếp tục với tài khoản Google Giáo viên</span>
                 </a>
               </div>
-
-              {/* Steps overview */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-left border-t border-slate-100 pt-8">
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <div className="flex items-center space-x-2 text-rose-600 font-semibold text-sm mb-1">
-                    <span className="w-5 h-5 rounded-full bg-rose-100 text-xs flex items-center justify-center">1</span>
-                    <span>Đồng bộ lớp học</span>
-                  </div>
-                  <p className="text-xs text-slate-500">
-                    Tải danh sách các lớp học mà bạn đang là giáo viên quản lý.
-                  </p>
-                </div>
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <div className="flex items-center space-x-2 text-amber-600 font-semibold text-sm mb-1">
-                    <span className="w-5 h-5 rounded-full bg-amber-100 text-xs flex items-center justify-center">2</span>
-                    <span>Học sinh & Bài tập</span>
-                  </div>
-                  <p className="text-xs text-slate-500">
-                    Lấy danh sách học viên trong lớp và tạo thêm hoạt động học tập mới.
-                  </p>
-                </div>
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <div className="flex items-center space-x-2 text-emerald-600 font-semibold text-sm mb-1">
-                    <span className="w-5 h-5 rounded-full bg-emerald-100 text-xs flex items-center justify-center">3</span>
-                    <span>Đồng bộ điểm số</span>
-                  </div>
-                  <p className="text-xs text-slate-500">
-                    Cập nhật điểm trực tiếp lên sổ điểm Google Classroom của từng học viên.
-                  </p>
-                </div>
-              </div>
             </div>
           </div>
         )}
@@ -458,16 +751,16 @@ export default function HomePage() {
         {/* State 2: Authenticated View */}
         {authStatus.authenticated && (
           <div className="space-y-8">
-            {/* Section: Courses bar */}
+            {/* Courses row */}
             <div>
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 gap-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 gap-3">
                 <div>
                   <h2 className="text-xl font-bold text-slate-900 flex items-center space-x-2">
                     <GraduationCap className="w-5 h-5 text-rose-600" />
-                    <span>Lớp học của bạn (Vai trò Giáo viên)</span>
+                    <span>Lớp học của bạn</span>
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Chọn một lớp để xem danh sách học sinh, quản lý hoạt động và đồng bộ điểm số
+                    Chọn một lớp để quản lý bài tập, chủ đề và điểm số
                   </p>
                 </div>
                 <button
@@ -483,12 +776,8 @@ export default function HomePage() {
               {loadingCourses ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   {[1, 2, 3].map((i) => (
-                    <div key={i} className="h-28 rounded-xl bg-white border border-slate-200 animate-pulse p-4" />
+                    <div key={i} className="h-24 rounded-xl bg-white border border-slate-200 animate-pulse p-4" />
                   ))}
-                </div>
-              ) : courses.length === 0 ? (
-                <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-slate-500 text-sm">
-                  Chưa tìm thấy lớp học nào mà bạn làm giáo viên trên Google Classroom.
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -505,7 +794,7 @@ export default function HomePage() {
                         }`}
                       >
                         <div className="flex items-start justify-between">
-                          <h3 className="font-semibold text-slate-900 text-base line-clamp-1">
+                          <h3 className="font-semibold text-slate-900 text-sm line-clamp-1">
                             {course.name}
                           </h3>
                           {course.alternateLink && (
@@ -514,23 +803,19 @@ export default function HomePage() {
                               target="_blank"
                               rel="noreferrer"
                               onClick={(e) => e.stopPropagation()}
-                              className="text-slate-400 hover:text-slate-600 p-1"
-                              title="Mở trên Google Classroom"
+                              className="text-slate-400 hover:text-slate-600 p-0.5"
+                              title="Mở trên Classroom"
                             >
                               <ExternalLink className="w-3.5 h-3.5" />
                             </a>
                           )}
                         </div>
-                        <div className="text-xs text-slate-500 mt-1 line-clamp-1">
+                        <div className="text-xs text-slate-500 mt-0.5 line-clamp-1">
                           {course.section || course.descriptionHeading || 'Không có mô tả'}
                         </div>
-                        <div className="flex items-center justify-between mt-4 text-[11px] text-slate-500 pt-2 border-t border-slate-100">
-                          <span>Mã lớp: {course.enrollmentCode || '—'}</span>
-                          <span
-                            className={`font-medium ${
-                              isSelected ? 'text-rose-600' : 'text-slate-600'
-                            }`}
-                          >
+                        <div className="flex items-center justify-between mt-3 text-[11px] text-slate-500 pt-2 border-t border-slate-100">
+                          <span>Mã: {course.enrollmentCode || '—'}</span>
+                          <span className={isSelected ? 'text-rose-600 font-semibold' : 'text-slate-400'}>
                             {isSelected ? '✓ Đang chọn' : 'Bấm để chọn'}
                           </span>
                         </div>
@@ -545,14 +830,14 @@ export default function HomePage() {
             {selectedCourse && (
               <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                 {/* Course Banner */}
-                <div className="bg-gradient-to-r from-slate-900 to-slate-800 text-white p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="bg-gradient-to-r from-slate-900 to-slate-800 text-white p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
                     <span className="text-xs uppercase tracking-wider font-semibold text-rose-400">
-                      Lớp học đang chọn
+                      Lớp học đang quản lý
                     </span>
                     <h2 className="text-2xl font-bold mt-1">{selectedCourse.name}</h2>
-                    <p className="text-sm text-slate-300 mt-1">
-                      {selectedCourse.section || selectedCourse.descriptionHeading || 'Đang sẵn sàng cho các hoạt động và đồng bộ điểm'}
+                    <p className="text-sm text-slate-300 mt-0.5">
+                      {selectedCourse.section || selectedCourse.descriptionHeading || 'Quản lý hoạt động theo nhóm chủ đề Google Classroom'}
                     </p>
                   </div>
                   {selectedCourse.alternateLink && (
@@ -571,18 +856,6 @@ export default function HomePage() {
                 {/* Sub-tabs navigation */}
                 <div className="border-b border-slate-200 px-6 flex space-x-8">
                   <button
-                    onClick={() => setActiveTab('students')}
-                    className={`py-4 text-sm font-semibold border-b-2 flex items-center space-x-2 transition-colors ${
-                      activeTab === 'students'
-                        ? 'border-rose-600 text-rose-600'
-                        : 'border-transparent text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    <Users className="w-4 h-4" />
-                    <span>Học sinh ({students.length})</span>
-                  </button>
-
-                  <button
                     onClick={() => setActiveTab('coursework')}
                     className={`py-4 text-sm font-semibold border-b-2 flex items-center space-x-2 transition-colors ${
                       activeTab === 'coursework'
@@ -591,7 +864,7 @@ export default function HomePage() {
                     }`}
                   >
                     <BookOpen className="w-4 h-4" />
-                    <span>Hoạt động & Bài tập ({coursework.length})</span>
+                    <span>Bài tập & Hoạt động ({coursework.length + materials.length})</span>
                   </button>
 
                   <button
@@ -605,172 +878,244 @@ export default function HomePage() {
                     <Sparkles className="w-4 h-4 text-amber-500" />
                     <span>Chạy thử Đồng bộ Điểm</span>
                   </button>
+
+                  <button
+                    onClick={() => setActiveTab('students')}
+                    className={`py-4 text-sm font-semibold border-b-2 flex items-center space-x-2 transition-colors ${
+                      activeTab === 'students'
+                        ? 'border-rose-600 text-rose-600'
+                        : 'border-transparent text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Users className="w-4 h-4" />
+                    <span>Học sinh ({students.length})</span>
+                  </button>
                 </div>
 
                 <div className="p-6">
-                  {/* TAB 1: STUDENTS */}
-                  {activeTab === 'students' && (
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between">
-                        <div className="text-sm text-slate-600">
-                          Danh sách học sinh được đồng bộ từ lớp Google Classroom này:
-                        </div>
-                        <button
-                          onClick={() => loadStudents(selectedCourse.id)}
-                          disabled={loadingStudents}
-                          className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
-                        >
-                          <RefreshCw className={`w-3.5 h-3.5 ${loadingStudents ? 'animate-spin' : ''}`} />
-                          <span>Làm mới danh sách</span>
-                        </button>
-                      </div>
-
-                      {loadingStudents ? (
-                        <div className="py-8 text-center text-sm text-slate-400">Đang tải danh sách học sinh...</div>
-                      ) : students.length === 0 ? (
-                        <div className="py-12 text-center text-slate-500 text-sm bg-slate-50 rounded-xl border border-slate-100">
-                          Chưa có học sinh nào tham gia lớp này trên Google Classroom.
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                          {students.map((student) => (
-                            <div
-                              key={student.id}
-                              className="flex items-center space-x-3 p-3 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-white transition-colors"
+                  {/* TAB 1: ACTIVITIES GROUPED BY TOPICS (GIỐNG GOOGLE CLASSROOM) */}
+                  {activeTab === 'coursework' && (
+                    <div className="space-y-6">
+                      {/* Top Action Bar: + Tạo (Dropdown) & Filter topics */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+                        {/* Topic filter chips */}
+                        <div className="flex items-center space-x-2 overflow-x-auto pb-1 max-w-2xl">
+                          <button
+                            onClick={() => setSelectedTopicFilter('ALL')}
+                            className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
+                              selectedTopicFilter === 'ALL'
+                                ? 'bg-slate-900 text-white shadow-sm'
+                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                            }`}
+                          >
+                            Tất cả chủ đề
+                          </button>
+                          {topics.map((t) => (
+                            <button
+                              key={t.id}
+                              onClick={() => setSelectedTopicFilter(t.id)}
+                              className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
+                                selectedTopicFilter === t.id
+                                  ? 'bg-rose-600 text-white shadow-sm'
+                                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                              }`}
                             >
-                              {student.photoUrl ? (
-                                <img
-                                  src={student.photoUrl}
-                                  alt={student.fullName}
-                                  className="w-10 h-10 rounded-full object-cover ring-1 ring-slate-200"
-                                />
-                              ) : (
-                                <div className="w-10 h-10 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-sm">
-                                  {student.fullName.charAt(0)}
-                                </div>
-                              )}
-                              <div className="min-w-0 flex-1">
-                                <div className="text-sm font-semibold text-slate-800 truncate">
-                                  {student.fullName}
-                                </div>
-                                <div className="text-xs text-slate-500 truncate">
-                                  {student.email || `ID: ${student.id}`}
-                                </div>
-                              </div>
-                            </div>
+                              {t.name}
+                            </button>
                           ))}
                         </div>
-                      )}
-                    </div>
-                  )}
 
-                  {/* TAB 2: COURSEWORK / ACTIVITIES */}
-                  {activeTab === 'coursework' && (
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between">
-                        <div className="text-sm text-slate-600">
-                          Các hoạt động và bài tập trên lớp này:
-                        </div>
-                        <div className="flex items-center space-x-2">
+                        {/* + Tạo Button with Dropdown (Giống ảnh Google Classroom) */}
+                        <div className="relative flex items-center space-x-2">
                           <button
-                            onClick={() => loadCoursework(selectedCourse.id)}
-                            disabled={loadingCoursework}
-                            className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
+                            onClick={() => {
+                              loadTopics(selectedCourse.id);
+                              loadCoursework(selectedCourse.id);
+                              loadMaterials(selectedCourse.id);
+                            }}
+                            disabled={loadingCoursework || loadingMaterials}
+                            className="p-2 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                            title="Làm mới danh sách hoạt động"
                           >
-                            <RefreshCw className={`w-3.5 h-3.5 ${loadingCoursework ? 'animate-spin' : ''}`} />
-                            <span>Làm mới</span>
+                            <RefreshCw className={`w-4 h-4 ${loadingCoursework || loadingMaterials ? 'animate-spin' : ''}`} />
                           </button>
-                          <button
-                            onClick={() => setShowCreateModal(true)}
-                            className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm transition-colors"
-                          >
-                            <PlusCircle className="w-3.5 h-3.5" />
-                            <span>Tạo hoạt động mới</span>
-                          </button>
-                        </div>
-                      </div>
 
-                      {loadingCoursework ? (
-                        <div className="py-8 text-center text-sm text-slate-400">Đang tải danh sách bài tập...</div>
-                      ) : coursework.length === 0 ? (
-                        <div className="py-12 text-center text-slate-500 text-sm bg-slate-50 rounded-xl border border-slate-100">
-                          <p className="mb-3">Chưa có hoạt động hay bài tập nào trong lớp này.</p>
-                          <button
-                            onClick={() => setShowCreateModal(true)}
-                            className="inline-flex items-center space-x-1.5 text-xs font-semibold text-rose-600 hover:text-rose-700 underline"
-                          >
-                            <PlusCircle className="w-3.5 h-3.5" />
-                            <span>Bấm vào đây để tạo hoạt động đầu tiên</span>
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="space-y-3">
-                          {coursework.map((work) => (
-                            <div
-                              key={work.id}
-                              className="p-4 rounded-xl border border-slate-200 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-slate-300 transition-colors"
+                          <div className="relative">
+                            <button
+                              onClick={() => setShowCreateDropdown(!showCreateDropdown)}
+                              className="inline-flex items-center space-x-2 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-full font-semibold text-xs shadow-md transition-all"
                             >
-                              <div className="space-y-1">
-                                <div className="flex items-center space-x-2">
-                                  <h4 className="text-sm font-semibold text-slate-900">{work.title}</h4>
-                                  <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                                    Thang điểm: {work.maxPoints ?? 100}
-                                  </span>
-                                </div>
-                                {work.description && (
-                                  <p className="text-xs text-slate-500 line-clamp-1">{work.description}</p>
-                                )}
-                              </div>
-                              <div className="flex items-center space-x-2">
-                                {work.alternateLink && (
-                                  <a
-                                    href={work.alternateLink}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="p-2 text-slate-400 hover:text-slate-700 rounded-lg border border-slate-200 text-xs inline-flex items-center space-x-1"
-                                    title="Xem trên Classroom"
-                                  >
-                                    <ExternalLink className="w-3.5 h-3.5" />
-                                  </a>
-                                )}
+                              <Plus className="w-4 h-4" />
+                              <span>Tạo hoạt động</span>
+                              <ChevronDown className="w-3.5 h-3.5 ml-1 opacity-80" />
+                            </button>
+
+                            {/* Dropdown Menu matching Classroom options */}
+                            {showCreateDropdown && (
+                              <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-xl border border-slate-200 py-2 z-50 animate-in fade-in zoom-in-95 duration-100">
                                 <button
-                                  onClick={() => {
-                                    selectWorkForGrading(selectedCourse.id, work);
-                                    setActiveTab('gradesync');
-                                  }}
-                                  className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors"
+                                  onClick={() => openCreateModal('ASSIGNMENT')}
+                                  className="w-full px-4 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-700 flex items-center space-x-3 transition-colors"
                                 >
-                                  <Award className="w-3.5 h-3.5" />
-                                  <span>Đồng bộ điểm bài này</span>
+                                  <ClipboardList className="w-4 h-4 text-slate-600" />
+                                  <span>Assignment (Bài tập)</span>
+                                </button>
+
+                                <button
+                                  onClick={() => openCreateModal('QUIZ')}
+                                  className="w-full px-4 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-700 flex items-center space-x-3 transition-colors"
+                                >
+                                  <FileSpreadsheet className="w-4 h-4 text-slate-600" />
+                                  <span>Quiz assignment (Bài tập trắc nghiệm)</span>
+                                </button>
+
+                                <button
+                                  onClick={() => openCreateModal('QUESTION')}
+                                  className="w-full px-4 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-700 flex items-center space-x-3 transition-colors"
+                                >
+                                  <HelpCircle className="w-4 h-4 text-slate-600" />
+                                  <span>Question (Câu hỏi)</span>
+                                </button>
+
+                                <button
+                                  onClick={() => openCreateModal('MATERIAL')}
+                                  className="w-full px-4 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-700 flex items-center space-x-3 transition-colors"
+                                >
+                                  <Bookmark className="w-4 h-4 text-slate-600" />
+                                  <span>Material (Tài liệu)</span>
+                                </button>
+
+                                <button
+                                  onClick={() => openCreateModal('REUSE')}
+                                  className="w-full px-4 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-700 flex items-center space-x-3 transition-colors"
+                                >
+                                  <Repeat className="w-4 h-4 text-slate-600" />
+                                  <span>Reuse post (Sử dụng lại bài đăng)</span>
+                                </button>
+
+                                <div className="border-t border-slate-100 my-1" />
+
+                                <button
+                                  onClick={() => openCreateModal('TOPIC')}
+                                  className="w-full px-4 py-2.5 text-left text-xs font-semibold text-rose-700 hover:bg-rose-50 flex items-center space-x-3 transition-colors"
+                                >
+                                  <FolderPlus className="w-4 h-4 text-rose-600" />
+                                  <span>Topic (Tạo chủ đề mới)</span>
                                 </button>
                               </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Content grouped by Topic */}
+                      {loadingCoursework || loadingMaterials || loadingTopics ? (
+                        <div className="py-12 text-center text-slate-400 text-sm">
+                          Đang tải các hoạt động và chủ đề từ Google Classroom...
+                        </div>
+                      ) : (
+                        <div className="space-y-8">
+                          {/* 1. Unassigned items (No Topic) */}
+                          {hasUnassignedItems && (
+                            <div className="space-y-3">
+                              <div className="text-xs font-bold uppercase tracking-wider text-slate-400 pb-1 border-b border-slate-200">
+                                Không có chủ đề ({unassignedWorks.length + unassignedMaterials.length})
+                              </div>
+                              <div className="space-y-2">
+                                {unassignedWorks.map((work) => renderActivityRow(work, 'coursework'))}
+                                {unassignedMaterials.map((mat) => renderActivityRow(mat, 'material'))}
+                              </div>
                             </div>
-                          ))}
+                          )}
+
+                          {/* 2. Topics List */}
+                          {displayedTopics.map((topic) => {
+                            const topicWorks = coursework.filter((w) => w.topicId === topic.id);
+                            const topicMaterials = materials.filter((m) => m.topicId === topic.id);
+                            const totalItems = topicWorks.length + topicMaterials.length;
+
+                            return (
+                              <div key={topic.id} className="space-y-3">
+                                {/* Topic Header */}
+                                <div className="flex items-center justify-between pb-2 border-b-2 border-rose-500">
+                                  <div className="flex items-center space-x-2">
+                                    <h3 className="text-lg font-bold text-slate-900">{topic.name}</h3>
+                                    <span className="text-xs text-slate-400 font-medium">({totalItems} hoạt động)</span>
+                                  </div>
+                                  <div className="flex items-center space-x-2">
+                                    <button
+                                      onClick={() => openEditModal('topic', topic)}
+                                      className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors"
+                                      title="Đổi tên chủ đề"
+                                    >
+                                      <Pencil className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      onClick={() => handleDelete('topic', topic.id, topic.name)}
+                                      disabled={deletingId === topic.id}
+                                      className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors"
+                                      title="Xóa chủ đề"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {/* Items in this topic */}
+                                {totalItems === 0 ? (
+                                  <div className="py-6 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                                    Chủ đề này chưa có hoạt động nào. Hãy bấm nút &quot;Tạo hoạt động&quot; để thêm bài tập vào đây.
+                                  </div>
+                                ) : (
+                                  <div className="space-y-2">
+                                    {topicWorks.map((work) => renderActivityRow(work, 'coursework'))}
+                                    {topicMaterials.map((mat) => renderActivityRow(mat, 'material'))}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+
+                          {topics.length === 0 && !hasUnassignedItems && (
+                            <div className="py-16 text-center text-slate-500 text-sm bg-slate-50 rounded-xl border border-slate-100">
+                              <BookOpen className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+                              <p className="font-semibold text-slate-700">Lớp học chưa có hoạt động nào</p>
+                              <p className="text-xs text-slate-500 mt-1 mb-4">
+                                Bạn có thể tạo Bài tập, Trắc nghiệm, Câu hỏi hoặc Tài liệu được gom nhóm theo Chủ đề.
+                              </p>
+                              <button
+                                onClick={() => openCreateModal('ASSIGNMENT')}
+                                className="inline-flex items-center space-x-1.5 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-all"
+                              >
+                                <Plus className="w-4 h-4" />
+                                <span>Tạo bài tập đầu tiên</span>
+                              </button>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
                   )}
 
-                  {/* TAB 3: GRADE SYNC TEST RUNNER */}
+                  {/* TAB 2: GRADE SYNC TEST RUNNER */}
                   {activeTab === 'gradesync' && (
                     <div className="space-y-6">
-                      {/* Notice about Google Classroom API ownership */}
                       <div className="p-4 bg-sky-50 border border-sky-200 rounded-xl text-sky-900 text-xs sm:text-sm flex items-start space-x-3">
                         <AlertCircle className="w-5 h-5 text-sky-600 mt-0.5 flex-shrink-0" />
                         <div className="leading-relaxed">
                           <strong className="font-semibold">Lưu ý quan trọng từ Google Classroom:</strong>{' '}
-                          Theo chính sách bảo mật của Google Classroom API, ứng dụng chỉ có thể cập nhật điểm cho các hoạt động/bài tập được <strong>tạo từ chính ứng dụng này</strong> (qua tab <strong>Hoạt động & Bài tập &gt; nút &quot;+ Tạo hoạt động mới&quot;</strong>). Nếu chọn bài tập cũ tạo thủ công trên web Google Classroom, Google sẽ chặn quyền ghi điểm.
+                          Theo chính sách bảo mật của Google Classroom API, ứng dụng chỉ có thể cập nhật điểm cho các hoạt động/bài tập được <strong>tạo từ chính ứng dụng này</strong> (qua tab <strong>Bài tập & Hoạt động &gt; nút &quot;Tạo hoạt động&quot;</strong>). Nếu chọn bài tập cũ tạo thủ công trên web Google Classroom, Google sẽ chặn quyền ghi điểm.
                         </div>
                       </div>
 
-                      {/* Step 1: Select which activity to grade */}
+                      {/* Select which activity to grade */}
                       <div>
                         <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
                           1. Chọn hoạt động cần đồng bộ điểm:
                         </label>
                         {coursework.length === 0 ? (
                           <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs">
-                            Lớp chưa có hoạt động nào. Hãy chuyển qua tab <strong>Hoạt động & Bài tập</strong> để tạo bài tập trước khi đồng bộ điểm.
+                            Lớp chưa có hoạt động nào có điểm. Hãy chuyển qua tab <strong>Bài tập & Hoạt động</strong> để tạo bài tập trước.
                           </div>
                         ) : (
                           <select
@@ -783,7 +1128,7 @@ export default function HomePage() {
                           >
                             {coursework.map((w) => (
                               <option key={w.id} value={w.id}>
-                                {w.title} (Thang điểm: {w.maxPoints ?? 100})
+                                {w.title} ({w.workType === 'MULTIPLE_CHOICE_QUESTION' ? 'Trắc nghiệm' : w.workType === 'SHORT_ANSWER_QUESTION' ? 'Câu hỏi' : 'Bài tập'} - Thang điểm: {w.maxPoints ?? 100})
                               </option>
                             ))}
                           </select>
@@ -816,7 +1161,7 @@ export default function HomePage() {
                         </div>
                       )}
 
-                      {/* Step 2: Student submissions table & sync trigger */}
+                      {/* Student submissions table */}
                       {selectedWorkForGrading && (
                         <div>
                           <div className="flex items-center justify-between mb-3">
@@ -844,7 +1189,7 @@ export default function HomePage() {
                             </div>
                           ) : submissions.length === 0 ? (
                             <div className="p-8 text-center bg-slate-50 border border-slate-200 rounded-xl text-slate-500 text-xs">
-                              Chưa có học sinh nào trong bài tập này. Hãy chắc chắn lớp đã có học sinh tham gia.
+                              Chưa có học sinh nào trong bài tập này.
                             </div>
                           ) : (
                             <div className="overflow-x-auto border border-slate-200 rounded-xl">
@@ -986,6 +1331,62 @@ export default function HomePage() {
                       )}
                     </div>
                   )}
+
+                  {/* TAB 3: STUDENTS */}
+                  {activeTab === 'students' && (
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between">
+                        <div className="text-sm text-slate-600">
+                          Danh sách học sinh được đồng bộ từ lớp Google Classroom:
+                        </div>
+                        <button
+                          onClick={() => loadStudents(selectedCourse.id)}
+                          disabled={loadingStudents}
+                          className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-50"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${loadingStudents ? 'animate-spin' : ''}`} />
+                          <span>Làm mới danh sách</span>
+                        </button>
+                      </div>
+
+                      {loadingStudents ? (
+                        <div className="py-8 text-center text-sm text-slate-400">Đang tải học sinh...</div>
+                      ) : students.length === 0 ? (
+                        <div className="py-12 text-center text-slate-500 text-sm bg-slate-50 rounded-xl border border-slate-100">
+                          Chưa có học sinh nào tham gia lớp này trên Google Classroom.
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                          {students.map((student) => (
+                            <div
+                              key={student.id}
+                              className="flex items-center space-x-3 p-3 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-white transition-colors"
+                            >
+                              {student.photoUrl ? (
+                                <img
+                                  src={student.photoUrl}
+                                  alt={student.fullName}
+                                  className="w-10 h-10 rounded-full object-cover ring-1 ring-slate-200"
+                                />
+                              ) : (
+                                <div className="w-10 h-10 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-sm">
+                                  {student.fullName.charAt(0)}
+                                </div>
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <div className="text-sm font-semibold text-slate-800 truncate">
+                                  {student.fullName}
+                                </div>
+                                <div className="text-xs text-slate-500 truncate">
+                                  {student.email || `ID: ${student.id}`}
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -993,7 +1394,7 @@ export default function HomePage() {
         )}
       </main>
 
-      {/* Footer with Terms and Privacy Links */}
+      {/* Footer */}
       <footer className="border-t border-slate-200 bg-white py-6 mt-auto">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-4">
           <div className="flex items-center space-x-2">
@@ -1018,79 +1419,386 @@ export default function HomePage() {
         </div>
       </footer>
 
-      {/* Modal: Create Activity */}
-      {showCreateModal && (
+      {/* MODAL 1: CREATE ACTIVITY (All types) */}
+      {createModalType && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200">
-            <h3 className="text-lg font-bold text-slate-900 mb-1">
-              Tạo hoạt động mới trên Google Classroom
-            </h3>
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-lg font-bold text-slate-900 flex items-center space-x-2">
+                {createModalType === 'ASSIGNMENT' && (
+                  <>
+                    <ClipboardList className="w-5 h-5 text-blue-600" />
+                    <span>Tạo bài tập (Assignment)</span>
+                  </>
+                )}
+                {createModalType === 'QUIZ' && (
+                  <>
+                    <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
+                    <span>Tạo bài tập trắc nghiệm (Quiz)</span>
+                  </>
+                )}
+                {createModalType === 'QUESTION' && (
+                  <>
+                    <HelpCircle className="w-5 h-5 text-amber-600" />
+                    <span>Tạo câu hỏi (Question)</span>
+                  </>
+                )}
+                {createModalType === 'MATERIAL' && (
+                  <>
+                    <Bookmark className="w-5 h-5 text-violet-600" />
+                    <span>Tạo tài liệu (Material)</span>
+                  </>
+                )}
+                {createModalType === 'TOPIC' && (
+                  <>
+                    <FolderPlus className="w-5 h-5 text-rose-600" />
+                    <span>Tạo chủ đề mới (Topic)</span>
+                  </>
+                )}
+                {createModalType === 'REUSE' && (
+                  <>
+                    <Repeat className="w-5 h-5 text-indigo-600" />
+                    <span>Sử dụng lại bài đăng (Reuse post)</span>
+                  </>
+                )}
+              </h3>
+              <button
+                onClick={() => setCreateModalType(null)}
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
             <p className="text-xs text-slate-500 mb-4">
-              Hoạt động sẽ được đăng trực tiếp vào lớp <strong>{selectedCourse?.name}</strong>.
+              Đăng trực tiếp vào lớp <strong>{selectedCourse?.name}</strong> trên Google Classroom.
             </p>
 
-            <form onSubmit={handleCreateCoursework} className="space-y-4">
+            <form onSubmit={handleCreateSubmit} className="space-y-4">
+              {/* Reuse selection */}
+              {createModalType === 'REUSE' && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Chọn bài đăng hiện có để sao chép:
+                  </label>
+                  <select
+                    onChange={(e) => {
+                      const found = coursework.find((w) => w.id === e.target.value);
+                      if (found) {
+                        setFormTitle(`${found.title} (Bản sao)`);
+                        setFormDescription(found.description || '');
+                        setFormMaxPoints(found.maxPoints ?? 100);
+                        setFormTopicId(found.topicId || '');
+                      }
+                    }}
+                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500"
+                  >
+                    <option value="">-- Chọn bài đăng để nhân bản --</option>
+                    {coursework.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.title} ({w.workType})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Title / Name */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Tiêu đề hoạt động / bài tập *
+                  {createModalType === 'TOPIC' ? 'Tên chủ đề *' : 'Tiêu đề *'}
                 </label>
                 <input
                   type="text"
                   required
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="Ví dụ: Luyện phát âm Tiếng Việt - Bài 1"
+                  value={formTitle}
+                  onChange={(e) => setFormTitle(e.target.value)}
+                  placeholder={
+                    createModalType === 'TOPIC'
+                      ? 'Ví dụ: Bài 1 - Phát âm Tiếng Việt'
+                      : 'Ví dụ: Bài tập luyện đọc và nghe tuần 1'
+                  }
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500"
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Hướng dẫn / Mô tả
-                </label>
-                <textarea
-                  rows={3}
-                  value={newDescription}
-                  onChange={(e) => setNewDescription(e.target.value)}
-                  placeholder="Hướng dẫn học sinh các bước thực hiện hoạt động..."
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500"
-                />
-              </div>
+              {/* Description (if not topic) */}
+              {createModalType !== 'TOPIC' && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Hướng dẫn / Mô tả
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={formDescription}
+                    onChange={(e) => setFormDescription(e.target.value)}
+                    placeholder="Hướng dẫn học sinh các bước thực hiện..."
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500"
+                  />
+                </div>
+              )}
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Thang điểm tối đa
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  max="1000"
-                  value={newMaxPoints}
-                  onChange={(e) => setNewMaxPoints(Number(e.target.value))}
-                  className="w-32 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500"
-                />
-              </div>
+              {/* Points & Topic selection for CourseWork */}
+              {createModalType !== 'TOPIC' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {createModalType !== 'MATERIAL' && (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Thang điểm
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="1000"
+                        value={formMaxPoints}
+                        onChange={(e) => setFormMaxPoints(Number(e.target.value))}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Chủ đề (Topic)
+                    </label>
+                    <select
+                      value={formTopicId}
+                      onChange={(e) => setFormTopicId(e.target.value)}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500"
+                    >
+                      <option value="">Không có chủ đề</option>
+                      {topics.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              {/* Specific for QUESTION */}
+              {createModalType === 'QUESTION' && (
+                <div className="space-y-3 pt-2 border-t border-slate-100">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Hình thức câu hỏi
+                    </label>
+                    <div className="flex items-center space-x-4">
+                      <label className="flex items-center space-x-1.5 text-xs text-slate-700 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="qType"
+                          checked={formQuestionType === 'SHORT_ANSWER_QUESTION'}
+                          onChange={() => setFormQuestionType('SHORT_ANSWER_QUESTION')}
+                          className="text-rose-600 focus:ring-rose-500"
+                        />
+                        <span>Trả lời ngắn</span>
+                      </label>
+                      <label className="flex items-center space-x-1.5 text-xs text-slate-700 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="qType"
+                          checked={formQuestionType === 'MULTIPLE_CHOICE_QUESTION'}
+                          onChange={() => setFormQuestionType('MULTIPLE_CHOICE_QUESTION')}
+                          className="text-rose-600 focus:ring-rose-500"
+                        />
+                        <span>Trắc nghiệm (Nhiều lựa chọn)</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  {formQuestionType === 'MULTIPLE_CHOICE_QUESTION' && (
+                    <div className="space-y-2">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Các lựa chọn trả lời:
+                      </label>
+                      {formChoices.map((choice, idx) => (
+                        <div key={idx} className="flex items-center space-x-2">
+                          <input
+                            type="text"
+                            value={choice}
+                            onChange={(e) => {
+                              const newArr = [...formChoices];
+                              newArr[idx] = e.target.value;
+                              setFormChoices(newArr);
+                            }}
+                            className="flex-1 px-3 py-1.5 text-xs border border-slate-300 rounded-lg"
+                          />
+                          {formChoices.length > 2 && (
+                            <button
+                              type="button"
+                              onClick={() => setFormChoices(formChoices.filter((_, i) => i !== idx))}
+                              className="text-slate-400 hover:text-rose-600 p-1"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setFormChoices([...formChoices, `Lựa chọn ${formChoices.length + 1}`])}
+                        className="text-xs text-rose-600 font-semibold hover:underline"
+                      >
+                        + Thêm lựa chọn
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Link field for Quiz / Material */}
+              {(createModalType === 'QUIZ' || createModalType === 'MATERIAL') && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    {createModalType === 'QUIZ'
+                      ? 'Đường dẫn Google Forms / Quiz link (Tùy chọn)'
+                      : 'Đường dẫn liên kết tài liệu / Link URL (Tùy chọn)'}
+                  </label>
+                  <input
+                    type="url"
+                    value={formLink}
+                    onChange={(e) => setFormLink(e.target.value)}
+                    placeholder="https://..."
+                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500"
+                  />
+                </div>
+              )}
 
               <div className="flex items-center justify-end space-x-3 pt-3 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setShowCreateModal(false)}
+                  onClick={() => setCreateModalType(null)}
                   className="px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-800"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
-                  disabled={creatingWork}
+                  disabled={isSubmitting}
                   className="inline-flex items-center space-x-1.5 px-4 py-2 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded-lg disabled:opacity-50 transition-colors shadow-sm"
                 >
-                  {creatingWork ? (
+                  {isSubmitting ? (
                     <>
                       <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      <span>Đang tạo trên Classroom...</span>
+                      <span>Đang tạo...</span>
                     </>
                   ) : (
-                    <span>Tạo bài tập</span>
+                    <span>Tạo ngay</span>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 2: EDIT ACTIVITY OR TOPIC */}
+      {editingItem && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-lg font-bold text-slate-900 flex items-center space-x-2">
+                <Pencil className="w-5 h-5 text-rose-600" />
+                <span>
+                  Sửa {editingItem.type === 'topic' ? 'Chủ đề' : editingItem.type === 'material' ? 'Tài liệu' : 'Bài tập'}
+                </span>
+              </h3>
+              <button
+                onClick={() => setEditingItem(null)}
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleEditSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {editingItem.type === 'topic' ? 'Tên chủ đề *' : 'Tiêu đề *'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={formTitle}
+                  onChange={(e) => setFormTitle(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500"
+                />
+              </div>
+
+              {editingItem.type !== 'topic' && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Hướng dẫn / Mô tả
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={formDescription}
+                    onChange={(e) => setFormDescription(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500"
+                  />
+                </div>
+              )}
+
+              {editingItem.type !== 'topic' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {editingItem.type !== 'material' && (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Thang điểm
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="1000"
+                        value={formMaxPoints}
+                        onChange={(e) => setFormMaxPoints(Number(e.target.value))}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Chuyển vào chủ đề
+                    </label>
+                    <select
+                      value={formTopicId}
+                      onChange={(e) => setFormTopicId(e.target.value)}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500"
+                    >
+                      <option value="">Không có chủ đề</option>
+                      {topics.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end space-x-3 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingItem(null)}
+                  className="px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-800"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="inline-flex items-center space-x-1.5 px-4 py-2 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded-lg disabled:opacity-50 transition-colors shadow-sm"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      <span>Đang lưu...</span>
+                    </>
+                  ) : (
+                    <span>Lưu thay đổi</span>
                   )}
                 </button>
               </div>

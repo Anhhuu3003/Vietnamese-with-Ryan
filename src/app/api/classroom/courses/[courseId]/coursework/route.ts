@@ -75,7 +75,7 @@ export async function POST(
 
     const courseId = params.courseId;
     const body = await req.json();
-    const { title, description, maxPoints } = body;
+    const { title, description, maxPoints, workType, topicId, choices, link } = body;
 
     if (!title || !title.trim()) {
       return NextResponse.json({ error: 'Tiêu đề hoạt động không được để trống' }, { status: 400 });
@@ -85,7 +85,11 @@ export async function POST(
     const created = await createCourseWorkItem(auth, courseId, {
       title: title.trim(),
       description: description || '',
-      maxPoints: maxPoints ? Number(maxPoints) : 100,
+      maxPoints: maxPoints !== undefined ? Number(maxPoints) : 100,
+      workType: workType || 'ASSIGNMENT',
+      topicId: topicId || undefined,
+      choices: choices || undefined,
+      link: link || undefined,
     });
 
     // Save to Supabase if configured
