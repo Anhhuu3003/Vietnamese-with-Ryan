@@ -43,7 +43,7 @@ export default function HomePage() {
   // Auth State
   const [authStatus, setAuthStatus] = useState<{
     authenticated: boolean;
-    user: { userId: string; email: string; name: string; picture?: string } | null;
+    user: { userId: string; email: string; name: string; picture?: string; role?: string } | null;
     supabaseConfigured: boolean;
   }>({
     authenticated: false,
