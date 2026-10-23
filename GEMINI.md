@@ -32,14 +32,14 @@ Always use MD3 Type Scale tokens and utility classes for typography:
 ---
 
 ## 2. Dynamic Color System & Brand Roles
-Color roles are synchronized across the entire project:
+Color roles are synchronized across the entire project. **Chỉ được dùng 4 màu chữ trên toàn bộ giao diện: Đỏ, Vàng, Đen, Trắng** (trừ trường hợp màu theme khoá học):
 - **Light Mode Palette**:
   - Page Background (`--app-bg`): Pure White (`#ffffff`) — *never pink or salmon tint*.
   - Surface Card (`--app-card-bg`): Clean White (`#ffffff`).
   - Primary / Titles / Icons (`--app-title`, `--app-icon`, `--md-sys-color-primary`): Brand Red (`#ab2124`).
   - On-Primary (`--md-sys-color-on-primary`): White (`#ffffff`).
-  - Body Text (`--app-text-primary`): Crisp Black (`#111827`).
-  - Supporting Text (`--app-text-secondary`): Medium Gray (`#4b5563`).
+  - Body Text (`--app-text-primary`): Crisp Black (`#111827` / `#000000`).
+  - Supporting Text (`--app-text-secondary`): Crisp Black (`#111827`) hoặc Đỏ (`#ab2124`). *Không dùng màu xám mờ*.
   - Border (`--app-border`): Clean light gray (`#e5e7eb`).
   - Buttons with red background: Labels & icons **MUST be White** (`#ffffff`).
 - **Dark Mode Palette**:
@@ -47,14 +47,20 @@ Color roles are synchronized across the entire project:
   - Surface Card (`--app-card-bg`): Deep Dark (`#121316`).
   - Primary / Titles / Icons (`--app-title`, `--app-icon`, `--md-sys-color-primary`): Brand Yellow (`#ffc000`).
   - On-Primary (`--md-sys-color-on-primary`): Black (`#000000`).
-  - Body Text (`--app-text-primary`): Pure White (`#ffffff`).
-  - Supporting Text (`--app-text-secondary`): Light Gray (`#9ca3af`).
+  - Body Text (`--app-text-primary`): Pure White (`#ffffff`). **Tuyệt đối không để chữ màu đen trong Dark Mode.**
+  - Supporting Text (`--app-text-secondary`): Pure White (`#ffffff`) hoặc Vàng (`#ffc000`). **Không được dùng màu đen hoặc xám tối.**
   - Border (`--app-border`): Refined dark border (`#23252c`).
   - Buttons with yellow background: Labels & icons **MUST be Black** (`#000000`).
 - **Dynamic Contrast Rule**:
   - Any dynamic course background (banner, badge, pill) must be evaluated with `isLightColor(hexColor)`. If light (e.g. Yellow `#ffc000`), text and icons must be Black (`#000000`); if dark (e.g. Red `#ab2124`), text and icons must be White (`#ffffff`).
 - **Course Colors (`course_colors` Table)**:
   - Managed dynamically via Supabase database table `course_colors`. Teachers can pick from database presets or add custom colors.
+
+---
+
+## 2.1. Copywriting & No Unnecessary Hints Rule
+- **TUYỆT ĐỐI KHÔNG chèn các đoạn văn bản hướng dẫn rườm rà, giải thích phụ hoặc security note** dưới các thanh tiêu đề (Page Header Bar) hoặc trong các tab, cards (như: *"Manage and sync Google Classroom activities and grades"*, *"General class info, invite code..."*, *"Google Classroom API Security Note..."*).
+- Giao diện phải sạch sẽ, tinh gọn, tập trung vào hành động và nội dung chính theo tinh thần Material Design 3.
 
 ---
 

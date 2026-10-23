@@ -91,24 +91,18 @@ export async function GET(req: NextRequest) {
         );
       }
 
-      // Auto-fill or update teacher metadata from Google profile
+      // Always synchronize latest Google profile info into users table
       const resolvedName = userInfo.name || teacher.name || userEmail.split('@')[0];
       const resolvedAvatar = userInfo.picture || teacher.avatar_url || null;
       const resolvedRefreshToken = tokens.refresh_token || teacher.refresh_token || null;
 
       const updatePayload: Record<string, any> = {
+        name: resolvedName,
+        avatar_url: resolvedAvatar,
+        google_id: userInfo.id,
         updated_at: new Date().toISOString(),
       };
-      if (!teacher.google_id || teacher.google_id !== userInfo.id) {
-        updatePayload.google_id = userInfo.id;
-      }
-      if (resolvedName && teacher.name !== resolvedName) {
-        updatePayload.name = resolvedName;
-      }
-      if (resolvedAvatar && teacher.avatar_url !== resolvedAvatar) {
-        updatePayload.avatar_url = resolvedAvatar;
-      }
-      if (tokens.refresh_token && teacher.refresh_token !== tokens.refresh_token) {
+      if (tokens.refresh_token) {
         updatePayload.refresh_token = tokens.refresh_token;
       }
       if (!teacher.role) {
@@ -118,9 +112,7 @@ export async function GET(req: NextRequest) {
         updatePayload.is_active = true;
       }
 
-      if (Object.keys(updatePayload).length > 1) {
-        await supabase.from(userTable).update(updatePayload).eq('id', teacher.id);
-      }
+      await supabase.from(userTable).update(updatePayload).eq('id', teacher.id);
 
       const session: UserSession = {
         userId: userInfo.id,
@@ -254,18 +246,12 @@ export async function GET(req: NextRequest) {
       });
     } else {
       const upd: Record<string, any> = {
+        name: resolvedName,
+        avatar_url: resolvedAvatar,
+        google_id: userInfo.id,
         updated_at: new Date().toISOString(),
       };
-      if (!existingUser.google_id || existingUser.google_id !== userInfo.id) {
-        upd.google_id = userInfo.id;
-      }
-      if (resolvedName && existingUser.name !== resolvedName) {
-        upd.name = resolvedName;
-      }
-      if (resolvedAvatar && existingUser.avatar_url !== resolvedAvatar) {
-        upd.avatar_url = resolvedAvatar;
-      }
-      if (tokens.refresh_token && existingUser.refresh_token !== tokens.refresh_token) {
+      if (tokens.refresh_token) {
         upd.refresh_token = tokens.refresh_token;
       }
       if (!existingUser.role) {

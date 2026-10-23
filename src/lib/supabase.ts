@@ -58,7 +58,6 @@ export interface DatabaseStatus {
   tables: {
     users: boolean;
     teachers?: boolean;
-    course_colors?: boolean;
     template_courses?: boolean;
     template_topics?: boolean;
     template_activities?: boolean;
@@ -109,14 +108,6 @@ export async function checkDatabaseHealth(): Promise<DatabaseStatus> {
     } else {
       status.tables.users = false;
       status.missingTables.push('users');
-    }
-
-    const { error: colorErr } = await client.from('course_colors').select('id').limit(1);
-    if (!colorErr) {
-      status.tables.course_colors = true;
-    } else {
-      status.tables.course_colors = false;
-      status.missingTables.push('course_colors');
     }
 
     status.connected = true;

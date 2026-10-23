@@ -52,6 +52,7 @@ export interface Translations {
   postBtn: string;
   noAnnouncements: string;
   meetLink: string;
+  joinMeet: string;
   copyCode: string;
   codeCopied: string;
   teachersTitle: string;
@@ -270,7 +271,7 @@ export const translations: Record<Language, Translations> = {
     selectedCourseLabel: 'Current Class',
     selectedCourseBadge: 'Active Class',
     selectCoursePrompt: 'Click to select',
-    openInClassroom: 'Open in Classroom',
+    openInClassroom: 'Open',
     customizeThemeColor: 'Course Theme Color',
     chooseThemeColorTitle: 'Customize Course Theme Color',
     presetColors: 'Classroom Palette Presets',
@@ -292,6 +293,7 @@ export const translations: Record<Language, Translations> = {
     postBtn: 'Post',
     noAnnouncements: 'No announcements posted yet.',
     meetLink: 'Google Meet',
+    joinMeet: 'Join Google Meet',
     copyCode: 'Copy class code',
     codeCopied: 'Class code copied to clipboard!',
     teachersTitle: 'Teachers',
@@ -508,7 +510,7 @@ export const translations: Record<Language, Translations> = {
     selectedCourseLabel: 'Lớp đang chọn',
     selectedCourseBadge: 'Lớp đang quản lý',
     selectCoursePrompt: 'Bấm để chọn lớp này',
-    openInClassroom: 'Mở Google Classroom',
+    openInClassroom: 'Mở',
     customizeThemeColor: 'Màu sắc chủ đề lớp',
     chooseThemeColorTitle: 'Tùy chỉnh màu chủ đề khóa học',
     presetColors: 'Bảng màu chuẩn Google Classroom',
@@ -530,6 +532,7 @@ export const translations: Record<Language, Translations> = {
     postBtn: 'Đăng',
     noAnnouncements: 'Chưa có thông báo nào được đăng trên bảng tin.',
     meetLink: 'Google Meet',
+    joinMeet: 'Tham gia Google Meet',
     copyCode: 'Sao chép mã lớp',
     codeCopied: 'Đã sao chép mã lớp vào bộ nhớ tạm!',
     teachersTitle: 'Giáo viên',

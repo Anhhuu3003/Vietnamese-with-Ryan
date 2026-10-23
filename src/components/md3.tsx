@@ -30,6 +30,9 @@ import { MdDialog as MdDialogEl } from '@material/web/dialog/dialog.js';
 import { MdList as MdListEl } from '@material/web/list/list.js';
 import { MdListItem as MdListItemEl } from '@material/web/list/list-item.js';
 
+import { MdMenu as MdMenuEl } from '@material/web/menu/menu.js';
+import { MdMenuItem as MdMenuItemEl } from '@material/web/menu/menu-item.js';
+
 // Wrapped React Components with native DOM event listeners
 export const MdFilledButton = createComponent({
   tagName: 'md-filled-button',
@@ -175,6 +178,22 @@ export const MdList = createComponent({
 export const MdListItem = createComponent({
   tagName: 'md-list-item',
   elementClass: MdListItemEl,
+  react: React,
+});
+
+export const MdMenu = createComponent({
+  tagName: 'md-menu',
+  elementClass: MdMenuEl,
+  react: React,
+  events: {
+    onClosed: 'closed',
+    onOpened: 'opened',
+  },
+});
+
+export const MdMenuItem = createComponent({
+  tagName: 'md-menu-item',
+  elementClass: MdMenuItemEl,
   react: React,
 });
 

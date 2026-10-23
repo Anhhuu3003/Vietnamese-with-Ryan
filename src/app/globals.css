@@ -96,7 +96,7 @@
   --app-title: #ffc000;                    /* Titles / Headings: Brand Yellow */
   --app-icon: #ffc000;                     /* Primary Brand Icons: Brand Yellow */
   --app-text-primary: #ffffff;             /* Content / Body: Pure White */
-  --app-text-secondary: #9ca3af;           /* Secondary / Supporting: Light Gray */
+  --app-text-secondary: #ffffff;           /* Secondary / Supporting: Pure White */
   --app-border: #23252c;                   /* Refined dark border */
 
   /* MD3 Color System - Dark Mode */
@@ -104,14 +104,14 @@
   --md-sys-color-on-primary: #000000;
   --md-sys-color-primary-container: rgba(255, 192, 0, 0.14);
   --md-sys-color-on-primary-container: #ffc000;
-  --md-sys-color-secondary: #9ca3af;
+  --md-sys-color-secondary: #ffffff;
   --md-sys-color-on-secondary: #000000;
   --md-sys-color-secondary-container: rgba(255, 192, 0, 0.18);
   --md-sys-color-on-secondary-container: #ffc000;
   --md-sys-color-surface: #090a0c;
   --md-sys-color-on-surface: #ffffff;
   --md-sys-color-surface-variant: #181a1f;
-  --md-sys-color-on-surface-variant: #9ca3af;
+  --md-sys-color-on-surface-variant: #ffffff;
   --md-sys-color-surface-container-lowest: #0c0d10;
   --md-sys-color-surface-container-low: #121316;
   --md-sys-color-surface-container: #181a1f;
@@ -287,17 +287,79 @@ md-assist-chip [slot="icon"] {
   box-sizing: border-box;
 }
 
+/* MD3 Standardized Circular Icon Buttons with Background & Border */
 md-icon-button,
 md-filled-icon-button,
-md-outlined-icon-button {
+md-outlined-icon-button,
+.md-icon-btn,
+.md-icon-button-circle {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
+  width: 38px !important;
+  height: 38px !important;
+  min-width: 38px !important;
+  min-height: 38px !important;
+  max-width: 38px !important;
+  max-height: 38px !important;
+  aspect-ratio: 1 / 1 !important;
+  border-radius: 9999px !important;
+  clip-path: circle(50% at 50% 50%) !important;
+  flex-shrink: 0 !important;
+  box-sizing: border-box !important;
+  background-color: var(--md-sys-color-surface-container) !important;
+  border: 1px solid var(--app-border) !important;
+  color: var(--app-text-primary) !important;
+  cursor: pointer !important;
+  overflow: hidden !important;
+  vertical-align: middle !important;
+  transition: all var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard) !important;
+  --md-icon-button-container-shape: 9999px !important;
+  --md-icon-button-container-width: 38px !important;
+  --md-icon-button-container-height: 38px !important;
+  --md-icon-button-state-layer-shape: 9999px !important;
+  --md-icon-button-state-layer-width: 100% !important;
+  --md-icon-button-state-layer-height: 100% !important;
+  --md-icon-button-hover-state-layer-opacity: 0 !important;
+  --md-icon-button-pressed-state-layer-opacity: 0 !important;
+  --md-ripple-hover-opacity: 0 !important;
+  --md-icon-button-icon-color: var(--app-text-primary) !important;
+}
+
+md-icon-button:hover,
+md-filled-icon-button:hover,
+md-outlined-icon-button:hover,
+.md-icon-btn:hover,
+.md-icon-button-circle:hover {
+  background-color: var(--md-sys-color-surface-container-high) !important;
+  border-color: var(--app-primary) !important;
+  color: var(--app-primary) !important;
+  --md-icon-button-icon-color: var(--app-primary) !important;
+  transform: scale(1.04);
+}
+
+md-icon-button:active,
+.md-icon-btn:active,
+.md-icon-button-circle:active {
+  transform: scale(0.96);
+}
+
+md-icon-button[disabled],
+.md-icon-btn[disabled],
+.md-icon-btn:disabled,
+.md-icon-button-circle:disabled {
+  opacity: 0.38 !important;
+  pointer-events: none !important;
+  cursor: not-allowed !important;
+  background-color: var(--md-sys-color-surface-container-low) !important;
+  border-color: var(--app-border) !important;
 }
 
 md-icon-button .material-symbols-outlined,
 md-filled-icon-button .material-symbols-outlined,
-md-outlined-icon-button .material-symbols-outlined {
+md-outlined-icon-button .material-symbols-outlined,
+.md-icon-btn .material-symbols-outlined,
+.md-icon-button-circle .material-symbols-outlined {
   font-size: 20px !important;
   width: 20px !important;
   height: 20px !important;
@@ -423,6 +485,80 @@ md-list-item:hover {
 .dark md-checkbox {
   --md-checkbox-selected-container-color: #ffc000;
   --md-checkbox-selected-icon-color: #000000;
+}
+
+/* ========================================================================= */
+/* MD3 SWITCH STYLING & HOVER FIX                                            */
+/* ========================================================================= */
+:root:not(.dark) md-switch {
+  --md-switch-selected-track-color: #ab2124 !important;
+  --md-switch-selected-hover-track-color: #ab2124 !important;
+  --md-switch-selected-pressed-track-color: #ab2124 !important;
+  --md-switch-selected-focus-track-color: #ab2124 !important;
+  --md-switch-selected-handle-color: #ffffff !important;
+  --md-switch-selected-hover-handle-color: #ffffff !important;
+  --md-switch-selected-pressed-handle-color: #ffffff !important;
+  --md-switch-selected-focus-handle-color: #ffffff !important;
+  --md-switch-selected-icon-color: #ab2124 !important;
+  --md-switch-selected-hover-icon-color: #ab2124 !important;
+  --md-switch-selected-pressed-icon-color: #ab2124 !important;
+  --md-switch-selected-focus-icon-color: #ab2124 !important;
+  --md-switch-selected-state-layer-color: transparent !important;
+  --md-switch-selected-hover-state-layer-color: transparent !important;
+  --md-switch-selected-hover-state-layer-opacity: 0 !important;
+}
+
+.dark md-switch {
+  --md-switch-selected-track-color: #ffc000 !important;
+  --md-switch-selected-hover-track-color: #ffc000 !important;
+  --md-switch-selected-pressed-track-color: #ffc000 !important;
+  --md-switch-selected-focus-track-color: #ffc000 !important;
+  --md-switch-selected-handle-color: #000000 !important;
+  --md-switch-selected-hover-handle-color: #000000 !important;
+  --md-switch-selected-pressed-handle-color: #000000 !important;
+  --md-switch-selected-focus-handle-color: #000000 !important;
+  --md-switch-selected-icon-color: #ffc000 !important;
+  --md-switch-selected-hover-icon-color: #ffc000 !important;
+  --md-switch-selected-pressed-icon-color: #ffc000 !important;
+  --md-switch-selected-focus-icon-color: #ffc000 !important;
+  --md-switch-selected-state-layer-color: transparent !important;
+  --md-switch-selected-hover-state-layer-color: transparent !important;
+  --md-switch-selected-hover-state-layer-opacity: 0 !important;
+}
+
+/* ========================================================================= */
+/* MD3 DIALOG, MENU, SELECT DARK THEME FIXES                                 */
+/* ========================================================================= */
+.dark md-dialog {
+  --md-dialog-container-color: #121316 !important;
+  color: #ffffff !important;
+}
+.dark md-dialog [slot="headline"] {
+  color: #ffc000 !important;
+}
+.dark md-dialog [slot="content"] {
+  color: #ffffff !important;
+}
+.dark md-outlined-select {
+  --md-outlined-select-input-text-color: #ffffff !important;
+  --md-outlined-select-label-text-color: #ffffff !important;
+  --md-outlined-select-outline-color: #23252c !important;
+}
+.dark md-select-option {
+  --md-select-option-label-text-color: #ffffff !important;
+  --md-menu-item-label-text-color: #ffffff !important;
+  background-color: #181a1f !important;
+  color: #ffffff !important;
+}
+.dark md-menu {
+  --md-menu-container-color: #181a1f !important;
+}
+.dark md-menu-item {
+  --md-menu-item-label-text-color: #ffffff !important;
+  color: #ffffff !important;
+}
+.dark input, .dark textarea, .dark select {
+  color: #ffffff !important;
 }
 
 /* ========================================================================= */

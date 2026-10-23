@@ -57,8 +57,8 @@ interface AppContextType {
   // Course customization
   courseColors: Record<string, string>;
   activeCourseColor: string;
-  saveCourseColor: (color: string) => void;
-  resetCourseColor: () => void;
+  saveCourseColor: (color: string, courseId?: string) => void;
+  resetCourseColor: (courseId?: string) => void;
   courseLevels: Record<string, string>;
   setCourseLevel: (courseId: string, level: string) => void;
 
@@ -99,16 +99,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [loadingCourses, setLoadingCourses] = useState(false);
   const [selectedCourse, setSelectedCourseState] = useState<ClassroomCourse | null>(null);
 
-  // Custom colors and levels
-  const [courseColors, setCourseColors] = useState<Record<string, string>>({});
+  // Custom levels
+  const [courseColors] = useState<Record<string, string>>({});
   const [courseLevels, setCourseLevels] = useState<Record<string, string>>({});
 
-  // Active theme color for selected course
+  // Active theme color is always system brand red / brand yellow
   const activeCourseColor = useMemo(() => {
-    if (!selectedCourse) return isDark ? '#ffc000' : '#ab2124';
-    if (courseColors[selectedCourse.id]) return courseColors[selectedCourse.id];
     return isDark ? '#ffc000' : '#ab2124';
-  }, [selectedCourse, courseColors, isDark]);
+  }, [isDark]);
 
   // Load initial settings from localStorage & URL
   useEffect(() => {
@@ -125,9 +123,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (savedLang === 'vi' || savedLang === 'en') {
         setLangState(savedLang);
       }
-
-      const savedColors = localStorage.getItem('vwr_course_colors');
-      if (savedColors) setCourseColors(JSON.parse(savedColors));
 
       const savedLevels = localStorage.getItem('vwr_course_levels');
       if (savedLevels) setCourseLevels(JSON.parse(savedLevels));
@@ -244,20 +239,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSelectedCourseState(course);
   }
 
-  function saveCourseColor(color: string) {
-    if (!selectedCourse) return;
-    const next = { ...courseColors, [selectedCourse.id]: color };
-    setCourseColors(next);
-    localStorage.setItem('vwr_course_colors', JSON.stringify(next));
-  }
+  function saveCourseColor(_color: string, _courseId?: string) {}
 
-  function resetCourseColor() {
-    if (!selectedCourse) return;
-    const next = { ...courseColors };
-    delete next[selectedCourse.id];
-    setCourseColors(next);
-    localStorage.setItem('vwr_course_colors', JSON.stringify(next));
-  }
+  function resetCourseColor(_courseId?: string) {}
 
   function setCourseLevel(courseId: string, level: string) {
     const next = { ...courseLevels, [courseId]: level };

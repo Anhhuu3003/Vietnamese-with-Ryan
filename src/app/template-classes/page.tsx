@@ -4,7 +4,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
-import { PRESET_COURSE_COLORS } from '@/lib/i18n';
 import { isLightColor } from '@/lib/color';
 import {
   MdFilledButton,
@@ -15,22 +14,34 @@ import {
   MdCircularProgress,
 } from '@/components/md3';
 
+const DEPLOY_LEVEL_PRESETS = ['A1', 'A2', 'B1', 'B2', 'C1', 'Sơ cấp', 'Trung cấp', 'Cao cấp'];
+
 export default function TemplateClassesPage() {
   const router = useRouter();
-  const { authStatus, loadingAuth, t, lang, setErrorMessage, loadCourses, setSelectedCourse, showSnackbar } = useApp();
+  const {
+    authStatus,
+    loadingAuth,
+    t,
+    lang,
+    isDark,
+    setErrorMessage,
+    loadCourses,
+    setSelectedCourse,
+    setCourseLevel,
+    showSnackbar,
+  } = useApp();
 
   const [templateCourses, setTemplateCourses] = useState<any[]>([]);
   const [loadingTemplates, setLoadingTemplates] = useState(false);
   const [deployingTemplateId, setDeployingTemplateId] = useState<string | null>(null);
   const [deploySuccessMessage, setDeploySuccessMessage] = useState<string | null>(null);
 
-  // Modal State
+  // Create Template Modal State
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [tmplTitle, setTmplTitle] = useState('');
   const [tmplCode, setTmplCode] = useState('');
   const [tmplSection, setTmplSection] = useState('');
   const [tmplDescription, setTmplDescription] = useState('');
-  const [tmplColor, setTmplColor] = useState('#ab2124');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
 
@@ -38,6 +49,25 @@ export default function TemplateClassesPage() {
   const codeRef = useRef<any>(null);
   const sectionRef = useRef<any>(null);
   const descRef = useRef<any>(null);
+
+  // Deploy Configuration Modal State
+  const [deployModal, setDeployModal] = useState<{
+    isOpen: boolean;
+    template: any | null;
+    name: string;
+    section: string;
+    level: string;
+    room: string;
+    description: string;
+  }>({
+    isOpen: false,
+    template: null,
+    name: '',
+    section: '',
+    level: 'A1',
+    room: '',
+    description: '',
+  });
 
   useEffect(() => {
     if (authStatus.authenticated) {
@@ -80,7 +110,6 @@ export default function TemplateClassesPage() {
           code,
           section,
           description,
-          theme_color: tmplColor || '#ab2124',
         }),
       });
       const data = await res.json();
@@ -95,6 +124,7 @@ export default function TemplateClassesPage() {
       if (sectionRef.current) sectionRef.current.value = '';
       if (descRef.current) descRef.current.value = '';
       await loadTemplateCourses();
+      showSnackbar(lang === 'vi' ? 'Đã tạo khóa học mẫu thành công' : 'Template created successfully', 'success');
     } catch (err: any) {
       setModalError(err.message);
       setErrorMessage(err.message);
@@ -103,7 +133,21 @@ export default function TemplateClassesPage() {
     }
   }
 
-  async function handleDeployTemplate(templateId: string) {
+  function openDeployModal(tmpl: any) {
+    setDeployModal({
+      isOpen: true,
+      template: tmpl,
+      name: tmpl.title || '',
+      section: tmpl.section || '',
+      level: tmpl.code || 'A1',
+      room: '',
+      description: tmpl.description || '',
+    });
+  }
+
+  async function handleConfirmDeploy() {
+    if (!deployModal.template) return;
+    const templateId = deployModal.template.id;
     setDeployingTemplateId(templateId);
     setDeploySuccessMessage(null);
     setErrorMessage(null);
@@ -111,17 +155,35 @@ export default function TemplateClassesPage() {
       const res = await fetch('/api/templates/deploy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ templateId }),
+        body: JSON.stringify({
+          templateId,
+          name: deployModal.name.trim() || deployModal.template.title,
+          section: deployModal.section.trim(),
+          level: deployModal.level.trim(),
+          room: deployModal.room.trim(),
+          description: deployModal.description.trim(),
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to deploy template');
-      setDeploySuccessMessage(t.deploySuccess);
-      await loadCourses();
-      if (data.course) {
+
+      if (data.course?.id) {
+        if (deployModal.level) {
+          setCourseLevel(data.course.id, deployModal.level.trim());
+        }
         setSelectedCourse(data.course);
       }
+      showSnackbar(
+        lang === 'vi'
+          ? 'Đã triển khai khóa học lên Google Classroom thành công!'
+          : 'Course deployed to Google Classroom successfully!',
+        'success'
+      );
+      setDeployModal((prev) => ({ ...prev, isOpen: false }));
+      await loadCourses();
       router.push('/classes');
     } catch (err: any) {
+      showSnackbar(err.message, 'error');
       setErrorMessage(err.message);
     } finally {
       setDeployingTemplateId(null);
@@ -191,9 +253,6 @@ export default function TemplateClassesPage() {
               {t.templateClassesTitle}
             </h1>
           </div>
-          <p className="md-typescale-body-small text-[var(--app-text-secondary)]">
-            {t.templateClassesSubtitle}
-          </p>
         </div>
         <div className="flex items-center space-x-3">
           <MdFilledButton onClick={() => setShowCreateModal(true)}>
@@ -242,43 +301,52 @@ export default function TemplateClassesPage() {
                 actCount += (tp.template_activities?.length || 0);
               }
             }
-            const cardColor = tmpl.theme_color || '#ab2124';
+            const cardColor = tmpl.theme_color || (isDark ? '#ffc000' : '#ab2124');
             const isLight = isLightColor(cardColor);
             const textColor = isLight ? '#000000' : '#ffffff';
+            const creatorAvatar = tmpl.created_by_user?.avatar_url || authStatus.user?.picture || null;
+            const creatorName = tmpl.created_by_user?.name || authStatus.user?.name || 'Teacher';
 
             return (
               <div
                 key={tmpl.id}
                 className="group rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] md-elevation-1 hover:md-elevation-3 hover:-translate-y-1 transition-all duration-200 overflow-hidden flex flex-col justify-between h-[320px]"
               >
-                {/* Card Top Banner - Google Classroom Template Signature Header */}
+                {/* Card Top Banner - Exact Anatomy Matching Classes Header */}
                 <div
                   className="h-[128px] p-5 relative transition-colors flex flex-col justify-between"
                   style={{ backgroundColor: cardColor, color: textColor }}
                 >
                   <div className="pr-12">
-                    <div className="flex items-center space-x-2 mb-1">
-                      <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full uppercase font-bold ${isLight ? 'bg-black/15 text-black' : 'bg-black/25 text-white'}`}>
-                        {tmpl.code || 'TEMPLATE'}
-                      </span>
-                      <span className="text-[11px] font-medium opacity-90 truncate" style={{ color: textColor }}>
-                        {topicCount} topics • {actCount} acts
-                      </span>
-                    </div>
                     <h3 className="md-typescale-title-medium font-bold line-clamp-2" style={{ color: textColor }}>
                       {tmpl.title}
                     </h3>
-                    {tmpl.section && (
-                      <p className="md-typescale-body-small truncate mt-0.5" style={{ color: textColor, opacity: 0.85 }}>
-                        {tmpl.section}
-                      </p>
-                    )}
+                    <p className="md-typescale-body-small truncate mt-1" style={{ color: textColor, opacity: 0.85 }}>
+                      {[tmpl.section, tmpl.code, tmpl.description_heading].filter(Boolean).join(' • ') || (lang === 'vi' ? 'Tiếng Việt' : 'Vietnamese')}
+                    </p>
                   </div>
 
-                  {/* Overlapping Badge matching Classes Avatar position */}
+                  {/* Creator Avatar overlapping banner */}
                   <div className="absolute right-4 -bottom-6">
-                    <div className="w-12 h-12 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] ring-4 ring-[var(--app-card-bg)] shadow-md flex items-center justify-center font-bold text-xl">
-                      <span className="material-symbols-outlined text-2xl">layers</span>
+                    {creatorAvatar ? (
+                      <img
+                        src={creatorAvatar}
+                        alt={creatorName}
+                        className="w-12 h-12 rounded-full object-cover ring-4 ring-[var(--app-card-bg)] shadow-md"
+                        referrerPolicy="no-referrer"
+                        onError={(e) => {
+                          (e.target as HTMLElement).style.display = 'none';
+                          const fallback = (e.target as HTMLElement).nextElementSibling;
+                          if (fallback) fallback.classList.remove('hidden');
+                        }}
+                      />
+                    ) : null}
+                    <div
+                      className={`w-12 h-12 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] ring-4 ring-[var(--app-card-bg)] flex items-center justify-center font-bold text-base shadow-md ${
+                        creatorAvatar ? 'hidden' : ''
+                      }`}
+                    >
+                      {creatorName.charAt(0) || 'T'}
                     </div>
                   </div>
                 </div>
@@ -286,14 +354,22 @@ export default function TemplateClassesPage() {
                 {/* Card Body */}
                 <div className="p-5 pt-8 flex-1 flex flex-col justify-between overflow-hidden">
                   <div className="space-y-2 md-typescale-body-small text-[var(--app-text-secondary)]">
-                    {tmpl.description ? (
-                      <p className="line-clamp-2 text-xs leading-relaxed">
-                        {tmpl.description}
-                      </p>
+                    <div className="flex items-center space-x-2">
+                      <span className="material-symbols-outlined text-base">topic</span>
+                      <span className="truncate">
+                        {topicCount} {lang === 'vi' ? 'chủ đề' : 'topics'} • {actCount} {lang === 'vi' ? 'hoạt động' : 'activities'}
+                      </span>
+                    </div>
+                    {tmpl.code ? (
+                      <div className="flex items-center space-x-2 font-mono text-xs">
+                        <span className="material-symbols-outlined text-base">pin</span>
+                        <span className="truncate">Code: <strong>{tmpl.code}</strong></span>
+                      </div>
                     ) : (
-                      <p className="text-xs italic opacity-60">
-                        {lang === 'vi' ? 'Khóa học mẫu định hình sẵn chủ đề & hoạt động.' : 'Pre-configured template with topics & activities.'}
-                      </p>
+                      <div className="flex items-center space-x-2 opacity-60">
+                        <span className="material-symbols-outlined text-base">class</span>
+                        <span className="truncate">{lang === 'vi' ? 'Khóa học mẫu' : 'Template Class'}</span>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -304,13 +380,13 @@ export default function TemplateClassesPage() {
                     {topicCount} {lang === 'vi' ? 'chủ đề' : 'topics'}
                   </span>
                   <MdFilledButton
-                    onClick={() => handleDeployTemplate(tmpl.id)}
+                    onClick={() => openDeployModal(tmpl)}
                     disabled={isDeploying}
                   >
                     <span className="material-symbols-outlined" slot="icon">
                       {isDeploying ? 'sync' : 'rocket_launch'}
                     </span>
-                    <span>{isDeploying ? t.deploying : t.deployToClassroom}</span>
+                    <span>{isDeploying ? (lang === 'vi' ? 'Đang tạo...' : 'Deploying...') : 'Deploy'}</span>
                   </MdFilledButton>
                 </div>
               </div>
@@ -319,12 +395,127 @@ export default function TemplateClassesPage() {
         </div>
       )}
 
+      {/* DEPLOY CONFIGURATION MODAL */}
+      {deployModal.isOpen && deployModal.template && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-[var(--app-card-bg)] rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-[var(--app-border)] max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold flex items-center space-x-2 text-[var(--app-title)]">
+                <span className="material-symbols-outlined text-xl text-[var(--app-primary)]">rocket_launch</span>
+                <span>{lang === 'vi' ? 'Cấu hình Deploy vào Google Classroom' : 'Deploy to Google Classroom'}</span>
+              </h3>
+              <MdIconButton onClick={() => setDeployModal((prev) => ({ ...prev, isOpen: false }))}>
+                <span className="material-symbols-outlined">close</span>
+              </MdIconButton>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <MdFilledTextField
+                  label={`${t.className} *`}
+                  required
+                  value={deployModal.name}
+                  onInput={(e: any) => setDeployModal((p) => ({ ...p, name: e.target.value }))}
+                  onChange={(e: any) => setDeployModal((p) => ({ ...p, name: e.target.value }))}
+                  style={{ width: '100%' }}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <MdFilledTextField
+                    label={t.classSection}
+                    value={deployModal.section}
+                    onInput={(e: any) => setDeployModal((p) => ({ ...p, section: e.target.value }))}
+                    onChange={(e: any) => setDeployModal((p) => ({ ...p, section: e.target.value }))}
+                    placeholder="Học kỳ 1"
+                    style={{ width: '100%' }}
+                  />
+                </div>
+                <div>
+                  <MdFilledTextField
+                    label={lang === 'vi' ? 'Phòng học / Room' : 'Room'}
+                    value={deployModal.room}
+                    onInput={(e: any) => setDeployModal((p) => ({ ...p, room: e.target.value }))}
+                    onChange={(e: any) => setDeployModal((p) => ({ ...p, room: e.target.value }))}
+                    placeholder="Online"
+                    style={{ width: '100%' }}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold mb-1 text-[var(--app-text-secondary)]">
+                  {lang === 'vi' ? 'Cấp độ (Level)' : 'Level'}
+                </label>
+                <MdFilledTextField
+                  value={deployModal.level}
+                  onInput={(e: any) => setDeployModal((p) => ({ ...p, level: e.target.value }))}
+                  onChange={(e: any) => setDeployModal((p) => ({ ...p, level: e.target.value }))}
+                  placeholder="A1, A2, B1, Sơ cấp..."
+                  style={{ width: '100%' }}
+                />
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {DEPLOY_LEVEL_PRESETS.map((lvl) => (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => setDeployModal((p) => ({ ...p, level: lvl }))}
+                      className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-all ${
+                        deployModal.level === lvl
+                          ? 'bg-[var(--app-primary)] text-white border-[var(--app-primary)] shadow-xs'
+                          : 'bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-primary)] border-[var(--app-border)] hover:border-[var(--app-primary)]'
+                      }`}
+                    >
+                      {lvl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <MdFilledTextField
+                  type="textarea"
+                  rows={2}
+                  label={t.descLabel}
+                  value={deployModal.description}
+                  onInput={(e: any) => setDeployModal((p) => ({ ...p, description: e.target.value }))}
+                  onChange={(e: any) => setDeployModal((p) => ({ ...p, description: e.target.value }))}
+                  placeholder="Mô tả lớp học..."
+                  style={{ width: '100%' }}
+                />
+              </div>
+
+              <div className="flex items-center justify-end space-x-3 pt-4 border-t border-[var(--app-border)]">
+                <MdTextButton
+                  type="button"
+                  onClick={() => setDeployModal((prev) => ({ ...prev, isOpen: false }))}
+                  disabled={deployingTemplateId !== null}
+                >
+                  <span>{t.cancel}</span>
+                </MdTextButton>
+                <MdFilledButton
+                  type="button"
+                  onClick={handleConfirmDeploy}
+                  disabled={deployingTemplateId !== null || !deployModal.name.trim()}
+                >
+                  <span className="material-symbols-outlined" slot="icon">
+                    {deployingTemplateId ? 'sync' : 'rocket_launch'}
+                  </span>
+                  <span>{deployingTemplateId ? (lang === 'vi' ? 'Đang tạo...' : 'Deploying...') : 'Deploy'}</span>
+                </MdFilledButton>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* CREATE TEMPLATE COURSE MODAL */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-[var(--app-card-bg)] rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-[var(--app-border)] max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold flex items-center space-x-2">
+              <h3 className="text-lg font-bold flex items-center space-x-2 text-[var(--app-title)]">
                 <span className="material-symbols-outlined text-xl text-[var(--app-primary)]">layers</span>
                 <span>{t.createTemplateCourse}</span>
               </h3>
@@ -436,30 +627,6 @@ export default function TemplateClassesPage() {
                   placeholder="Mô tả giáo trình và nội dung khóa học..."
                   style={{ width: '100%' }}
                 />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold mb-2 text-[var(--app-text-secondary)]">
-                  {t.courseColorTheme}
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {PRESET_COURSE_COLORS.map((preset) => (
-                    <div
-                      key={preset.hex}
-                      onClick={() => setTmplColor(preset.hex)}
-                      className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-transform ${
-                        tmplColor.toLowerCase() === preset.hex.toLowerCase()
-                          ? 'ring-2 ring-offset-2 ring-black dark:ring-white scale-110'
-                          : 'hover:scale-105'
-                      }`}
-                      style={{ backgroundColor: preset.hex }}
-                    >
-                      {tmplColor.toLowerCase() === preset.hex.toLowerCase() && (
-                        <span className="material-symbols-outlined text-white text-sm">check</span>
-                      )}
-                    </div>
-                  ))}
-                </div>
               </div>
 
               <div className="flex items-center justify-end space-x-3 pt-4 border-t border-[var(--app-border)]">

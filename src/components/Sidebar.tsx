@@ -198,14 +198,14 @@ export default function Sidebar() {
         {/* Compact Mode for iPad */}
         <div className="flex md:flex-col lg:hidden items-center justify-center space-y-3 py-1">
           {/* Language Toggle Button */}
-          <button
-            type="button"
+          <MdIconButton
             onClick={() => setLang(lang === 'vi' ? 'en' : 'vi')}
-            className="w-10 h-10 rounded-full border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] font-bold text-xs flex items-center justify-center text-[var(--app-primary)] hover:opacity-80 transition-opacity"
-            title={lang === 'vi' ? 'Chuyển sang Tiếng Anh' : 'Switch to Vietnamese'}
+            title={lang === 'vi' ? 'Chuyển sang Tiếng Anh (EN)' : 'Switch to Vietnamese (VI)'}
           >
-            {lang.toUpperCase()}
-          </button>
+            <span className="text-xs font-black text-[var(--app-primary)]">
+              {lang.toUpperCase()}
+            </span>
+          </MdIconButton>
 
           {/* Theme Toggle */}
           <MdIconButton
@@ -239,42 +239,31 @@ export default function Sidebar() {
         {/* Full Expanded Mode for Desktop (Lg and above) */}
         <div className="hidden lg:block space-y-3">
           {/* Language & Theme Row */}
-          <div className="flex items-center justify-between px-1">
-            {/* Language Switch */}
-            <div className="flex items-center space-x-1.5 px-2 py-1 rounded-full bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)]">
-              <span
-                className={`text-xs font-bold cursor-pointer transition-colors ${
-                  lang === 'vi' ? 'text-[var(--app-primary)] font-extrabold' : 'text-[var(--app-text-secondary)] opacity-60'
-                }`}
-                onClick={() => setLang('vi')}
+          <div className="flex items-center justify-between px-2 py-1 rounded-2xl bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)]">
+            <span className="text-xs font-semibold text-[var(--app-text-secondary)]">
+              {lang === 'vi' ? 'Ngôn ngữ & Giao diện' : 'Language & Theme'}
+            </span>
+            <div className="flex items-center space-x-1.5">
+              {/* Language Icon Button */}
+              <MdIconButton
+                onClick={() => setLang(lang === 'vi' ? 'en' : 'vi')}
+                title={lang === 'vi' ? 'Chuyển sang English (EN)' : 'Chuyển sang Tiếng Việt (VI)'}
               >
-                VI
-              </span>
-              <MdSwitch
-                selected={lang === 'en'}
-                onChange={(e: any) => setLang(e.target.selected ? 'en' : 'vi')}
-                title={lang === 'vi' ? 'Chuyển sang Tiếng Anh' : 'Switch to Vietnamese'}
-                style={{ transform: 'scale(0.8)' }}
-              />
-              <span
-                className={`text-xs font-bold cursor-pointer transition-colors ${
-                  lang === 'en' ? 'text-[var(--app-primary)] font-extrabold' : 'text-[var(--app-text-secondary)] opacity-60'
-                }`}
-                onClick={() => setLang('en')}
-              >
-                EN
-              </span>
-            </div>
+                <span className="text-xs font-black text-[var(--app-primary)]">
+                  {lang.toUpperCase()}
+                </span>
+              </MdIconButton>
 
-            {/* Theme Toggle Button */}
-            <MdIconButton
-              onClick={toggleTheme}
-              title={isDark ? t.lightMode : t.darkMode}
-            >
-              <span className="material-symbols-outlined text-xl">
-                {isDark ? 'light_mode' : 'dark_mode'}
-              </span>
-            </MdIconButton>
+              {/* Theme Toggle Button */}
+              <MdIconButton
+                onClick={toggleTheme}
+                title={isDark ? t.lightMode : t.darkMode}
+              >
+                <span className="material-symbols-outlined text-xl">
+                  {isDark ? 'light_mode' : 'dark_mode'}
+                </span>
+              </MdIconButton>
+            </div>
           </div>
 
           {/* User Account / Profile Box */}
@@ -304,8 +293,15 @@ export default function Sidebar() {
                       </p>
                     </div>
                   </Link>
-                  <MdIconButton onClick={signOut} title={t.signOut}>
-                    <span className="material-symbols-outlined text-base text-[var(--app-text-secondary)] hover:text-red-500">
+                  <MdIconButton
+                    onClick={signOut}
+                    title={t.signOut}
+                    style={{
+                      backgroundColor: 'rgba(239, 68, 68, 0.14)',
+                      borderColor: 'rgba(239, 68, 68, 0.4)',
+                    } as React.CSSProperties}
+                  >
+                    <span className="material-symbols-outlined text-base" style={{ color: '#ef4444' }}>
                       logout
                     </span>
                   </MdIconButton>

@@ -17,7 +17,7 @@ export default function Footer() {
     <footer className="mt-auto border-t border-[var(--app-border)] bg-[var(--app-card-bg)] py-6 text-center text-xs text-[var(--app-text-secondary)] transition-colors">
       <div className="w-full px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
         <div>
-          © {currentYear} Vietnamese with Ryan. All rights reserved.
+          © {currentYear} Vietnamese with Ryan
         </div>
         <div className="flex items-center space-x-4">
           <Link href="/privacy" className="hover:underline text-[var(--app-text-secondary)]">

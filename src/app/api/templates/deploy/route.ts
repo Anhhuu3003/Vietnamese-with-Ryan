@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { templateId } = body;
+    const { templateId, name, section, level, room, description } = body;
     if (!templateId) {
       return NextResponse.json({ error: 'Thiếu templateId' }, { status: 400 });
     }
@@ -38,11 +38,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Không tìm thấy template khóa học' }, { status: 404 });
     }
 
-    // 2. Create the course in Google Classroom
+    // 2. Create the course in Google Classroom with custom deploy configurations
+    const courseName = (name && name.trim()) ? name.trim() : template.title;
+    const courseSection = section !== undefined ? (section ? section.trim() : undefined) : (template.section || undefined);
+    const courseDesc = description !== undefined ? (description ? description.trim() : undefined) : (template.description || undefined);
+    const courseRoom = room && room.trim() ? room.trim() : undefined;
+    const courseHeading = level && level.trim() ? level.trim() : undefined;
+
     const createdCourse = await createNewCourse(auth, {
-      name: template.title,
-      section: template.section || undefined,
-      description: template.description || undefined,
+      name: courseName,
+      section: courseSection,
+      descriptionHeading: courseHeading,
+      description: courseDesc,
+      room: courseRoom,
     });
 
     const topicMap: { [templateTopicId: string]: string } = {};

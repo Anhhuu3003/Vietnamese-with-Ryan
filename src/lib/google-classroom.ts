@@ -17,6 +17,16 @@ export interface ClassroomCourse {
     title?: string | null;
     alternateLink?: string | null;
   } | null;
+  gradebookSettings?: {
+    calculationType?: string | null;
+    displaySetting?: string | null;
+    gradeCategories?: Array<{
+      id?: string;
+      name: string;
+      weight?: number;
+      defaultGradeDenominator?: number;
+    }>;
+  } | null;
 }
 
 export interface ClassroomTeacher {
@@ -124,6 +134,18 @@ export async function getTeacherCourses(auth: OAuth2Client): Promise<ClassroomCo
           alternateLink: c.teacherFolder.alternateLink || null,
         }
       : null,
+    gradebookSettings: c.gradebookSettings
+      ? {
+          calculationType: (c.gradebookSettings as any).calculationType || null,
+          displaySetting: (c.gradebookSettings as any).displaySetting || null,
+          gradeCategories: (c.gradebookSettings as any).gradeCategories?.map((g: any) => ({
+            id: g.id || '',
+            name: g.name || '',
+            weight: g.weight !== undefined && g.weight !== null ? Number(g.weight) / 100 : 0,
+            defaultGradeDenominator: g.defaultGradeDenominator || 100,
+          })) || [],
+        }
+      : null,
   }));
 }
 
@@ -153,7 +175,59 @@ export async function getStudentCourses(auth: OAuth2Client): Promise<ClassroomCo
           alternateLink: c.teacherFolder.alternateLink || null,
         }
       : null,
+    gradebookSettings: c.gradebookSettings
+      ? {
+          calculationType: (c.gradebookSettings as any).calculationType || null,
+          displaySetting: (c.gradebookSettings as any).displaySetting || null,
+          gradeCategories: (c.gradebookSettings as any).gradeCategories?.map((g: any) => ({
+            id: g.id || '',
+            name: g.name || '',
+            weight: g.weight !== undefined && g.weight !== null ? Number(g.weight) / 100 : 0,
+            defaultGradeDenominator: g.defaultGradeDenominator || 100,
+          })) || [],
+        }
+      : null,
   }));
+}
+
+export async function getCourseDetails(
+  auth: OAuth2Client,
+  courseId: string
+): Promise<ClassroomCourse> {
+  const classroom = getClassroomClient(auth);
+  const res = await classroom.courses.get({ id: courseId });
+  const c = res.data;
+  return {
+    id: c.id || courseId,
+    name: c.name || '',
+    section: c.section || null,
+    descriptionHeading: c.descriptionHeading || null,
+    description: c.description || null,
+    room: c.room || null,
+    enrollmentCode: c.enrollmentCode || null,
+    alternateLink: c.alternateLink || null,
+    courseState: c.courseState || 'ACTIVE',
+    calendarId: c.calendarId || null,
+    teacherFolder: c.teacherFolder
+      ? {
+          id: c.teacherFolder.id || null,
+          title: c.teacherFolder.title || null,
+          alternateLink: c.teacherFolder.alternateLink || null,
+        }
+      : null,
+    gradebookSettings: c.gradebookSettings
+      ? {
+          calculationType: (c.gradebookSettings as any).calculationType || null,
+          displaySetting: (c.gradebookSettings as any).displaySetting || null,
+          gradeCategories: (c.gradebookSettings as any).gradeCategories?.map((g: any) => ({
+            id: g.id || '',
+            name: g.name || '',
+            weight: g.weight !== undefined && g.weight !== null ? Number(g.weight) / 100 : 0,
+            defaultGradeDenominator: g.defaultGradeDenominator || 100,
+          })) || [],
+        }
+      : null,
+  };
 }
 
 export async function createNewCourse(
