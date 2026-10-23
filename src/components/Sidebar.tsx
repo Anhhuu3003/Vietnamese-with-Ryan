@@ -28,6 +28,11 @@ export default function Sidebar() {
   const isTemplatesActive = pathname.startsWith('/template-classes');
   const isProfileActive = pathname.startsWith('/profile');
 
+  // Do not render sidebar when unauthenticated
+  if (loadingAuth || !authStatus.authenticated) {
+    return null;
+  }
+
   return (
     <aside className="hidden md:flex flex-col md:w-20 lg:w-64 xl:w-72 bg-[var(--app-card-bg)] border-r border-[var(--app-border)] h-screen sticky top-0 shrink-0 z-30 transition-all duration-250">
       {/* Brand & Logo - Centered icon on iPad, full with text on Desktop */}

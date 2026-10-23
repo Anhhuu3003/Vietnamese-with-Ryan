@@ -21,6 +21,11 @@ export default function MobileTopBar() {
     setSelectedCourse,
   } = useApp();
 
+  // Do not render mobile top bar when unauthenticated
+  if (loadingAuth || !authStatus.authenticated) {
+    return null;
+  }
+
   return (
     <header className="md:hidden sticky top-0 z-40 bg-[var(--app-card-bg)]/95 backdrop-blur-md border-b border-[var(--app-border)] px-4 py-2.5 flex items-center justify-between shadow-2xs transition-colors">
       {/* Brand */}

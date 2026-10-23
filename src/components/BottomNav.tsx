@@ -7,11 +7,16 @@ import { useApp } from '@/context/AppContext';
 
 export default function BottomNav() {
   const pathname = usePathname();
-  const { t, setSelectedCourse } = useApp();
+  const { t, setSelectedCourse, authStatus, loadingAuth } = useApp();
 
   const isClassesActive = pathname === '/' || pathname.startsWith('/classes');
   const isTemplatesActive = pathname.startsWith('/template-classes');
   const isProfileActive = pathname.startsWith('/profile');
+
+  // Do not render bottom nav when unauthenticated
+  if (loadingAuth || !authStatus.authenticated) {
+    return null;
+  }
 
   return (
     <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-[var(--app-card-bg)]/95 backdrop-blur-md border-t border-[var(--app-border)] shadow-lg transition-colors pb-[env(safe-area-inset-bottom)]">

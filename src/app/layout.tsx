@@ -2,10 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 import MaterialWebLoader from '@/components/MaterialWebLoader';
 import { AppProvider } from '@/context/AppContext';
-import Sidebar from '@/components/Sidebar';
-import MobileTopBar from '@/components/MobileTopBar';
-import BottomNav from '@/components/BottomNav';
-import Footer from '@/components/Footer';
+import AppShell from '@/components/AppShell';
 
 export const metadata: Metadata = {
   title: 'Vietnamese with Ryan',
@@ -43,25 +40,7 @@ export default function RootLayout({
       <body className="min-h-screen antialiased bg-[var(--app-bg)] text-[var(--app-text)] font-sans transition-colors">
         <MaterialWebLoader />
         <AppProvider>
-          <div className="min-h-screen flex flex-col md:flex-row">
-            {/* Desktop Left Sidebar (hidden on mobile) */}
-            <Sidebar />
-
-            {/* Main Content Area */}
-            <div className="flex-1 flex flex-col min-w-0">
-              {/* Mobile Top Bar (only visible on mobile screens < md) */}
-              <MobileTopBar />
-
-              {/* Page Body: pb-20 on mobile to not be covered by BottomNav, pb-6 on desktop */}
-              <main className="flex-1 flex flex-col pb-20 md:pb-6">{children}</main>
-
-              {/* Footer */}
-              <Footer />
-            </div>
-
-            {/* Mobile Bottom Navigation Bar (only visible on mobile screens < md) */}
-            <BottomNav />
-          </div>
+          <AppShell>{children}</AppShell>
         </AppProvider>
       </body>
     </html>
