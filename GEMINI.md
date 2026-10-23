@@ -1,0 +1,148 @@
+# Material Design 3 (MD3) Guidelines & Architecture Rules
+
+This project strictly adheres to Google's **Material Design 3 (Material You)** specifications across all interfaces, components, styling, and future features.
+
+---
+
+## 1. Type Scale (Typography)
+Always use MD3 Type Scale tokens and utility classes for typography:
+- **Display**: Hero / Splash
+  - `Display Large`: 57px / 64px, weight 400 (`.md-typescale-display-large`)
+  - `Display Medium`: 45px / 52px, weight 400 (`.md-typescale-display-medium`)
+  - `Display Small`: 36px / 44px, weight 400 (`.md-typescale-display-small`)
+- **Headline**: High-emphasis section titles
+  - `Headline Large`: 32px / 40px, weight 700 (`.md-typescale-headline-large`)
+  - `Headline Medium`: 28px / 36px, weight 700 (`.md-typescale-headline-medium`)
+  - `Headline Small`: 24px / 32px, weight 700 (`.md-typescale-headline-small`)
+- **Title**: Cards, dialogs, lists
+  - `Title Large`: 22px / 28px, weight 600 (`.md-typescale-title-large`)
+  - `Title Medium`: 16px / 24px, weight 600 (`.md-typescale-title-medium`)
+  - `Title Small`: 14px / 20px, weight 600 (`.md-typescale-title-small`)
+- **Body**: Reading, descriptions, form text
+  - `Body Large`: 16px / 24px, weight 400 (`.md-typescale-body-large`)
+  - `Body Medium`: 14px / 20px, weight 400 (`.md-typescale-body-medium`)
+  - `Body Small`: 12px / 16px, weight 400 (`.md-typescale-body-small`)
+- **Label**: Buttons, badges, chips, tabs
+  - `Label Large`: 14px / 20px, weight 600 (`.md-typescale-label-large`)
+  - `Label Medium`: 12px / 16px, weight 600 (`.md-typescale-label-medium`)
+  - `Label Small`: 11px / 16px, weight 600 (`.md-typescale-label-small`)
+
+*Font family:* Strictly use **Google Sans** / **Google Sans Text** for brand and plain text.
+
+---
+
+## 2. Dynamic Color System & Brand Roles
+Color roles are synchronized across the entire project:
+- **Light Mode Palette**:
+  - Page Background (`--app-bg`): Pure White (`#ffffff`) — *never pink or salmon tint*.
+  - Surface Card (`--app-card-bg`): Clean White (`#ffffff`).
+  - Primary / Titles / Icons (`--app-title`, `--app-icon`, `--md-sys-color-primary`): Brand Red (`#ab2124`).
+  - On-Primary (`--md-sys-color-on-primary`): White (`#ffffff`).
+  - Body Text (`--app-text-primary`): Crisp Black (`#111827`).
+  - Supporting Text (`--app-text-secondary`): Medium Gray (`#4b5563`).
+  - Border (`--app-border`): Clean light gray (`#e5e7eb`).
+  - Buttons with red background: Labels & icons **MUST be White** (`#ffffff`).
+- **Dark Mode Palette**:
+  - Page Background (`--app-bg`): Deeper Dark Black (`#090a0c`).
+  - Surface Card (`--app-card-bg`): Deep Dark (`#121316`).
+  - Primary / Titles / Icons (`--app-title`, `--app-icon`, `--md-sys-color-primary`): Brand Yellow (`#ffc000`).
+  - On-Primary (`--md-sys-color-on-primary`): Black (`#000000`).
+  - Body Text (`--app-text-primary`): Pure White (`#ffffff`).
+  - Supporting Text (`--app-text-secondary`): Light Gray (`#9ca3af`).
+  - Border (`--app-border`): Refined dark border (`#23252c`).
+  - Buttons with yellow background: Labels & icons **MUST be Black** (`#000000`).
+- **Dynamic Contrast Rule**:
+  - Any dynamic course background (banner, badge, pill) must be evaluated with `isLightColor(hexColor)`. If light (e.g. Yellow `#ffc000`), text and icons must be Black (`#000000`); if dark (e.g. Red `#ab2124`), text and icons must be White (`#ffffff`).
+- **Course Colors (`course_colors` Table)**:
+  - Managed dynamically via Supabase database table `course_colors`. Teachers can pick from database presets or add custom colors.
+
+---
+
+## 3. Elevation System (Z-Axis Depth)
+Use MD3 Elevation levels to represent spatial depth:
+- `Level 0` (`.md-elevation-0`): Flat containers on surface.
+- `Level 1` (`.md-elevation-1`): Content cards, feed cards at rest.
+- `Level 2` (`.md-elevation-2`): Contained loading indicators, hover states.
+- `Level 3` (`.md-elevation-3`): Navigation Rail, Snackbars, Floating Action Buttons (FAB).
+- `Level 4` (`.md-elevation-4`): Side sheets, elevated menus.
+- `Level 5` (`.md-elevation-5`): Modal dialogs, Date & Time pickers.
+
+---
+
+## 4. Motion Physics & Easing
+All animated components must use MD3 transition curves:
+- **Standard Easing** (`var(--md-sys-motion-easing-standard)`): `cubic-bezier(0.2, 0, 0, 1.0)`. Used for on-screen transitions, hover states, toggles.
+- **Emphasized Decelerate** (`var(--md-sys-motion-easing-emphasized-decelerate)`): `cubic-bezier(0.05, 0.7, 0.1, 1.0)`. Used for dialog entrance, bottom sheet entrance, snackbar reveal.
+- **Emphasized Accelerate** (`var(--md-sys-motion-easing-emphasized-accelerate)`): `cubic-bezier(0.3, 0, 0.8, 0.15)`. Used for dialog/sheet exits.
+- **Durations**:
+  - Micro-interactions: `100ms` - `200ms` (short).
+  - Component expansions / sheet slides: `250ms` - `350ms` (medium).
+  - Full-screen or modal reveals: `450ms` - `500ms` (long).
+
+---
+
+## 5. Shape System
+Strictly use MD3 shape corner tokens:
+- `None` (0px): Full-bleed banners, borders.
+- `Extra Small` (4px, `.md-shape-xs`): Badges, tooltips, small chips.
+- `Small` (8px, `.md-shape-sm`): Scrollbars, menu items.
+- `Medium` (12px, `.md-shape-md`): Small cards, select dropdown options.
+- `Large` (16px, `.md-shape-lg`): Filled text fields (`16px 16px 0 0`), list items, medium cards.
+- `Extra Large` (28px / 32px, `.md-shape-xl` / `rounded-3xl`): Dialogs, surface cards, date pickers.
+- `Full` (9999px, `.md-shape-full`): Filled buttons, navigation destination indicator pills, avatars.
+
+---
+
+## 6. Spacing Scale
+All layout margins, paddings, and gaps follow the 4px / 8px incremental grid:
+- `4px` (`gap-1`, `p-1`)
+- `8px` (`gap-2`, `p-2`)
+- `12px` (`gap-3`, `p-3`)
+- `16px` (`gap-4`, `p-4`)
+- `24px` (`gap-6`, `p-6`)
+- `32px` (`gap-8`, `p-8`)
+- `48px` (`py-12`)
+- `64px` (`py-16`)
+
+---
+
+## 7. Component Usage Rules for Future Features
+1. **Text Fields**:
+   - MUST use `MdFilledTextField` (`<md-filled-text-field>`).
+   - DO NOT use `MdOutlinedTextField` or raw native text inputs.
+2. **Alerts & Notifications**:
+   - MUST use the MD3 `MdSnackbar` system via `showSnackbar(message, type, actionLabel, onAction)`.
+   - DO NOT use native `alert()` or raw custom banner alert boxes.
+3. **Classwork & Feed Lists**:
+   - MUST use `MdList` (`<md-list>`) and `MdListItem` (`<md-list-item>`) with interactive ripple, `slot="start"` for icons, `slot="headline"` for titles, `slot="supporting-text"` for details, and `slot="end"` for actions.
+4. **Loading States**:
+   - MUST use `MdContainedLoading` (`<MdContainedLoading label="..." />`) with a surface container card and circular progress.
+5. **Navigation Rail & Navigation Bar**:
+   - Desktop & iPad: MD3 Navigation Rail with active indicator pill (`w-14 h-8 rounded-full`).
+   - Mobile: MD3 Navigation Bar (`h-20`, active pill `w-16 h-8 rounded-full`).
+6. **Dividers**:
+   - MUST use `MdDivider` (`<md-divider>`) to separate sections cleanly.
+7. **Date & Time Inputs**:
+   - MUST use `MdDatePicker` for dates and `MdTimePicker` with the interactive clock dial for times.
+8. **Checkboxes**:
+   - MUST use `MdCheckbox` (`<md-checkbox>`). Never use browser native checkboxes.
+
+---
+
+## 8. Page Layout & Component Spacing Standards (MD3 Architecture)
+- **Standard Page Container**:
+  - All main pages MUST use `.md-page-layout` or `w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex-1 flex flex-col`.
+  - NEVER use mismatched full-width (`w-full` without `max-w-7xl`) or different outer paddings across different pages.
+- **Unified Page Header Bar**:
+  - All top-level pages MUST use `.md-header-bar` or `flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[var(--app-border)] mb-6 sm:mb-8`.
+  - Title: `.md-typescale-headline-small sm:.md-typescale-headline-medium font-bold text-[var(--app-title)]`.
+  - Subtitle: `.md-typescale-body-small text-[var(--app-text-secondary)]`.
+  - Icon: 24px sm:32px with `text-[var(--app-primary)]`.
+- **Card Grids & Card Anatomy**:
+  - Responsive Grid: `grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6` (or `.md-card-grid`).
+  - Card Dimensions: Fixed `h-[320px] rounded-2xl` (`.md-card-standard`).
+  - Card Header Banner: Fixed `h-[128px] p-5 relative`.
+  - Overlapping Avatar / Badge: 48px circle (`w-12 h-12 rounded-full absolute right-4 -bottom-6 ring-4 ring-[var(--app-card-bg)] shadow-md`).
+  - Card Body: `p-5 pt-8 flex-1 flex flex-col justify-between overflow-hidden`.
+  - Card Footer: Fixed `h-14 px-4 py-2 border-t border-[var(--app-border)] bg-[var(--md-sys-color-surface-container-low)] flex items-center justify-between`.
+

@@ -49,7 +49,7 @@ export async function POST(
 
     const courseId = params.courseId;
     const body = await req.json();
-    const { title, description, maxPoints, workType, topicId, choices, link } = body;
+    const { title, description, maxPoints, workType, topicId, choices, link, dueDate, dueTime } = body;
 
     if (!title || !title.trim()) {
       return NextResponse.json(
@@ -67,6 +67,8 @@ export async function POST(
       topicId: topicId || undefined,
       choices: choices || undefined,
       link: link || undefined,
+      dueDate: dueDate || undefined,
+      dueTime: dueTime || undefined,
     });
 
     return NextResponse.json({

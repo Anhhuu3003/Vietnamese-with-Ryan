@@ -1,7 +1,9 @@
 import { generateGoogleAuthUrl } from '@/lib/auth';
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 
-export async function GET() {
+export const dynamic = 'force-dynamic';
+
+export async function GET(req: NextRequest) {
   try {
     if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
       return NextResponse.json(
@@ -13,7 +15,11 @@ export async function GET() {
       );
     }
 
-    const authUrl = generateGoogleAuthUrl();
+    const { searchParams } = new URL(req.url);
+    const role = searchParams.get('role') === 'teacher' ? 'teacher' : 'student';
+    const state = JSON.stringify({ role });
+
+    const authUrl = generateGoogleAuthUrl(state);
     return NextResponse.redirect(authUrl);
   } catch (error: any) {
     console.error('Google Auth Init Error:', error);

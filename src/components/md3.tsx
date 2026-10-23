@@ -27,6 +27,9 @@ import { MdPrimaryTab as MdPrimaryTabEl } from '@material/web/tabs/primary-tab.j
 import { MdSecondaryTab as MdSecondaryTabEl } from '@material/web/tabs/secondary-tab.js';
 import { MdDialog as MdDialogEl } from '@material/web/dialog/dialog.js';
 
+import { MdList as MdListEl } from '@material/web/list/list.js';
+import { MdListItem as MdListItemEl } from '@material/web/list/list-item.js';
+
 // Wrapped React Components with native DOM event listeners
 export const MdFilledButton = createComponent({
   tagName: 'md-filled-button',
@@ -162,3 +165,16 @@ export const MdDialog = createComponent({
     onClosed: 'closed',
   },
 });
+
+export const MdList = createComponent({
+  tagName: 'md-list',
+  elementClass: MdListEl,
+  react: React,
+});
+
+export const MdListItem = createComponent({
+  tagName: 'md-list-item',
+  elementClass: MdListItemEl,
+  react: React,
+});
+

@@ -20,8 +20,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         {/* Mobile Top Bar (only visible on mobile screens < md when authenticated) */}
         <MobileTopBar />
 
-        {/* Page Body: pb-20 on mobile when authenticated to avoid BottomNav overlap */}
-        <main className={`flex-1 flex flex-col ${authStatus.authenticated ? 'pb-20 md:pb-6' : ''}`}>
+        {/* Page Body: pb-24 on mobile when authenticated to avoid BottomNav overlap */}
+        <main className={`flex-1 flex flex-col ${authStatus.authenticated ? 'pb-24 md:pb-0' : ''}`}>
           {children}
         </main>
 

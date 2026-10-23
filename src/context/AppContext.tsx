@@ -3,6 +3,16 @@
 import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
 import { ClassroomCourse } from '@/lib/google-classroom';
 import { translations, Language, Translations, PRESET_COURSE_COLORS } from '@/lib/i18n';
+import MdSnackbar from '@/components/md3/MdSnackbar';
+
+export interface CourseColorItem {
+  id?: string;
+  name: string;
+  hex: string;
+  is_default?: boolean;
+  order_index?: number;
+  is_active?: boolean;
+}
 
 export interface UserProfile {
   userId: string;
@@ -51,6 +61,22 @@ interface AppContextType {
   resetCourseColor: () => void;
   courseLevels: Record<string, string>;
   setCourseLevel: (courseId: string, level: string) => void;
+
+  // Database-managed Course Colors
+  availableCourseColors: CourseColorItem[];
+  loadAvailableColors: () => Promise<void>;
+  addCourseColor: (name: string, hex: string) => Promise<boolean>;
+  updateCourseColor: (id: string, updates: Partial<CourseColorItem>) => Promise<boolean>;
+  deleteCourseColor: (id: string) => Promise<boolean>;
+
+  // MD3 Snackbar Alert System
+  showSnackbar: (
+    message: string,
+    type?: 'info' | 'success' | 'error' | 'warning',
+    actionLabel?: string,
+    onAction?: () => void
+  ) => void;
+  hideSnackbar: () => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -117,6 +143,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ? `${translations[savedLang || 'vi'].unauthorizedTeacherError} (${email})`
             : translations[savedLang || 'vi'].unauthorizedTeacherError
         );
+      } else if (err === 'student_no_classes') {
+        setErrorMessage(
+          email
+            ? `${translations[savedLang || 'vi'].studentNoClassesError} (${email})`
+            : translations[savedLang || 'vi'].studentNoClassesError
+        );
+      } else if (err === 'student_not_enrolled_in_system_courses') {
+        setErrorMessage(
+          email
+            ? `${translations[savedLang || 'vi'].studentNotEnrolledInSystemCoursesError} (${email})`
+            : translations[savedLang || 'vi'].studentNotEnrolledInSystemCoursesError
+        );
       } else if (err === 'supabase_not_configured') {
         setErrorMessage(translations[savedLang || 'vi'].supabaseNotConfiguredError);
       } else if (err === 'database_error') {
@@ -131,6 +169,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     fetchAuth();
+    loadAvailableColors();
   }, []);
 
   function toggleTheme() {
@@ -226,6 +265,117 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem('vwr_course_levels', JSON.stringify(next));
   }
 
+  // Database-managed Course Colors
+  const [availableCourseColors, setAvailableCourseColors] = useState<CourseColorItem[]>(PRESET_COURSE_COLORS);
+
+  async function loadAvailableColors() {
+    try {
+      const res = await fetch('/api/classroom/colors');
+      const data = await res.json();
+      if (data?.colors && Array.isArray(data.colors)) {
+        setAvailableCourseColors(data.colors);
+      }
+    } catch (e) {
+      // fallback to default
+    }
+  }
+
+  async function addCourseColor(name: string, hex: string): Promise<boolean> {
+    try {
+      const res = await fetch('/api/classroom/colors', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, hex }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        await loadAvailableColors();
+        showSnackbar(lang === 'vi' ? 'Đã thêm màu mới thành công' : 'Added new color successfully', 'success');
+        return true;
+      } else {
+        showSnackbar(data.error || 'Failed to add color', 'error');
+        return false;
+      }
+    } catch (err: any) {
+      showSnackbar(err.message, 'error');
+      return false;
+    }
+  }
+
+  async function updateCourseColor(id: string, updates: Partial<CourseColorItem>): Promise<boolean> {
+    try {
+      const res = await fetch('/api/classroom/colors', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, ...updates }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        await loadAvailableColors();
+        showSnackbar(lang === 'vi' ? 'Đã cập nhật màu thành công' : 'Updated color successfully', 'success');
+        return true;
+      } else {
+        showSnackbar(data.error || 'Failed to update color', 'error');
+        return false;
+      }
+    } catch (err: any) {
+      showSnackbar(err.message, 'error');
+      return false;
+    }
+  }
+
+  async function deleteCourseColor(id: string): Promise<boolean> {
+    try {
+      const res = await fetch(`/api/classroom/colors?id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        await loadAvailableColors();
+        showSnackbar(lang === 'vi' ? 'Đã xoá màu thành công' : 'Deleted color successfully', 'success');
+        return true;
+      } else {
+        showSnackbar(data.error || 'Failed to delete color', 'error');
+        return false;
+      }
+    } catch (err: any) {
+      showSnackbar(err.message, 'error');
+      return false;
+    }
+  }
+
+  // MD3 Snackbar Alert System
+  const [snackbar, setSnackbar] = useState<{
+    open: boolean;
+    message: string;
+    type: 'info' | 'success' | 'error' | 'warning';
+    actionLabel?: string;
+    onAction?: () => void;
+  }>({
+    open: false,
+    message: '',
+    type: 'info',
+  });
+
+  function showSnackbar(
+    message: string,
+    type: 'info' | 'success' | 'error' | 'warning' = 'info',
+    actionLabel?: string,
+    onAction?: () => void
+  ) {
+    setSnackbar({
+      open: true,
+      message,
+      type,
+      actionLabel,
+      onAction,
+    });
+  }
+
+  function hideSnackbar() {
+    setSnackbar((prev) => ({ ...prev, open: false }));
+  }
+
   const value = {
     authStatus,
     loadingAuth,
@@ -250,9 +400,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     resetCourseColor,
     courseLevels,
     setCourseLevel,
+    availableCourseColors,
+    loadAvailableColors,
+    addCourseColor,
+    updateCourseColor,
+    deleteCourseColor,
+    showSnackbar,
+    hideSnackbar,
   };
 
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  return (
+    <AppContext.Provider value={value}>
+      {children}
+      <MdSnackbar
+        open={snackbar.open}
+        message={snackbar.message}
+        type={snackbar.type}
+        actionLabel={snackbar.actionLabel}
+        onAction={snackbar.onAction}
+        onClose={hideSnackbar}
+      />
+    </AppContext.Provider>
+  );
 }
 
 export function useApp() {

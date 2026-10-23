@@ -8,7 +8,7 @@
   --brand-yellow: #ffc000;
 
   /* LIGHT MODE THEME TOKENS */
-  --app-bg: #ffffff;                       /* Pure White background (no pink) */
+  --app-bg: #ffffff;                       /* Pure White background */
   --app-card-bg: #ffffff;                  /* Clean White card */
   --app-card-surface: #f8fafc;            /* Subtle light container */
   --app-title: #ab2124;                    /* Titles / Headings: Brand Red */
@@ -17,15 +17,20 @@
   --app-text-secondary: #4b5563;           /* Secondary / Supporting: Medium Gray */
   --app-border: #e5e7eb;                   /* Clean light border */
 
-  /* MD3 Light Mode Colors - Main Brand: #ab2124 */
+  /* MD3 Color System - Light Mode */
   --md-sys-color-primary: #ab2124;
-  --md-sys-color-on-primary: #ffffff;      /* White text/icon on Red button */
-  --md-sys-color-primary-container: #fee2e2;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: rgba(171, 33, 36, 0.08);
   --md-sys-color-on-primary-container: #ab2124;
   --md-sys-color-secondary: #5f6368;
   --md-sys-color-on-secondary: #ffffff;
+  --md-sys-color-secondary-container: rgba(171, 33, 36, 0.12);
+  --md-sys-color-on-secondary-container: #ab2124;
   --md-sys-color-surface: #ffffff;
   --md-sys-color-on-surface: #111827;
+  --md-sys-color-surface-variant: #f3f4f6;
+  --md-sys-color-on-surface-variant: #4b5563;
+  --md-sys-color-surface-container-lowest: #ffffff;
   --md-sys-color-surface-container-low: #f9fafb;
   --md-sys-color-surface-container: #f3f4f6;
   --md-sys-color-surface-container-high: #e5e7eb;
@@ -34,14 +39,57 @@
   --md-sys-color-outline-variant: #e5e7eb;
   --md-sys-color-background: #ffffff;
   --md-sys-color-on-background: #111827;
+  --md-sys-color-error: #ba1a1a;
+  --md-sys-color-on-error: #ffffff;
+  --md-sys-color-error-container: #ffdad6;
+  --md-sys-color-on-error-container: #410002;
+  --md-sys-color-inverse-surface: #1f1f23;
+  --md-sys-color-inverse-on-surface: #f3f4f6;
+  --md-sys-color-inverse-primary: #ffc000;
 
-  /* MD3 Typography Tokens for Google Sans */
+  /* MD3 Elevation System Tokens */
+  --md-sys-elevation-0: none;
+  --md-sys-elevation-1: 0px 1px 3px 1px rgba(0, 0, 0, 0.08), 0px 1px 2px 0px rgba(0, 0, 0, 0.12);
+  --md-sys-elevation-2: 0px 2px 6px 2px rgba(0, 0, 0, 0.08), 0px 1px 2px 0px rgba(0, 0, 0, 0.12);
+  --md-sys-elevation-3: 0px 4px 8px 3px rgba(0, 0, 0, 0.08), 0px 1px 3px 0px rgba(0, 0, 0, 0.12);
+  --md-sys-elevation-4: 0px 6px 10px 4px rgba(0, 0, 0, 0.08), 0px 2px 3px 0px rgba(0, 0, 0, 0.12);
+  --md-sys-elevation-5: 0px 8px 12px 6px rgba(0, 0, 0, 0.08), 0px 4px 4px 0px rgba(0, 0, 0, 0.12);
+
+  /* MD3 Motion Physics Tokens */
+  --md-sys-motion-easing-standard: cubic-bezier(0.2, 0, 0, 1.0);
+  --md-sys-motion-easing-standard-decelerate: cubic-bezier(0, 0, 0, 1.0);
+  --md-sys-motion-easing-standard-accelerate: cubic-bezier(0.3, 0, 1, 1.0);
+  --md-sys-motion-easing-emphasized: cubic-bezier(0.2, 0, 0, 1.0);
+  --md-sys-motion-easing-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1.0);
+  --md-sys-motion-easing-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
+
+  --md-sys-motion-duration-short1: 50ms;
+  --md-sys-motion-duration-short2: 100ms;
+  --md-sys-motion-duration-short3: 150ms;
+  --md-sys-motion-duration-short4: 200ms;
+  --md-sys-motion-duration-medium1: 250ms;
+  --md-sys-motion-duration-medium2: 300ms;
+  --md-sys-motion-duration-medium3: 350ms;
+  --md-sys-motion-duration-medium4: 400ms;
+  --md-sys-motion-duration-long1: 450ms;
+  --md-sys-motion-duration-long2: 500ms;
+
+  /* MD3 Shape Corner Tokens */
+  --md-sys-shape-corner-none: 0px;
+  --md-sys-shape-corner-extra-small: 4px;
+  --md-sys-shape-corner-small: 8px;
+  --md-sys-shape-corner-medium: 12px;
+  --md-sys-shape-corner-large: 16px;
+  --md-sys-shape-corner-extra-large: 28px;
+  --md-sys-shape-corner-full: 9999px;
+
+  /* MD3 Typography Font Families */
   --md-ref-typeface-brand: 'Google Sans', sans-serif;
   --md-ref-typeface-plain: 'Google Sans Text', 'Google Sans', sans-serif;
 }
 
 .dark {
-  /* DARK MODE THEME TOKENS - Deeper rich black as requested */
+  /* DARK MODE THEME TOKENS */
   --app-bg: #090a0c;                       /* Deeper Dark Mode Background */
   --app-card-bg: #121316;                  /* Deep Dark Card */
   --app-card-surface: #17181d;            /* Elevated surface */
@@ -51,33 +99,77 @@
   --app-text-secondary: #9ca3af;           /* Secondary / Supporting: Light Gray */
   --app-border: #23252c;                   /* Refined dark border */
 
-  /* MD3 Dark Mode Colors - Main Brand: #ffc000 */
+  /* MD3 Color System - Dark Mode */
   --md-sys-color-primary: #ffc000;
-  --md-sys-color-on-primary: #000000;      /* Black text/icon on Yellow button */
-  --md-sys-color-primary-container: #332600;
-  --md-sys-color-on-primary-container: #ffdea2;
+  --md-sys-color-on-primary: #000000;
+  --md-sys-color-primary-container: rgba(255, 192, 0, 0.14);
+  --md-sys-color-on-primary-container: #ffc000;
   --md-sys-color-secondary: #9ca3af;
   --md-sys-color-on-secondary: #000000;
-  --md-sys-color-surface: #0e0f12;
+  --md-sys-color-secondary-container: rgba(255, 192, 0, 0.18);
+  --md-sys-color-on-secondary-container: #ffc000;
+  --md-sys-color-surface: #090a0c;
   --md-sys-color-on-surface: #ffffff;
-  --md-sys-color-surface-container-low: #141519;
-  --md-sys-color-surface-container: #1b1c21;
-  --md-sys-color-surface-container-high: #23252c;
-  --md-sys-color-surface-container-highest: #2c2f38;
+  --md-sys-color-surface-variant: #181a1f;
+  --md-sys-color-on-surface-variant: #9ca3af;
+  --md-sys-color-surface-container-lowest: #0c0d10;
+  --md-sys-color-surface-container-low: #121316;
+  --md-sys-color-surface-container: #181a1f;
+  --md-sys-color-surface-container-high: #202229;
+  --md-sys-color-surface-container-highest: #292c35;
   --md-sys-color-outline: #71757e;
   --md-sys-color-outline-variant: #282a32;
   --md-sys-color-background: #090a0c;
   --md-sys-color-on-background: #ffffff;
+  --md-sys-color-error: #ffb4ab;
+  --md-sys-color-on-error: #690005;
+  --md-sys-color-error-container: #93000a;
+  --md-sys-color-on-error-container: #ffdad6;
+  --md-sys-color-inverse-surface: #f3f4f6;
+  --md-sys-color-inverse-on-surface: #111827;
+  --md-sys-color-inverse-primary: #ab2124;
+
+  /* Dark Elevation Tints */
+  --md-sys-elevation-0: none;
+  --md-sys-elevation-1: 0px 1px 3px 1px rgba(0, 0, 0, 0.35), 0px 1px 2px 0px rgba(0, 0, 0, 0.45);
+  --md-sys-elevation-2: 0px 2px 6px 2px rgba(0, 0, 0, 0.35), 0px 1px 2px 0px rgba(0, 0, 0, 0.45);
+  --md-sys-elevation-3: 0px 4px 8px 3px rgba(0, 0, 0, 0.35), 0px 1px 3px 0px rgba(0, 0, 0, 0.45);
+  --md-sys-elevation-4: 0px 6px 10px 4px rgba(0, 0, 0, 0.35), 0px 2px 3px 0px rgba(0, 0, 0, 0.45);
+  --md-sys-elevation-5: 0px 8px 12px 6px rgba(0, 0, 0, 0.35), 0px 4px 4px 0px rgba(0, 0, 0, 0.45);
 }
 
 body {
   font-family: 'Google Sans', 'Google Sans Text', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   background-color: var(--app-bg);
   color: var(--app-text-primary);
-  transition: background-color 0.25s ease, color 0.25s ease;
+  transition: background-color var(--md-sys-motion-duration-medium2) var(--md-sys-motion-easing-standard),
+              color var(--md-sys-motion-duration-medium2) var(--md-sys-motion-easing-standard);
 }
 
-/* Titles and Headings follow Brand Color Theme */
+/* ========================================================================= */
+/* MD3 TYPESCALE UTILITIES                                                   */
+/* ========================================================================= */
+.md-typescale-display-large   { font-size: 57px; line-height: 64px; letter-spacing: -0.25px; font-weight: 400; }
+.md-typescale-display-medium  { font-size: 45px; line-height: 52px; letter-spacing: 0px; font-weight: 400; }
+.md-typescale-display-small   { font-size: 36px; line-height: 44px; letter-spacing: 0px; font-weight: 400; }
+
+.md-typescale-headline-large  { font-size: 32px; line-height: 40px; letter-spacing: 0px; font-weight: 700; color: var(--app-title); }
+.md-typescale-headline-medium { font-size: 28px; line-height: 36px; letter-spacing: 0px; font-weight: 700; color: var(--app-title); }
+.md-typescale-headline-small  { font-size: 24px; line-height: 32px; letter-spacing: 0px; font-weight: 700; color: var(--app-title); }
+
+.md-typescale-title-large     { font-size: 22px; line-height: 28px; letter-spacing: 0px; font-weight: 700; color: var(--app-title); }
+.md-typescale-title-medium    { font-size: 16px; line-height: 24px; letter-spacing: 0.15px; font-weight: 600; color: var(--app-title); }
+.md-typescale-title-small     { font-size: 14px; line-height: 20px; letter-spacing: 0.1px; font-weight: 600; color: var(--app-title); }
+
+.md-typescale-body-large      { font-size: 16px; line-height: 24px; letter-spacing: 0.5px; font-weight: 400; color: var(--app-text-primary); }
+.md-typescale-body-medium     { font-size: 14px; line-height: 20px; letter-spacing: 0.25px; font-weight: 400; color: var(--app-text-primary); }
+.md-typescale-body-small      { font-size: 12px; line-height: 16px; letter-spacing: 0.4px; font-weight: 400; color: var(--app-text-secondary); }
+
+.md-typescale-label-large     { font-size: 14px; line-height: 20px; letter-spacing: 0.1px; font-weight: 600; }
+.md-typescale-label-medium    { font-size: 12px; line-height: 16px; letter-spacing: 0.5px; font-weight: 600; }
+.md-typescale-label-small     { font-size: 11px; line-height: 16px; letter-spacing: 0.5px; font-weight: 600; }
+
+/* Titles and Headings follow Brand Color Theme by default */
 h1:not([class*="text-"]),
 h2:not([class*="text-"]),
 h3:not([class*="text-"]),
@@ -85,6 +177,44 @@ h4:not([class*="text-"]),
 .app-title {
   color: var(--app-title);
 }
+
+/* ========================================================================= */
+/* MD3 ELEVATION UTILITIES                                                   */
+/* ========================================================================= */
+.md-elevation-0 { box-shadow: var(--md-sys-elevation-0); }
+.md-elevation-1 { box-shadow: var(--md-sys-elevation-1); }
+.md-elevation-2 { box-shadow: var(--md-sys-elevation-2); }
+.md-elevation-3 { box-shadow: var(--md-sys-elevation-3); }
+.md-elevation-4 { box-shadow: var(--md-sys-elevation-4); }
+.md-elevation-5 { box-shadow: var(--md-sys-elevation-5); }
+
+/* ========================================================================= */
+/* MD3 MOTION & EASING UTILITIES                                             */
+/* ========================================================================= */
+.md-motion-standard {
+  transition-timing-function: var(--md-sys-motion-easing-standard);
+  transition-duration: var(--md-sys-motion-duration-medium1);
+}
+.md-motion-emphasized {
+  transition-timing-function: var(--md-sys-motion-easing-emphasized-decelerate);
+  transition-duration: var(--md-sys-motion-duration-medium2);
+}
+.md-motion-decelerate {
+  transition-timing-function: var(--md-sys-motion-easing-standard-decelerate);
+}
+.md-motion-accelerate {
+  transition-timing-function: var(--md-sys-motion-easing-standard-accelerate);
+}
+
+/* ========================================================================= */
+/* MD3 SHAPE UTILITIES                                                       */
+/* ========================================================================= */
+.md-shape-xs   { border-radius: var(--md-sys-shape-corner-extra-small); }
+.md-shape-sm   { border-radius: var(--md-sys-shape-corner-small); }
+.md-shape-md   { border-radius: var(--md-sys-shape-corner-medium); }
+.md-shape-lg   { border-radius: var(--md-sys-shape-corner-large); }
+.md-shape-xl   { border-radius: var(--md-sys-shape-corner-extra-large); }
+.md-shape-full { border-radius: var(--md-sys-shape-corner-full); }
 
 /* Ensure Google Sans applies to all custom elements, inputs, headings, etc. */
 html, body, button, input, select, textarea,
@@ -242,6 +372,150 @@ md-outlined-icon-button .material-symbols-outlined {
   --md-primary-tab-active-indicator-color: #ffc000;
   --md-primary-tab-active-label-text-color: #ffc000;
   --md-primary-tab-active-icon-color: #ffc000;
+}
+
+/* ========================================================================= */
+/* MD3 FILLED TEXT FIELD STYLING                                             */
+/* ========================================================================= */
+md-filled-text-field {
+  --md-filled-text-field-container-shape: 16px 16px 0 0;
+  --md-filled-text-field-container-color: var(--md-sys-color-surface-container);
+  --md-filled-text-field-input-text-color: var(--app-text-primary);
+  --md-filled-text-field-label-text-color: var(--app-text-secondary);
+}
+:root:not(.dark) md-filled-text-field {
+  --md-filled-text-field-active-indicator-color: #ab2124;
+  --md-filled-text-field-focus-active-indicator-color: #ab2124;
+  --md-filled-text-field-focus-label-text-color: #ab2124;
+}
+.dark md-filled-text-field {
+  --md-filled-text-field-active-indicator-color: #ffc000;
+  --md-filled-text-field-focus-active-indicator-color: #ffc000;
+  --md-filled-text-field-focus-label-text-color: #ffc000;
+}
+
+/* ========================================================================= */
+/* MD3 LIST & LIST ITEM STYLING                                              */
+/* ========================================================================= */
+md-list {
+  --md-list-container-color: transparent;
+  padding: 0;
+}
+md-list-item {
+  --md-list-item-container-color: transparent;
+  --md-list-item-label-text-color: var(--app-text-primary);
+  --md-list-item-supporting-text-color: var(--app-text-secondary);
+  border-radius: 16px;
+  margin-block: 2px;
+  transition: background-color var(--md-sys-motion-duration-short3) var(--md-sys-motion-easing-standard);
+}
+md-list-item:hover {
+  background-color: var(--md-sys-color-surface-container);
+}
+
+/* ========================================================================= */
+/* MD3 CHECKBOX STYLING                                                      */
+/* ========================================================================= */
+:root:not(.dark) md-checkbox {
+  --md-checkbox-selected-container-color: #ab2124;
+  --md-checkbox-selected-icon-color: #ffffff;
+}
+.dark md-checkbox {
+  --md-checkbox-selected-container-color: #ffc000;
+  --md-checkbox-selected-icon-color: #000000;
+}
+
+/* ========================================================================= */
+/* MD3 DIVIDER STYLING                                                       */
+/* ========================================================================= */
+md-divider {
+  --md-divider-color: var(--app-border);
+}
+
+/* ========================================================================= */
+/* MD3 LAYOUT & SPACING PATTERNS                                             */
+/* ========================================================================= */
+.md-page-layout {
+  width: 100%;
+  max-width: 80rem; /* 1280px */
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 1rem;
+  padding-right: 1rem;
+  padding-top: 1.5rem;
+  padding-bottom: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+}
+@media (min-width: 640px) {
+  .md-page-layout {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+}
+@media (min-width: 1024px) {
+  .md-page-layout {
+    padding-left: 2rem;
+    padding-right: 2rem;
+    padding-top: 2rem;
+    padding-bottom: 2rem;
+  }
+}
+
+.md-header-bar {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--app-border);
+  margin-bottom: 1.5rem;
+}
+@media (min-width: 640px) {
+  .md-header-bar {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 2rem;
+  }
+}
+
+.md-card-grid {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+@media (min-width: 640px) {
+  .md-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1024px) {
+  .md-card-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1280px) {
+  .md-card-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.md-card-standard {
+  border-radius: 1rem; /* rounded-2xl / md-shape-lg */
+  border: 1px solid var(--app-border);
+  background-color: var(--app-card-bg);
+  box-shadow: var(--md-sys-elevation-1);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 320px;
+  transition: all var(--md-sys-motion-duration-medium1) var(--md-sys-motion-easing-standard);
+}
+.md-card-standard:hover {
+  box-shadow: var(--md-sys-elevation-3);
+  transform: translateY(-2px);
 }
 
 /* Scrollbar polish */

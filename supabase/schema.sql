@@ -3,22 +3,23 @@
 -- Core purpose: Internal teacher whitelist & Course templates
 -- ==============================================================
 
--- 1. Teachers Whitelist (Quản lý danh sách giáo viên nội bộ được cấp quyền)
-CREATE TABLE IF NOT EXISTS teachers (
+-- 1. Users Table (Quản lý danh sách giáo viên & học viên trong hệ thống)
+CREATE TABLE IF NOT EXISTS users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     google_id TEXT UNIQUE,
     email TEXT UNIQUE NOT NULL,
     name TEXT,
     avatar_url TEXT,
     refresh_token TEXT,
-    role TEXT DEFAULT 'teacher', -- 'admin' | 'teacher'
+    role TEXT DEFAULT 'student', -- 'admin' | 'teacher' | 'student'
     is_active BOOLEAN DEFAULT true,
     created_at TIMESTAMPTZ DEFAULT now(),
     updated_at TIMESTAMPTZ DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS idx_teachers_email ON teachers(email);
-CREATE INDEX IF NOT EXISTS idx_teachers_google_id ON teachers(google_id);
+CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+CREATE INDEX IF NOT EXISTS idx_users_google_id ON users(google_id);
+CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
 
 -- --------------------------------------------------------------
 -- ĐỀ XUẤT CÁC BẢNG QUẢN LÝ KHÓA HỌC MẪU (COURSE TEMPLATES)
@@ -34,7 +35,7 @@ CREATE TABLE IF NOT EXISTS template_courses (
     description TEXT,                        -- Mục tiêu & mô tả chi tiết khóa học
     theme_color TEXT DEFAULT '#ab2124',      -- Màu chủ đề chuẩn của khóa
     grade_categories JSONB DEFAULT '[]'::jsonb, -- Thang điểm mẫu: [{"name": "Homework", "weight": 40}, {"name": "Quizzes", "weight": 60}]
-    created_by UUID REFERENCES teachers(id) ON DELETE SET NULL,
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
     is_public BOOLEAN DEFAULT true,          -- Dùng chung nội bộ hay riêng tư
     created_at TIMESTAMPTZ DEFAULT now(),
     updated_at TIMESTAMPTZ DEFAULT now()
@@ -92,14 +93,14 @@ CREATE INDEX IF NOT EXISTS idx_activity_logs_work ON student_activity_logs(cours
 CREATE INDEX IF NOT EXISTS idx_activity_logs_student ON student_activity_logs(student_email);
 
 -- Row Level Security (RLS)
-ALTER TABLE teachers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE template_courses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE template_topics ENABLE ROW LEVEL SECURITY;
 ALTER TABLE template_activities ENABLE ROW LEVEL SECURITY;
 ALTER TABLE student_activity_logs ENABLE ROW LEVEL SECURITY;
 
-DROP POLICY IF EXISTS "Allow all access to service role for teachers" ON teachers;
-CREATE POLICY "Allow all access to service role for teachers" ON teachers FOR ALL USING (true);
+DROP POLICY IF EXISTS "Allow all access to service role for users" ON users;
+CREATE POLICY "Allow all access to service role for users" ON users FOR ALL USING (true);
 
 DROP POLICY IF EXISTS "Allow all access to service role for template_courses" ON template_courses;
 CREATE POLICY "Allow all access to service role for template_courses" ON template_courses FOR ALL USING (true);
@@ -110,5 +111,29 @@ CREATE POLICY "Allow all access to service role for template_topics" ON template
 DROP POLICY IF EXISTS "Allow all access to service role for template_activities" ON template_activities;
 CREATE POLICY "Allow all access to service role for template_activities" ON template_activities FOR ALL USING (true);
 
-DROP POLICY IF EXISTS "Allow all access to service role for student_activity_logs" ON student_activity_logs;
-CREATE POLICY "Allow all access to service role for student_activity_logs" ON student_activity_logs FOR ALL USING (true);
+-- 6. Course Colors (Bảng màu sắc có thể chọn trong khóa học do giáo viên quản lý)
+CREATE TABLE IF NOT EXISTS course_colors (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name TEXT NOT NULL,
+    hex TEXT NOT NULL UNIQUE,
+    is_default BOOLEAN DEFAULT false,
+    order_index INTEGER DEFAULT 0,
+    created_at TIMESTAMPTZ DEFAULT now()
+);
+
+ALTER TABLE course_colors ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Allow all access to service role for course_colors" ON course_colors;
+CREATE POLICY "Allow all access to service role for course_colors" ON course_colors FOR ALL USING (true);
+
+INSERT INTO course_colors (name, hex, is_default, order_index) VALUES
+    ('Đỏ thương hiệu (Brand Red)', '#ab2124', true, 1),
+    ('Vàng thương hiệu (Brand Yellow)', '#ffc000', false, 2),
+    ('Xanh dương Google (Blue)', '#1a73e8', false, 3),
+    ('Xanh lá cây (Green)', '#1e8e3e', false, 4),
+    ('Tím hoàng gia (Purple)', '#9334e6', false, 5),
+    ('Cam rực rỡ (Orange)', '#e37400', false, 6),
+    ('Xanh lơ biển (Teal)', '#12b5cb', false, 7),
+    ('Hồng phong lan (Pink)', '#e52592', false, 8),
+    ('Xám thanh lịch (Slate)', '#5f6368', false, 9)
+ON CONFLICT (hex) DO NOTHING;
+

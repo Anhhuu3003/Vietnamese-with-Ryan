@@ -27,6 +27,7 @@ export default function Sidebar() {
   const isClassesActive = pathname === '/' || pathname.startsWith('/classes');
   const isTemplatesActive = pathname.startsWith('/template-classes');
   const isProfileActive = pathname.startsWith('/profile');
+  const isSettingsActive = pathname.startsWith('/settings');
 
   // Do not render sidebar when unauthenticated
   if (loadingAuth || !authStatus.authenticated) {
@@ -55,66 +56,140 @@ export default function Sidebar() {
       </div>
 
       {/* Main Navigation (MD3 Navigation Rail on iPad, Navigation Drawer on Desktop) */}
-      <nav className="flex-1 py-4 px-2 lg:px-3 space-y-2 overflow-y-auto">
+      <nav className="flex-1 py-4 px-2 lg:px-3 space-y-3 lg:space-y-2 overflow-y-auto">
         {/* Classes */}
         <Link
           href="/classes"
           onClick={() => setSelectedCourse(null)}
           title={t.menuClasses}
-          className={`flex items-center md:justify-center lg:justify-start lg:space-x-3 rounded-full text-sm font-semibold transition-all no-underline ${
-            isClassesActive
-              ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] shadow-xs'
-              : 'text-[var(--app-text-primary)] opacity-75 hover:opacity-100 hover:bg-[var(--md-sys-color-surface-container)]'
-          } md:w-12 md:h-12 md:mx-auto lg:w-full lg:h-auto lg:px-4 lg:py-3`}
+          className="flex flex-col md:items-center lg:flex-row lg:space-x-3 text-inherit no-underline select-none group"
         >
+          <div
+            className={`flex items-center justify-center transition-all ${
+              isClassesActive
+                ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] shadow-xs'
+                : 'text-[var(--app-text-primary)] opacity-75 group-hover:opacity-100 group-hover:bg-[var(--md-sys-color-surface-container)]'
+            } md:w-14 md:h-8 md:rounded-full lg:w-auto lg:h-auto lg:px-4 lg:py-3 lg:rounded-full lg:flex-1`}
+          >
+            <span
+              className={`material-symbols-outlined text-2xl flex-shrink-0 ${
+                isClassesActive ? 'text-[var(--app-primary)]' : ''
+              }`}
+            >
+              school
+            </span>
+            <span className="hidden lg:inline truncate flex-1 ml-3 font-semibold text-sm">
+              {t.menuClasses}
+            </span>
+          </div>
           <span
-            className={`material-symbols-outlined text-2xl flex-shrink-0 ${
-              isClassesActive ? 'text-[var(--app-primary)]' : ''
+            className={`hidden md:block lg:hidden text-[10px] font-semibold mt-1 tracking-tight truncate max-w-[64px] text-center ${
+              isClassesActive ? 'text-[var(--app-primary)] font-bold' : 'text-[var(--app-text-secondary)]'
             }`}
           >
-            school
+            {t.menuClasses}
           </span>
-          <span className="hidden lg:inline truncate flex-1">{t.menuClasses}</span>
         </Link>
 
-        {/* Template Classes */}
-        <Link
-          href="/template-classes"
-          title={t.menuTemplates}
-          className={`flex items-center md:justify-center lg:justify-start lg:space-x-3 rounded-full text-sm font-semibold transition-all no-underline ${
-            isTemplatesActive
-              ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] shadow-xs'
-              : 'text-[var(--app-text-primary)] opacity-75 hover:opacity-100 hover:bg-[var(--md-sys-color-surface-container)]'
-          } md:w-12 md:h-12 md:mx-auto lg:w-full lg:h-auto lg:px-4 lg:py-3`}
-        >
-          <span
-            className={`material-symbols-outlined text-2xl flex-shrink-0 ${
-              isTemplatesActive ? 'text-[var(--app-primary)]' : ''
-            }`}
+        {/* Template Classes (Only for Teachers / Admins) */}
+        {authStatus.user?.role !== 'student' && (
+          <Link
+            href="/template-classes"
+            title={t.menuTemplates}
+            className="flex flex-col md:items-center lg:flex-row lg:space-x-3 text-inherit no-underline select-none group"
           >
-            auto_stories
-          </span>
-          <span className="hidden lg:inline truncate flex-1">{t.menuTemplates}</span>
-        </Link>
+            <div
+              className={`flex items-center justify-center transition-all ${
+                isTemplatesActive
+                  ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] shadow-xs'
+                  : 'text-[var(--app-text-primary)] opacity-75 group-hover:opacity-100 group-hover:bg-[var(--md-sys-color-surface-container)]'
+              } md:w-14 md:h-8 md:rounded-full lg:w-auto lg:h-auto lg:px-4 lg:py-3 lg:rounded-full lg:flex-1`}
+            >
+              <span
+                className={`material-symbols-outlined text-2xl flex-shrink-0 ${
+                  isTemplatesActive ? 'text-[var(--app-primary)]' : ''
+                }`}
+              >
+                auto_stories
+              </span>
+              <span className="hidden lg:inline truncate flex-1 ml-3 font-semibold text-sm">
+                {t.menuTemplates}
+              </span>
+            </div>
+            <span
+              className={`hidden md:block lg:hidden text-[10px] font-semibold mt-1 tracking-tight truncate max-w-[64px] text-center ${
+                isTemplatesActive ? 'text-[var(--app-primary)] font-bold' : 'text-[var(--app-text-secondary)]'
+              }`}
+            >
+              {t.menuTemplates}
+            </span>
+          </Link>
+        )}
 
         {/* Profile */}
         <Link
           href="/profile"
           title={t.menuProfile}
-          className={`flex items-center md:justify-center lg:justify-start lg:space-x-3 rounded-full text-sm font-semibold transition-all no-underline ${
-            isProfileActive
-              ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] shadow-xs'
-              : 'text-[var(--app-text-primary)] opacity-75 hover:opacity-100 hover:bg-[var(--md-sys-color-surface-container)]'
-          } md:w-12 md:h-12 md:mx-auto lg:w-full lg:h-auto lg:px-4 lg:py-3`}
+          className="flex flex-col md:items-center lg:flex-row lg:space-x-3 text-inherit no-underline select-none group"
         >
+          <div
+            className={`flex items-center justify-center transition-all ${
+              isProfileActive
+                ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] shadow-xs'
+                : 'text-[var(--app-text-primary)] opacity-75 group-hover:opacity-100 group-hover:bg-[var(--md-sys-color-surface-container)]'
+            } md:w-14 md:h-8 md:rounded-full lg:w-auto lg:h-auto lg:px-4 lg:py-3 lg:rounded-full lg:flex-1`}
+          >
+            <span
+              className={`material-symbols-outlined text-2xl flex-shrink-0 ${
+                isProfileActive ? 'text-[var(--app-primary)]' : ''
+              }`}
+            >
+              account_circle
+            </span>
+            <span className="hidden lg:inline truncate flex-1 ml-3 font-semibold text-sm">
+              {t.menuProfile}
+            </span>
+          </div>
           <span
-            className={`material-symbols-outlined text-2xl flex-shrink-0 ${
-              isProfileActive ? 'text-[var(--app-primary)]' : ''
+            className={`hidden md:block lg:hidden text-[10px] font-semibold mt-1 tracking-tight truncate max-w-[64px] text-center ${
+              isProfileActive ? 'text-[var(--app-primary)] font-bold' : 'text-[var(--app-text-secondary)]'
             }`}
           >
-            account_circle
+            {t.menuProfile}
           </span>
-          <span className="hidden lg:inline truncate flex-1">{t.menuProfile}</span>
+        </Link>
+
+        {/* Settings */}
+        <Link
+          href="/settings"
+          title={t.menuSettings}
+          className="flex flex-col md:items-center lg:flex-row lg:space-x-3 text-inherit no-underline select-none group"
+        >
+          <div
+            className={`flex items-center justify-center transition-all ${
+              isSettingsActive
+                ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] shadow-xs'
+                : 'text-[var(--app-text-primary)] opacity-75 group-hover:opacity-100 group-hover:bg-[var(--md-sys-color-surface-container)]'
+            } md:w-14 md:h-8 md:rounded-full lg:w-auto lg:h-auto lg:px-4 lg:py-3 lg:rounded-full lg:flex-1`}
+          >
+            <span
+              className={`material-symbols-outlined text-2xl flex-shrink-0 ${
+                isSettingsActive ? 'text-[var(--app-primary)]' : ''
+              }`}
+            >
+              settings
+            </span>
+            <span className="hidden lg:inline truncate flex-1 ml-3 font-semibold text-sm">
+              {t.menuSettings}
+            </span>
+          </div>
+          <span
+            className={`hidden md:block lg:hidden text-[10px] font-semibold mt-1 tracking-tight truncate max-w-[64px] text-center ${
+              isSettingsActive ? 'text-[var(--app-primary)] font-bold' : 'text-[var(--app-text-secondary)]'
+            }`}
+          >
+            {t.menuSettings}
+          </span>
         </Link>
       </nav>
 

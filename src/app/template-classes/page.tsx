@@ -11,13 +11,13 @@ import {
   MdOutlinedButton,
   MdTextButton,
   MdIconButton,
-  MdOutlinedTextField,
+  MdFilledTextField,
   MdCircularProgress,
 } from '@/components/md3';
 
 export default function TemplateClassesPage() {
   const router = useRouter();
-  const { authStatus, loadingAuth, t, lang, setErrorMessage, loadCourses, setSelectedCourse } = useApp();
+  const { authStatus, loadingAuth, t, lang, setErrorMessage, loadCourses, setSelectedCourse, showSnackbar } = useApp();
 
   const [templateCourses, setTemplateCourses] = useState<any[]>([]);
   const [loadingTemplates, setLoadingTemplates] = useState(false);
@@ -62,7 +62,7 @@ export default function TemplateClassesPage() {
     if (e) e.preventDefault();
     const title = (tmplTitle || titleRef.current?.value || '').trim();
     if (!title) {
-      alert(lang === 'vi' ? 'Vui lòng nhập tên khóa học mẫu' : 'Please enter a template class title');
+      showSnackbar(lang === 'vi' ? 'Vui lòng nhập tên khóa học mẫu' : 'Please enter a template class title', 'error');
       return;
     }
     const code = (tmplCode || codeRef.current?.value || '').trim() || undefined;
@@ -158,25 +158,53 @@ export default function TemplateClassesPage() {
     );
   }
 
-  return (
-    <div className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-      {/* Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
-        <div>
-          <h2 className="text-xl sm:text-2xl font-bold flex items-center space-x-2">
-            <span className="material-symbols-outlined text-2xl text-[var(--app-primary)]">layers</span>
-            <span>{t.templateClassesTitle}</span>
-          </h2>
-          <p className="text-xs text-[var(--app-text-secondary)] mt-0.5">{t.templateClassesSubtitle}</p>
+  if (authStatus.user?.role === 'student') {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center p-6 text-center max-w-md mx-auto my-auto py-20">
+        <div className="w-16 h-16 rounded-full bg-[var(--md-sys-color-primary-container)] flex items-center justify-center text-[var(--app-primary)] mb-4 shadow-sm">
+          <span className="material-symbols-outlined text-3xl">lock</span>
         </div>
-        <MdFilledButton onClick={() => setShowCreateModal(true)}>
-          <span className="material-symbols-outlined" slot="icon">add</span>
-          <span>{t.createTemplateCourse}</span>
-        </MdFilledButton>
+        <h2 className="md-typescale-title-large font-bold mb-2">{t.teacherOnlyFeature}</h2>
+        <p className="md-typescale-body-small text-[var(--app-text-secondary)] mb-6">
+          {lang === 'vi'
+            ? 'Trang Khóa học mẫu chỉ dành riêng cho tài khoản Giáo viên.'
+            : 'Template Classes page is restricted to Teacher accounts.'}
+        </p>
+        <Link href="/classes" className="no-underline">
+          <MdFilledButton>
+            <span className="material-symbols-outlined" slot="icon">arrow_back</span>
+            <span>{t.allClasses}</span>
+          </MdFilledButton>
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex-1 flex flex-col">
+      {/* Unified Page Header Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[var(--app-border)] mb-6 sm:mb-8">
+        <div className="space-y-1">
+          <div className="flex items-center space-x-2.5">
+            <span className="material-symbols-outlined text-2xl sm:text-3xl text-[var(--app-primary)]">layers</span>
+            <h1 className="md-typescale-headline-small sm:md-typescale-headline-medium font-bold text-[var(--app-title)]">
+              {t.templateClassesTitle}
+            </h1>
+          </div>
+          <p className="md-typescale-body-small text-[var(--app-text-secondary)]">
+            {t.templateClassesSubtitle}
+          </p>
+        </div>
+        <div className="flex items-center space-x-3">
+          <MdFilledButton onClick={() => setShowCreateModal(true)}>
+            <span className="material-symbols-outlined" slot="icon">add</span>
+            <span>{t.createTemplateCourse}</span>
+          </MdFilledButton>
+        </div>
       </div>
 
       {deploySuccessMessage && (
-        <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center space-x-3 text-emerald-600 dark:text-emerald-400 text-sm font-semibold">
+        <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center space-x-3 text-emerald-600 dark:text-emerald-400 text-sm font-semibold mb-6">
           <span className="material-symbols-outlined">check_circle</span>
           <span>{deploySuccessMessage}</span>
         </div>
@@ -184,23 +212,27 @@ export default function TemplateClassesPage() {
 
       {/* Templates List */}
       {loadingTemplates ? (
-        <div className="py-16 text-center">
-          <MdCircularProgress indeterminate />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-[320px] rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] animate-pulse md-elevation-1" />
+          ))}
         </div>
       ) : templateCourses.length === 0 ? (
-        <div className="py-16 text-center bg-[var(--app-card-bg)] rounded-3xl border border-[var(--app-border)] p-8 max-w-lg mx-auto space-y-4 shadow-xs">
-          <span className="material-symbols-outlined text-5xl text-[var(--app-text-secondary)] opacity-40 block">dashboard_customize</span>
-          <h3 className="font-bold text-lg">{t.noTemplatesFound}</h3>
-          <p className="text-xs text-[var(--app-text-secondary)]">
+        <div className="py-16 px-6 rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] text-center max-w-md mx-auto space-y-3 md-elevation-1">
+          <span className="material-symbols-outlined text-5xl text-[var(--app-text-secondary)] opacity-40 block mx-auto">dashboard_customize</span>
+          <h3 className="md-typescale-title-medium font-bold text-[var(--app-title)]">{t.noTemplatesFound}</h3>
+          <p className="md-typescale-body-small text-[var(--app-text-secondary)]">
             {t.templateClassesSubtitle}
           </p>
-          <MdFilledButton onClick={() => setShowCreateModal(true)}>
-            <span className="material-symbols-outlined" slot="icon">add</span>
-            <span>{t.createTemplateCourse}</span>
-          </MdFilledButton>
+          <div className="pt-2">
+            <MdFilledButton onClick={() => setShowCreateModal(true)}>
+              <span className="material-symbols-outlined" slot="icon">add</span>
+              <span>{t.createTemplateCourse}</span>
+            </MdFilledButton>
+          </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           {templateCourses.map((tmpl) => {
             const isDeploying = deployingTemplateId === tmpl.id;
             const topicCount = tmpl.template_topics?.length || 0;
@@ -210,49 +242,67 @@ export default function TemplateClassesPage() {
                 actCount += (tp.template_activities?.length || 0);
               }
             }
+            const cardColor = tmpl.theme_color || '#ab2124';
+            const isLight = isLightColor(cardColor);
+            const textColor = isLight ? '#000000' : '#ffffff';
+
             return (
               <div
                 key={tmpl.id}
-                className="rounded-3xl border border-[var(--app-border)] bg-[var(--app-card-bg)] overflow-hidden shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between"
+                className="group rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] md-elevation-1 hover:md-elevation-3 hover:-translate-y-1 transition-all duration-200 overflow-hidden flex flex-col justify-between h-[320px]"
               >
-                {(() => {
-                  const cardColor = tmpl.theme_color || '#ab2124';
-                  const isLight = isLightColor(cardColor);
-                  const textColor = isLight ? '#000000' : '#ffffff';
-                  return (
-                    <div
-                      className="p-5"
-                      style={{ backgroundColor: cardColor, color: textColor }}
-                    >
-                      <div className="flex items-center justify-between mb-2">
-                        <span className={`text-[11px] font-mono px-2 py-0.5 rounded-full uppercase font-bold ${isLight ? 'bg-black/10 text-black' : 'bg-black/20 text-white'}`}>
-                          {tmpl.code || 'TEMPLATE'}
-                        </span>
-                        <span className="text-xs font-semibold" style={{ color: textColor }}>
-                          {topicCount} topics • {actCount} activities
-                        </span>
-                      </div>
-                      <h3 className="font-bold text-lg" style={{ color: textColor }}>{tmpl.title}</h3>
-                      {tmpl.section && (
-                        <p className="text-xs mt-0.5" style={{ color: textColor, opacity: 0.85 }}>{tmpl.section}</p>
-                      )}
+                {/* Card Top Banner - Google Classroom Template Signature Header */}
+                <div
+                  className="h-[128px] p-5 relative transition-colors flex flex-col justify-between"
+                  style={{ backgroundColor: cardColor, color: textColor }}
+                >
+                  <div className="pr-12">
+                    <div className="flex items-center space-x-2 mb-1">
+                      <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full uppercase font-bold ${isLight ? 'bg-black/15 text-black' : 'bg-black/25 text-white'}`}>
+                        {tmpl.code || 'TEMPLATE'}
+                      </span>
+                      <span className="text-[11px] font-medium opacity-90 truncate" style={{ color: textColor }}>
+                        {topicCount} topics • {actCount} acts
+                      </span>
                     </div>
-                  );
-                })()}
+                    <h3 className="md-typescale-title-medium font-bold line-clamp-2" style={{ color: textColor }}>
+                      {tmpl.title}
+                    </h3>
+                    {tmpl.section && (
+                      <p className="md-typescale-body-small truncate mt-0.5" style={{ color: textColor, opacity: 0.85 }}>
+                        {tmpl.section}
+                      </p>
+                    )}
+                  </div>
 
-                <div className="p-5 flex-1 space-y-3">
-                  {tmpl.description ? (
-                    <p className="text-xs text-[var(--app-text-secondary)] line-clamp-3">
-                      {tmpl.description}
-                    </p>
-                  ) : (
-                    <p className="text-xs text-[var(--app-text-secondary)] italic">
-                      {lang === 'vi' ? 'Chưa có mô tả chi tiết.' : 'No detailed description.'}
-                    </p>
-                  )}
+                  {/* Overlapping Badge matching Classes Avatar position */}
+                  <div className="absolute right-4 -bottom-6">
+                    <div className="w-12 h-12 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] ring-4 ring-[var(--app-card-bg)] shadow-md flex items-center justify-center font-bold text-xl">
+                      <span className="material-symbols-outlined text-2xl">layers</span>
+                    </div>
+                  </div>
                 </div>
 
-                <div className="p-4 border-t border-[var(--app-border)] bg-[var(--md-sys-color-surface-container-low)] flex items-center justify-between">
+                {/* Card Body */}
+                <div className="p-5 pt-8 flex-1 flex flex-col justify-between overflow-hidden">
+                  <div className="space-y-2 md-typescale-body-small text-[var(--app-text-secondary)]">
+                    {tmpl.description ? (
+                      <p className="line-clamp-2 text-xs leading-relaxed">
+                        {tmpl.description}
+                      </p>
+                    ) : (
+                      <p className="text-xs italic opacity-60">
+                        {lang === 'vi' ? 'Khóa học mẫu định hình sẵn chủ đề & hoạt động.' : 'Pre-configured template with topics & activities.'}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Card Footer Actions */}
+                <div className="h-14 px-4 py-2 border-t border-[var(--app-border)] bg-[var(--md-sys-color-surface-container-low)] flex items-center justify-between">
+                  <span className="md-typescale-label-small text-[var(--app-text-secondary)] font-medium">
+                    {topicCount} {lang === 'vi' ? 'chủ đề' : 'topics'}
+                  </span>
                   <MdFilledButton
                     onClick={() => handleDeployTemplate(tmpl.id)}
                     disabled={isDeploying}
@@ -292,7 +342,7 @@ export default function TemplateClassesPage() {
               )}
 
               <div>
-                <MdOutlinedTextField
+                <MdFilledTextField
                   ref={(el: any) => {
                     titleRef.current = el;
                     if (el && !el._vwrBound) {
@@ -317,7 +367,7 @@ export default function TemplateClassesPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <MdOutlinedTextField
+                  <MdFilledTextField
                     ref={(el: any) => {
                       codeRef.current = el;
                       if (el && !el._vwrBound) {
@@ -340,7 +390,7 @@ export default function TemplateClassesPage() {
                 </div>
 
                 <div>
-                  <MdOutlinedTextField
+                  <MdFilledTextField
                     ref={(el: any) => {
                       sectionRef.current = el;
                       if (el && !el._vwrBound) {
@@ -364,7 +414,7 @@ export default function TemplateClassesPage() {
               </div>
 
               <div>
-                <MdOutlinedTextField
+                <MdFilledTextField
                   ref={(el: any) => {
                     descRef.current = el;
                     if (el && !el._vwrBound) {

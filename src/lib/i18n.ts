@@ -12,6 +12,13 @@ export interface Translations {
   supabaseActive: string;
   supabaseSchemaPending: string;
   unauthorizedTeacherError: string;
+  studentNoClassesError: string;
+  studentNotEnrolledInSystemCoursesError: string;
+  studentRole: string;
+  teacherRole: string;
+  studentRoleDesc: string;
+  teacherRoleDesc: string;
+  teacherOnlyFeature: string;
   supabaseNotConfiguredError: string;
   databaseConnectionError: string;
   coursesTitle: string;
@@ -229,6 +236,7 @@ export interface Translations {
   menuClasses: string;
   menuTemplates: string;
   menuProfile: string;
+  menuSettings: string;
 }
 
 export const translations: Record<Language, Translations> = {
@@ -244,6 +252,13 @@ export const translations: Record<Language, Translations> = {
     supabaseActive: 'Supabase Active',
     supabaseSchemaPending: 'Supabase: Setup Schema',
     unauthorizedTeacherError: 'Your account is not on the internal authorized teacher whitelist. Please contact the administrator.',
+    studentNoClassesError: 'Your account is not enrolled in any Google Classroom courses.',
+    studentNotEnrolledInSystemCoursesError: 'You are not enrolled in any class taught by a registered teacher.',
+    studentRole: 'Student',
+    teacherRole: 'Teacher',
+    studentRoleDesc: 'For students enrolled in courses taught by registered teachers.',
+    teacherRoleDesc: 'Restricted to authorized internal teachers.',
+    teacherOnlyFeature: 'This feature is only available to teachers.',
     supabaseNotConfiguredError: 'Supabase environment variables are not configured in Vercel. Please add NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to Vercel Environment Variables.',
     databaseConnectionError: 'Database connection error with Supabase. Please check your Supabase project status.',
     coursesTitle: 'Your Classes',
@@ -461,6 +476,7 @@ export const translations: Record<Language, Translations> = {
     menuClasses: 'Classes',
     menuTemplates: 'Template Classes',
     menuProfile: 'Profile',
+    menuSettings: 'Settings',
   },
   vi: {
     appTitle: 'Vietnamese with Ryan',
@@ -474,6 +490,13 @@ export const translations: Record<Language, Translations> = {
     supabaseActive: 'Supabase: Đang hoạt động',
     supabaseSchemaPending: 'Supabase: Cần tạo bảng',
     unauthorizedTeacherError: 'Tài khoản Google của bạn không có trong danh sách giáo viên nội bộ được cấp quyền. Vui lòng liên hệ quản trị viên.',
+    studentNoClassesError: 'Tài khoản của bạn chưa tham gia lớp học nào trên Google Classroom.',
+    studentNotEnrolledInSystemCoursesError: 'Bạn chưa tham gia lớp học nào của giáo viên thuộc hệ thống Vietnamese with Ryan.',
+    studentRole: 'Học viên',
+    teacherRole: 'Giáo viên',
+    studentRoleDesc: 'Dành cho học viên tham gia các lớp học của giáo viên trong hệ thống.',
+    teacherRoleDesc: 'Dành riêng cho tài khoản giáo viên được cấp quyền trong hệ thống.',
+    teacherOnlyFeature: 'Tính năng này chỉ dành cho giáo viên.',
     supabaseNotConfiguredError: 'Supabase chưa được cấu hình biến môi trường trên Vercel. Vui lòng thêm NEXT_PUBLIC_SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY vào Vercel Environment Variables.',
     databaseConnectionError: 'Lỗi kết nối cơ sở dữ liệu Supabase. Vui lòng kiểm tra lại cấu hình Supabase.',
     coursesTitle: 'Lớp học của bạn',
@@ -691,6 +714,7 @@ export const translations: Record<Language, Translations> = {
     menuClasses: 'Lớp học',
     menuTemplates: 'Khóa học mẫu',
     menuProfile: 'Hồ sơ',
+    menuSettings: 'Cài đặt',
   },
 };
 

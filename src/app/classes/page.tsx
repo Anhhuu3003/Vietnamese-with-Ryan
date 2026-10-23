@@ -21,13 +21,18 @@ import {
   MdOutlinedButton,
   MdTextButton,
   MdIconButton,
-  MdOutlinedTextField,
+  MdFilledTextField,
   MdSwitch,
   MdCheckbox,
   MdRadio,
   MdCircularProgress,
   MdDivider,
+  MdList,
+  MdListItem,
 } from '@/components/md3';
+import MdContainedLoading from '@/components/md3/MdContainedLoading';
+import MdDatePicker, { DatePickerValue } from '@/components/md3/MdDatePicker';
+import MdTimePicker, { TimePickerValue } from '@/components/md3/MdTimePicker';
 
 const LEVEL_OPTIONS = [
   'Tiền Bậc 1 | Pre A1',
@@ -68,7 +73,12 @@ export default function ClassesPage() {
     setCourseLevel,
     isDark,
     setErrorMessage,
+    showSnackbar,
+    availableCourseColors,
+    addCourseColor,
   } = useApp();
+
+  const isStudent = authStatus.user?.role === 'student';
 
   // Active Tab Index: 0 Stream, 1 Classwork, 2 People, 3 Grades, 4 Calendar, 5 Drive, 6 Settings
   const [activeTabIndex, setActiveTabIndex] = useState(0);
@@ -165,6 +175,13 @@ export default function ClassesPage() {
   const [formQuestionType, setFormQuestionType] = useState<'SHORT_ANSWER_QUESTION' | 'MULTIPLE_CHOICE_QUESTION'>('SHORT_ANSWER_QUESTION');
   const [formChoices, setFormChoices] = useState<string[]>(['Option 1', 'Option 2']);
   const [formLink, setFormLink] = useState('');
+  const [formDueDate, setFormDueDate] = useState<DatePickerValue | null>(null);
+  const [formDueTime, setFormDueTime] = useState<TimePickerValue | null>(null);
+  const [showDatePickerModal, setShowDatePickerModal] = useState(false);
+  const [showTimePickerModal, setShowTimePickerModal] = useState(false);
+  const [newColorName, setNewColorName] = useState('');
+  const [newColorHex, setNewColorHex] = useState('#ab2124');
+  const [isAddingNewColor, setIsAddingNewColor] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -352,7 +369,7 @@ export default function ClassesPage() {
     if (e) e.preventDefault();
     const textToPost = (announcementText || announcementRef.current?.value || '').trim();
     if (!textToPost) {
-      alert(lang === 'vi' ? 'Vui lòng nhập nội dung thông báo' : 'Please enter announcement content');
+      showSnackbar(lang === 'vi' ? 'Vui lòng nhập nội dung thông báo' : 'Please enter announcement content', 'error');
       return;
     }
     if (!selectedCourse) return;
@@ -425,12 +442,12 @@ export default function ClassesPage() {
     if (!selectedCourse || !selectedWorkForGrading) return;
     const rawGrade = gradeInputs[submission.id];
     if (rawGrade === undefined || rawGrade.trim() === '') {
-      alert('Please enter a grade to sync');
+      showSnackbar(lang === 'vi' ? 'Vui lòng nhập điểm để đồng bộ' : 'Please enter a grade to sync', 'error');
       return;
     }
     const gradeNumber = Number(rawGrade);
     if (isNaN(gradeNumber) || gradeNumber < 0) {
-      alert('Grade must be a valid number >= 0');
+      showSnackbar(lang === 'vi' ? 'Điểm phải là số hợp lệ >= 0' : 'Grade must be a valid number >= 0', 'error');
       return;
     }
 
@@ -602,7 +619,7 @@ export default function ClassesPage() {
       setCourses((prev) => prev.map((c) => (c.id === data.course.id ? data.course : c)));
       setTimeout(() => setSettingsSuccessMessage(null), 3500);
     } catch (err: any) {
-      alert(err.message);
+      showSnackbar(err.message || 'Error', 'error');
     } finally {
       setIsSavingSettings(false);
     }
@@ -639,6 +656,8 @@ export default function ClassesPage() {
     setFormQuestionType('SHORT_ANSWER_QUESTION');
     setFormChoices(['Option 1', 'Option 2']);
     setFormLink('');
+    setFormDueDate(null);
+    setFormDueTime(null);
   }
 
   async function handleCreateSubmit(e?: React.FormEvent | React.MouseEvent) {
@@ -656,6 +675,7 @@ export default function ClassesPage() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.details || data.error || 'Failed to create topic');
         await loadTopics(selectedCourse.id);
+        showSnackbar(lang === 'vi' ? 'Đã tạo chủ đề thành công' : 'Topic created successfully', 'success');
       } else if (createModalType === 'MATERIAL') {
         const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/materials`, {
           method: 'POST',
@@ -670,6 +690,7 @@ export default function ClassesPage() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.details || data.error || 'Failed to create material');
         await loadMaterials(selectedCourse.id);
+        showSnackbar(lang === 'vi' ? 'Đã đăng tài liệu thành công' : 'Material posted successfully', 'success');
       } else {
         const workType = createModalType === 'QUESTION' ? formQuestionType : 'ASSIGNMENT';
         const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/coursework`, {
@@ -683,16 +704,19 @@ export default function ClassesPage() {
             topicId: formTopicId || undefined,
             choices: formQuestionType === 'MULTIPLE_CHOICE_QUESTION' ? formChoices : undefined,
             link: formLink || undefined,
+            dueDate: formDueDate ? { year: formDueDate.year, month: formDueDate.month, day: formDueDate.day } : undefined,
+            dueTime: formDueTime ? { hours: formDueTime.hours, minutes: formDueTime.minutes } : undefined,
           }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.details || data.error || 'Failed to create activity');
         await loadCoursework(selectedCourse.id);
+        showSnackbar(lang === 'vi' ? 'Đã tạo hoạt động thành công' : 'Activity created successfully', 'success');
       }
 
       setCreateModalType(null);
     } catch (err: any) {
-      alert(err.message);
+      showSnackbar(err.message, 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -702,11 +726,20 @@ export default function ClassesPage() {
     setEditingItem({ type, id: item.id, item });
     if (type === 'topic') {
       setFormTitle(item.name);
+      setFormDueDate(null);
+      setFormDueTime(null);
     } else {
       setFormTitle(item.title);
       setFormDescription(item.description || '');
       setFormMaxPoints(item.maxPoints && item.maxPoints > 0 ? item.maxPoints : 0);
       setFormTopicId(item.topicId || '');
+      if (type === 'coursework') {
+        setFormDueDate(item.dueDate || null);
+        setFormDueTime(item.dueTime ? { hours: item.dueTime.hours ?? 23, minutes: item.dueTime.minutes ?? 59 } : null);
+      } else {
+        setFormDueDate(null);
+        setFormDueTime(null);
+      }
     }
   }
 
@@ -747,6 +780,8 @@ export default function ClassesPage() {
             description: formDescription,
             maxPoints: formMaxPoints,
             topicId: formTopicId || null,
+            dueDate: formDueDate || undefined,
+            dueTime: formDueDate ? (formDueTime || { hours: 23, minutes: 59 }) : undefined,
           }),
         });
         const data = await res.json();
@@ -755,8 +790,9 @@ export default function ClassesPage() {
       }
 
       setEditingItem(null);
+      showSnackbar(lang === 'vi' ? 'Đã cập nhật thay đổi thành công' : 'Updated successfully', 'success');
     } catch (err: any) {
-      alert(err.message);
+      showSnackbar(err.message, 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -782,7 +818,7 @@ export default function ClassesPage() {
       else if (type === 'material') await loadMaterials(selectedCourse.id);
       else await loadCoursework(selectedCourse.id);
     } catch (err: any) {
-      alert(err.message);
+      showSnackbar(err.message || 'Error', 'error');
     } finally {
       setDeletingId(null);
     }
@@ -932,59 +968,73 @@ export default function ClassesPage() {
     const isQuiz = item.workType === 'ASSIGNMENT' && item.materials?.some((m: any) => m.form || m.link?.url?.includes('forms'));
 
     return (
-      <div
+      <md-list-item
         key={item.id}
-        className="p-4 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] hover:border-[var(--md-sys-color-outline)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors shadow-xs"
+        type="button"
+        className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] hover:bg-[var(--md-sys-color-surface-container)] transition-colors shadow-2xs my-1.5"
       >
-        <div className="flex items-start space-x-3">
-          <div className="mt-0.5 p-2 rounded-xl bg-[var(--md-sys-color-surface-container)] flex-shrink-0">
-            <span
-              className={`material-symbols-outlined text-xl ${
-                isMaterial
-                  ? 'text-violet-500'
-                  : isQuestion
-                  ? 'text-amber-500'
-                  : isQuiz
-                  ? 'text-emerald-500'
-                  : 'text-blue-500'
-              }`}
-            >
-              {isMaterial ? 'bookmark' : isQuestion ? 'help' : isQuiz ? 'quiz' : 'assignment'}
-            </span>
-          </div>
-          <div>
-            <div className="flex items-center space-x-2 flex-wrap gap-y-1">
-              <h4 className="text-sm font-bold">{item.title}</h4>
-              <span
-                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                  isMaterial
-                    ? 'bg-violet-500/10 text-violet-600 dark:text-violet-400'
-                    : isQuestion
-                    ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
-                    : isQuiz
-                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                    : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
-                }`}
-              >
-                {isMaterial ? t.material : isQuestion ? t.question : isQuiz ? t.quizAssignment : t.assignment}
-              </span>
-              {!isMaterial && (
-                <span className="text-[10px] font-semibold text-[var(--app-text-secondary)]">
-                  {item.maxPoints && item.maxPoints > 0 ? `${item.maxPoints} pts` : t.ungraded}
-                </span>
-              )}
-            </div>
-            {item.description && (
-              <p className="text-xs text-[var(--app-text-secondary)] line-clamp-1 mt-1">{item.description}</p>
-            )}
-          </div>
+        <div slot="start" className="p-2 rounded-xl bg-[var(--md-sys-color-surface-container)] flex items-center justify-center">
+          <span
+            className={`material-symbols-outlined text-xl ${
+              isMaterial
+                ? 'text-violet-500'
+                : isQuestion
+                ? 'text-amber-500'
+                : isQuiz
+                ? 'text-emerald-500'
+                : 'text-blue-500'
+            }`}
+          >
+            {isMaterial ? 'bookmark' : isQuestion ? 'help' : isQuiz ? 'quiz' : 'assignment'}
+          </span>
         </div>
 
-        {/* Actions */}
-        <div className="flex items-center space-x-1 self-end sm:self-center">
+        <div slot="headline" className="font-bold text-sm text-[var(--app-text-primary)]">
+          {item.title}
+        </div>
+
+        <div slot="supporting-text" className="text-xs text-[var(--app-text-secondary)] space-y-0.5 mt-0.5">
+          <div className="flex items-center space-x-2 flex-wrap gap-y-1">
+            <span
+              className={`text-[10px] font-bold px-2 py-0.2 rounded-full ${
+                isMaterial
+                  ? 'bg-violet-500/10 text-violet-600 dark:text-violet-400'
+                  : isQuestion
+                  ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                  : isQuiz
+                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                  : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
+              }`}
+            >
+              {isMaterial ? t.material : isQuestion ? t.question : isQuiz ? t.quizAssignment : t.assignment}
+            </span>
+            {!isMaterial && (
+              <span className="font-semibold">
+                {item.maxPoints && item.maxPoints > 0 ? `${item.maxPoints} pts` : t.ungraded}
+              </span>
+            )}
+            {item.dueDate && (
+              <span className="inline-flex items-center space-x-1 text-[var(--app-title)] font-medium">
+                <span className="material-symbols-outlined text-[13px]">calendar_month</span>
+                <span>
+                  {t.due}: {item.dueDate.day}/{item.dueDate.month}/{item.dueDate.year}
+                  {item.dueTime?.hours !== undefined && ` ${String(item.dueTime.hours).padStart(2, '0')}:${String(item.dueTime.minutes || 0).padStart(2, '0')}`}
+                </span>
+              </span>
+            )}
+          </div>
+          {item.description && (
+            <p className="line-clamp-1">{item.description}</p>
+          )}
+        </div>
+
+        <div slot="end" className="flex items-center space-x-1">
           {onMoveUp && (
             <MdIconButton
-              onClick={onMoveUp}
+              onClick={(e: any) => {
+                e.stopPropagation();
+                onMoveUp();
+              }}
               disabled={index === 0}
               title={t.moveUp}
             >
@@ -993,7 +1043,10 @@ export default function ClassesPage() {
           )}
           {onMoveDown && (
             <MdIconButton
-              onClick={onMoveDown}
+              onClick={(e: any) => {
+                e.stopPropagation();
+                onMoveDown();
+              }}
               disabled={index !== undefined && totalInGroup !== undefined && index === totalInGroup - 1}
               title={t.moveDown}
             >
@@ -1003,7 +1056,8 @@ export default function ClassesPage() {
 
           {!isMaterial && (
             <MdOutlinedButton
-              onClick={() => {
+              onClick={(e: any) => {
+                e.stopPropagation();
                 selectWorkForGrading(selectedCourse!.id, item);
                 setActiveTabIndex(3);
               }}
@@ -1015,132 +1069,165 @@ export default function ClassesPage() {
           )}
 
           {item.alternateLink && (
-            <MdIconButton href={item.alternateLink} target="_blank" title={t.openInClassroom}>
+            <MdIconButton
+              href={item.alternateLink}
+              target="_blank"
+              title={t.openInClassroom}
+              onClick={(e: any) => e.stopPropagation()}
+            >
               <span className="material-symbols-outlined text-base">open_in_new</span>
             </MdIconButton>
           )}
-          <MdIconButton onClick={() => openEditModal(type, item)} title={t.edit}>
-            <span className="material-symbols-outlined text-base">edit</span>
-          </MdIconButton>
-          <MdIconButton
-            onClick={() => handleDelete(type, item.id, item.title)}
-            disabled={deletingId === item.id}
-            title={t.delete}
-          >
-            <span className="material-symbols-outlined text-base text-red-500">delete</span>
-          </MdIconButton>
+          {!isStudent && (
+            <>
+              <MdIconButton
+                onClick={(e: any) => {
+                  e.stopPropagation();
+                  openEditModal(type, item);
+                }}
+                title={t.edit}
+              >
+                <span className="material-symbols-outlined text-base">edit</span>
+              </MdIconButton>
+              <MdIconButton
+                onClick={(e: any) => {
+                  e.stopPropagation();
+                  handleDelete(type, item.id, item.title);
+                }}
+                disabled={deletingId === item.id}
+                title={t.delete}
+              >
+                <span className="material-symbols-outlined text-base text-red-500">delete</span>
+              </MdIconButton>
+            </>
+          )}
         </div>
-      </div>
+      </md-list-item>
     );
   }
 
   // Render Classes Grid or Course Detail View
   return (
-    <div className="container mx-auto px-4 sm:px-6 py-6 max-w-7xl flex-1">
+    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex-1 flex flex-col">
       {!selectedCourse ? (
         /* Course Grid View */
-        <div className="space-y-6">
-          <div className="flex items-center justify-between pb-4">
-            <div>
-              <h2 className="text-xl sm:text-2xl font-bold flex items-center space-x-2">
-                <span className="material-symbols-outlined text-2xl" style={{ color: activeCourseColor }}>school</span>
-                <span>{t.coursesTitle}</span>
-              </h2>
+        <div>
+          {/* Unified Page Header Bar */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[var(--app-border)] mb-6 sm:mb-8">
+            <div className="space-y-1">
+              <div className="flex items-center space-x-2.5">
+                <span className="material-symbols-outlined text-2xl sm:text-3xl text-[var(--app-primary)]">school</span>
+                <h1 className="md-typescale-headline-small sm:md-typescale-headline-medium font-bold text-[var(--app-title)]">
+                  {t.coursesTitle}
+                </h1>
+              </div>
+              <p className="md-typescale-body-small text-[var(--app-text-secondary)]">
+                {lang === 'vi'
+                  ? 'Quản lý, đồng bộ hoạt động và điểm số các khóa học Google Classroom'
+                  : 'Manage and sync Google Classroom activities and grades'}
+              </p>
             </div>
-            <MdOutlinedButton onClick={loadCourses} disabled={loadingCourses}>
-              <span className="material-symbols-outlined" slot="icon">refresh</span>
-              {t.refreshCourses}
-            </MdOutlinedButton>
+            <div className="flex items-center space-x-3">
+              <MdOutlinedButton onClick={loadCourses} disabled={loadingCourses}>
+                <span className="material-symbols-outlined" slot="icon">refresh</span>
+                {t.refreshCourses}
+              </MdOutlinedButton>
+            </div>
           </div>
 
           {loadingCourses ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-              {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="h-64 rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] animate-pulse" />
+              {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+                <div key={i} className="h-[320px] rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] animate-pulse md-elevation-1" />
               ))}
             </div>
           ) : courses.length === 0 ? (
-            <div className="p-12 rounded-3xl bg-[var(--app-card-bg)] border border-[var(--app-border)] text-center text-sm text-[var(--app-text-secondary)]">
-              <span className="material-symbols-outlined text-4xl mb-2 opacity-40 block">school</span>
-              {t.noCoursesFound}
+            <div className="py-16 px-6 rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] text-center max-w-md mx-auto space-y-3 md-elevation-1">
+              <span className="material-symbols-outlined text-5xl text-[var(--app-text-secondary)] opacity-40 block mx-auto">school</span>
+              <h3 className="md-typescale-title-medium font-bold text-[var(--app-title)]">{t.noCoursesFound}</h3>
+              <p className="md-typescale-body-small text-[var(--app-text-secondary)]">
+                {lang === 'vi'
+                  ? 'Chưa tìm thấy khóa học nào trong tài khoản Google Classroom của bạn.'
+                  : 'No courses found in your Google Classroom account.'}
+              </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
               {courses.map((course) => {
                 const thisCourseColor = courseColors[course.id] || (isDark ? '#ffc000' : '#ab2124');
+                const isCardLight = isLightColor(thisCourseColor);
+                const cardTextClr = isCardLight ? '#000000' : '#ffffff';
                 return (
                   <div
                     key={course.id}
                     onClick={() => selectCourse(course)}
-                    className="group cursor-pointer rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs hover:shadow-lg transition-all duration-200 overflow-hidden flex flex-col justify-between"
-                    style={{ minHeight: '270px' }}
+                    className="group cursor-pointer rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] md-elevation-1 hover:md-elevation-3 hover:-translate-y-1 transition-all duration-200 overflow-hidden flex flex-col justify-between h-[320px]"
                   >
                     {/* Card Top Banner - Google Classroom Signature Header */}
-                    {(() => {
-                      const isCardLight = isLightColor(thisCourseColor);
-                      const cardTextClr = isCardLight ? '#000000' : '#ffffff';
-                      return (
-                        <div
-                          className="p-5 relative transition-all duration-300"
-                          style={{ backgroundColor: thisCourseColor, color: cardTextClr }}
-                        >
-                          <div className="pr-12">
-                            <h3 className="font-bold text-lg leading-snug line-clamp-2 group-hover:underline" style={{ color: cardTextClr }}>
-                              {course.name}
-                            </h3>
-                            <p className="text-xs truncate mt-1" style={{ color: cardTextClr, opacity: 0.85 }}>
-                              {[course.section, courseLevels[course.id], course.descriptionHeading].filter(Boolean).join(' • ')}
-                            </p>
-                          </div>
+                    <div
+                      className="h-[128px] p-5 relative transition-colors flex flex-col justify-between"
+                      style={{ backgroundColor: thisCourseColor, color: cardTextClr }}
+                    >
+                      <div className="pr-12">
+                        <h3 className="md-typescale-title-medium font-bold line-clamp-2 group-hover:underline" style={{ color: cardTextClr }}>
+                          {course.name}
+                        </h3>
+                        <p className="md-typescale-body-small truncate mt-1" style={{ color: cardTextClr, opacity: 0.85 }}>
+                          {[course.section, courseLevels[course.id], course.descriptionHeading].filter(Boolean).join(' • ') || (lang === 'vi' ? 'Tiếng Việt' : 'Vietnamese')}
+                        </p>
+                      </div>
 
-                          {/* Teacher Avatar overlapping banner */}
-                          <div className="absolute right-4 -bottom-6">
-                            {authStatus.user?.picture ? (
-                              <img
-                                src={authStatus.user.picture}
-                                alt={authStatus.user.name}
-                                className="w-12 h-12 rounded-full object-cover ring-4 ring-[var(--app-card-bg)] shadow-md"
-                                referrerPolicy="no-referrer"
-                                onError={(e) => {
-                                  (e.target as HTMLElement).style.display = 'none';
-                                  const fallback = (e.target as HTMLElement).nextElementSibling;
-                                  if (fallback) fallback.classList.remove('hidden');
-                                }}
-                              />
-                            ) : null}
-                            <div
-                              className={`w-12 h-12 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] ring-4 ring-[var(--app-card-bg)] flex items-center justify-center font-bold text-base shadow-md ${
-                                authStatus.user?.picture ? 'hidden' : ''
-                              }`}
-                            >
-                              {authStatus.user?.name.charAt(0) || 'T'}
-                            </div>
-                          </div>
+                      {/* Teacher Avatar overlapping banner */}
+                      <div className="absolute right-4 -bottom-6">
+                        {authStatus.user?.picture ? (
+                          <img
+                            src={authStatus.user.picture}
+                            alt={authStatus.user.name}
+                            className="w-12 h-12 rounded-full object-cover ring-4 ring-[var(--app-card-bg)] shadow-md"
+                            referrerPolicy="no-referrer"
+                            onError={(e) => {
+                              (e.target as HTMLElement).style.display = 'none';
+                              const fallback = (e.target as HTMLElement).nextElementSibling;
+                              if (fallback) fallback.classList.remove('hidden');
+                            }}
+                          />
+                        ) : null}
+                        <div
+                          className={`w-12 h-12 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] ring-4 ring-[var(--app-card-bg)] flex items-center justify-center font-bold text-base shadow-md ${
+                            authStatus.user?.picture ? 'hidden' : ''
+                          }`}
+                        >
+                          {authStatus.user?.name.charAt(0) || 'T'}
                         </div>
-                      );
-                    })()}
+                      </div>
+                    </div>
 
                     {/* Card Body */}
-                    <div className="p-5 pt-8 flex-1 flex flex-col justify-between">
-                      <div className="space-y-2 text-xs text-[var(--app-text-secondary)]">
-                        {course.room && (
-                          <div className="flex items-center space-x-1.5">
+                    <div className="p-5 pt-8 flex-1 flex flex-col justify-between overflow-hidden">
+                      <div className="space-y-2 md-typescale-body-small text-[var(--app-text-secondary)]">
+                        {course.room ? (
+                          <div className="flex items-center space-x-2">
                             <span className="material-symbols-outlined text-base">meeting_room</span>
-                            <span>{course.room}</span>
+                            <span className="truncate">{course.room}</span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center space-x-2 opacity-60">
+                            <span className="material-symbols-outlined text-base">class</span>
+                            <span className="truncate">{lang === 'vi' ? 'Lớp học trực tuyến' : 'Online Classroom'}</span>
                           </div>
                         )}
                         {course.enrollmentCode && (
-                          <div className="flex items-center space-x-1.5 font-mono text-xs">
+                          <div className="flex items-center space-x-2 font-mono text-xs">
                             <span className="material-symbols-outlined text-base">pin</span>
-                            <span>{t.courseCode}: <strong>{course.enrollmentCode}</strong></span>
+                            <span className="truncate">{t.courseCode}: <strong>{course.enrollmentCode}</strong></span>
                           </div>
                         )}
                       </div>
                     </div>
 
                     {/* Card Footer Actions */}
-                    <div className="px-4 py-2 border-t border-[var(--app-border)] bg-[var(--md-sys-color-surface-container-low)] flex items-center justify-between">
-                      <span className="text-xs font-semibold text-[var(--app-primary)]">
+                    <div className="h-14 px-4 py-2 border-t border-[var(--app-border)] bg-[var(--md-sys-color-surface-container-low)] flex items-center justify-between">
+                      <span className="md-typescale-label-small font-semibold text-[var(--app-primary)]">
                         {t.selectCoursePrompt}
                       </span>
                       <div className="flex items-center space-x-0.5" onClick={(e) => e.stopPropagation()}>
@@ -1190,19 +1277,21 @@ export default function ClassesPage() {
                     </div>
 
                     <div className="flex items-center space-x-2">
-                      <MdOutlinedButton
-                        onClick={() => setShowColorPickerModal(true)}
-                        style={{
-                          '--md-outlined-button-label-text-color': bannerTextClr,
-                          '--md-outlined-button-outline-color': bannerBorderClr,
-                          '--md-outlined-button-hover-label-text-color': bannerTextClr,
-                          '--md-outlined-button-hover-state-layer-color': bannerHoverLayer,
-                        } as React.CSSProperties}
-                        title={t.customizeThemeColor}
-                      >
-                        <span className="material-symbols-outlined" slot="icon" style={{ color: bannerTextClr }}>palette</span>
-                        <span style={{ color: bannerTextClr }}>{t.customizeThemeColor}</span>
-                      </MdOutlinedButton>
+                      {!isStudent && (
+                        <MdOutlinedButton
+                          onClick={() => setShowColorPickerModal(true)}
+                          style={{
+                            '--md-outlined-button-label-text-color': bannerTextClr,
+                            '--md-outlined-button-outline-color': bannerBorderClr,
+                            '--md-outlined-button-hover-label-text-color': bannerTextClr,
+                            '--md-outlined-button-hover-state-layer-color': bannerHoverLayer,
+                          } as React.CSSProperties}
+                          title={t.customizeThemeColor}
+                        >
+                          <span className="material-symbols-outlined" slot="icon" style={{ color: bannerTextClr }}>palette</span>
+                          <span style={{ color: bannerTextClr }}>{t.customizeThemeColor}</span>
+                        </MdOutlinedButton>
+                      )}
 
                       {selectedCourse.alternateLink && (
                         <MdOutlinedButton
@@ -1257,13 +1346,15 @@ export default function ClassesPage() {
                   <span className="material-symbols-outlined" slot="icon">group</span>
                   {t.tabPeople} ({teachers.length + students.length})
                 </md-primary-tab>
-                <md-primary-tab
-                  onClick={() => setActiveTabIndex(3)}
-                  active={activeTabIndex === 3 ? true : undefined}
-                >
-                  <span className="material-symbols-outlined" slot="icon">grade</span>
-                  {t.tabGrades}
-                </md-primary-tab>
+                {!isStudent && (
+                  <md-primary-tab
+                    onClick={() => setActiveTabIndex(3)}
+                    active={activeTabIndex === 3 ? true : undefined}
+                  >
+                    <span className="material-symbols-outlined" slot="icon">grade</span>
+                    {t.tabGrades}
+                  </md-primary-tab>
+                )}
                 <md-primary-tab
                   onClick={() => setActiveTabIndex(4)}
                   active={activeTabIndex === 4 ? true : undefined}
@@ -1278,13 +1369,15 @@ export default function ClassesPage() {
                   <span className="material-symbols-outlined" slot="icon">folder_shared</span>
                   {t.tabDrive}
                 </md-primary-tab>
-                <md-primary-tab
-                  onClick={() => setActiveTabIndex(6)}
-                  active={activeTabIndex === 6 ? true : undefined}
-                >
-                  <span className="material-symbols-outlined" slot="icon">settings</span>
-                  {t.tabSettings}
-                </md-primary-tab>
+                {!isStudent && (
+                  <md-primary-tab
+                    onClick={() => setActiveTabIndex(6)}
+                    active={activeTabIndex === 6 ? true : undefined}
+                  >
+                    <span className="material-symbols-outlined" slot="icon">settings</span>
+                    {t.tabSettings}
+                  </md-primary-tab>
+                )}
               </md-tabs>
             </div>
 
@@ -1374,50 +1467,52 @@ export default function ClassesPage() {
 
                     {/* Right Column: Announcement Composer & Feed */}
                     <div className="md:col-span-3 space-y-4">
-                      {/* Announcement Composer */}
-                      <div className="p-4 sm:p-5 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs space-y-3">
-                        <div className="flex items-start space-x-3">
-                          {authStatus.user?.picture ? (
-                            <img
-                              src={authStatus.user.picture}
-                              alt={authStatus.user.name}
-                              className="w-10 h-10 rounded-full object-cover ring-1 ring-[var(--app-border)]"
-                              referrerPolicy="no-referrer"
-                            />
-                          ) : (
-                            <div className="w-10 h-10 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center font-bold text-sm">
-                              {authStatus.user?.name.charAt(0) || 'T'}
-                            </div>
-                          )}
-                          <div className="flex-1 space-y-2">
-                            <MdOutlinedTextField
-                              ref={announcementRef}
-                              type="textarea"
-                              rows={3}
-                              label={t.postAnnouncement}
-                              value={announcementText}
-                              onInput={(e: any) => setAnnouncementText(e.target.value)}
-                              placeholder={t.announcementPlaceholder}
-                              style={{ width: '100%' }}
-                            />
-                            {streamPostError && (
-                              <p className="text-xs text-red-500 font-medium">{streamPostError}</p>
+                      {/* Announcement Composer (Only for Teachers) */}
+                      {!isStudent && (
+                        <div className="p-4 sm:p-5 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs space-y-3">
+                          <div className="flex items-start space-x-3">
+                            {authStatus.user?.picture ? (
+                              <img
+                                src={authStatus.user.picture}
+                                alt={authStatus.user.name}
+                                className="w-10 h-10 rounded-full object-cover ring-1 ring-[var(--app-border)]"
+                                referrerPolicy="no-referrer"
+                              />
+                            ) : (
+                              <div className="w-10 h-10 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center font-bold text-sm">
+                                {authStatus.user?.name.charAt(0) || 'T'}
+                              </div>
                             )}
-                            <div className="flex items-center justify-between pt-1">
-                              <span className="text-xs text-[var(--app-text-secondary)]">
-                                {t.announcementsTitle}
-                              </span>
-                              <MdFilledButton
-                                onClick={handlePostAnnouncement}
-                                disabled={isPostingAnnouncement || (!announcementText.trim() && !announcementRef.current?.value)}
-                              >
-                                <span className="material-symbols-outlined" slot="icon">send</span>
-                                {isPostingAnnouncement ? t.saving : t.postBtn}
-                              </MdFilledButton>
+                            <div className="flex-1 space-y-2">
+                              <MdFilledTextField
+                                ref={announcementRef}
+                                type="textarea"
+                                rows={3}
+                                label={t.postAnnouncement}
+                                value={announcementText}
+                                onInput={(e: any) => setAnnouncementText(e.target.value)}
+                                placeholder={t.announcementPlaceholder}
+                                style={{ width: '100%' }}
+                              />
+                              {streamPostError && (
+                                <p className="text-xs text-red-500 font-medium">{streamPostError}</p>
+                              )}
+                              <div className="flex items-center justify-between pt-1">
+                                <span className="text-xs text-[var(--app-text-secondary)]">
+                                  {t.announcementsTitle}
+                                </span>
+                                <MdFilledButton
+                                  onClick={handlePostAnnouncement}
+                                  disabled={isPostingAnnouncement || (!announcementText.trim() && !announcementRef.current?.value)}
+                                >
+                                  <span className="material-symbols-outlined" slot="icon">send</span>
+                                  {isPostingAnnouncement ? t.saving : t.postBtn}
+                                </MdFilledButton>
+                              </div>
                             </div>
                           </div>
                         </div>
-                      </div>
+                      )}
 
                       {/* Announcements Feed */}
                       {loadingAnnouncements ? (
@@ -1544,55 +1639,54 @@ export default function ClassesPage() {
                         <span className="material-symbols-outlined">refresh</span>
                       </MdIconButton>
 
-                      <div className="relative">
-                        <MdFilledButton
-                          onClick={() => setShowCreateMenu(!showCreateMenu)}
-                        >
-                          <span className="material-symbols-outlined" slot="icon">add</span>
-                          {t.createActivityBtn}
-                          <span className="material-symbols-outlined text-sm ml-1">expand_more</span>
-                        </MdFilledButton>
+                      {!isStudent && (
+                        <div className="relative">
+                          <MdFilledButton
+                            onClick={() => setShowCreateMenu(!showCreateMenu)}
+                          >
+                            <span className="material-symbols-outlined" slot="icon">add</span>
+                            {t.createActivityBtn}
+                            <span className="material-symbols-outlined text-sm ml-1">expand_more</span>
+                          </MdFilledButton>
 
-                        {/* MD3-style Popup Menu */}
-                        {showCreateMenu && (
-                          <div className="absolute right-0 mt-2 w-72 bg-[var(--app-card-bg)] rounded-2xl shadow-xl border border-[var(--app-border)] py-2 z-50 overflow-hidden">
-                            <md-menu-item onClick={() => openCreateModal('ASSIGNMENT')}>
-                              <span className="material-symbols-outlined text-blue-500" slot="start">assignment</span>
-                              <div slot="headline">{t.assignment}</div>
-                            </md-menu-item>
-                            <md-menu-item onClick={() => openCreateModal('QUIZ')}>
-                              <span className="material-symbols-outlined text-emerald-500" slot="start">quiz</span>
-                              <div slot="headline">{t.quizAssignment}</div>
-                            </md-menu-item>
-                            <md-menu-item onClick={() => openCreateModal('QUESTION')}>
-                              <span className="material-symbols-outlined text-amber-500" slot="start">help</span>
-                              <div slot="headline">{t.question}</div>
-                            </md-menu-item>
-                            <md-menu-item onClick={() => openCreateModal('MATERIAL')}>
-                              <span className="material-symbols-outlined text-violet-500" slot="start">bookmark</span>
-                              <div slot="headline">{t.material}</div>
-                            </md-menu-item>
-                            <md-menu-item onClick={() => openCreateModal('REUSE')}>
-                              <span className="material-symbols-outlined text-slate-500" slot="start">repeat</span>
-                              <div slot="headline">{t.reusePost}</div>
-                            </md-menu-item>
-                            <MdDivider />
-                            <md-menu-item onClick={() => openCreateModal('TOPIC')}>
-                              <span className="material-symbols-outlined" slot="start" style={{ color: activeCourseColor }}>topic</span>
-                              <div slot="headline" style={{ color: activeCourseColor, fontWeight: 'bold' }}>{t.topic}</div>
-                            </md-menu-item>
-                          </div>
-                        )}
-                      </div>
+                          {/* MD3-style Popup Menu */}
+                          {showCreateMenu && (
+                            <div className="absolute right-0 mt-2 w-72 bg-[var(--app-card-bg)] rounded-2xl shadow-xl border border-[var(--app-border)] py-2 z-50 overflow-hidden">
+                              <md-menu-item onClick={() => openCreateModal('ASSIGNMENT')}>
+                                <span className="material-symbols-outlined text-blue-500" slot="start">assignment</span>
+                                <div slot="headline">{t.assignment}</div>
+                              </md-menu-item>
+                              <md-menu-item onClick={() => openCreateModal('QUIZ')}>
+                                <span className="material-symbols-outlined text-emerald-500" slot="start">quiz</span>
+                                <div slot="headline">{t.quizAssignment}</div>
+                              </md-menu-item>
+                              <md-menu-item onClick={() => openCreateModal('QUESTION')}>
+                                <span className="material-symbols-outlined text-amber-500" slot="start">help</span>
+                                <div slot="headline">{t.question}</div>
+                              </md-menu-item>
+                              <md-menu-item onClick={() => openCreateModal('MATERIAL')}>
+                                <span className="material-symbols-outlined text-violet-500" slot="start">bookmark</span>
+                                <div slot="headline">{t.material}</div>
+                              </md-menu-item>
+                              <md-menu-item onClick={() => openCreateModal('REUSE')}>
+                                <span className="material-symbols-outlined text-slate-500" slot="start">repeat</span>
+                                <div slot="headline">{t.reusePost}</div>
+                              </md-menu-item>
+                              <MdDivider />
+                              <md-menu-item onClick={() => openCreateModal('TOPIC')}>
+                                <span className="material-symbols-outlined" slot="start" style={{ color: activeCourseColor }}>topic</span>
+                                <div slot="headline" style={{ color: activeCourseColor, fontWeight: 'bold' }}>{t.topic}</div>
+                              </md-menu-item>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
 
                   {/* Activities Grouped by Topic */}
                   {loadingCoursework || loadingMaterials || loadingTopics ? (
-                    <div className="py-12 text-center text-xs text-[var(--app-text-secondary)]">
-                      <MdCircularProgress indeterminate />
-                      <div className="mt-2">{t.loadingData}</div>
-                    </div>
+                    <MdContainedLoading label={t.loadingData} sublabel={selectedCourse.name} />
                   ) : (
                     <div className="space-y-8">
                       {/* 1. Unassigned Activities Section */}
@@ -1601,7 +1695,7 @@ export default function ClassesPage() {
                           <div className="text-xs font-bold uppercase tracking-wider text-[var(--app-text-secondary)] pb-1 border-b border-[var(--app-border)]">
                             {topics.length > 0 ? `${t.noTopic} (${unassignedActivities.length})` : `${t.tabClasswork} (${unassignedActivities.length})`}
                           </div>
-                          <div className="space-y-2">
+                          <md-list className="space-y-1">
                             {unassignedActivities.map((act, actIndex) => {
                               const unassignedGroupKey = selectedCourse ? `${selectedCourse.id}_UNASSIGNED` : 'UNASSIGNED';
                               return renderActivityCard(
@@ -1613,7 +1707,7 @@ export default function ClassesPage() {
                                 () => moveActivity(unassignedGroupKey, unassignedActivities, actIndex, actIndex + 1)
                               );
                             })}
-                          </div>
+                          </md-list>
                         </div>
                       )}
 
@@ -1645,35 +1739,37 @@ export default function ClassesPage() {
                                 </h3>
                                 <span className="text-xs text-[var(--app-text-secondary)]">({count} {t.activitiesCount})</span>
                               </div>
-                              <div className="flex items-center space-x-1">
-                                {selectedTopicFilter === 'ALL' && (
-                                  <>
-                                    <MdIconButton
-                                      onClick={() => moveTopic(topicIndex, topicIndex - 1)}
-                                      disabled={topicIndex === 0}
-                                      title={t.moveTopicUp}
-                                    >
-                                      <span className="material-symbols-outlined">arrow_upward</span>
-                                    </MdIconButton>
-                                    <MdIconButton
-                                      onClick={() => moveTopic(topicIndex, topicIndex + 1)}
-                                      disabled={topicIndex === displayedTopics.length - 1}
-                                      title={t.moveTopicDown}
-                                    >
-                                      <span className="material-symbols-outlined">arrow_downward</span>
-                                    </MdIconButton>
-                                  </>
-                                )}
-                                <MdIconButton onClick={() => openEditModal('topic', tp)}>
-                                  <span className="material-symbols-outlined">edit</span>
-                                </MdIconButton>
-                                <MdIconButton
-                                  onClick={() => handleDelete('topic', tp.id, tp.name)}
-                                  disabled={deletingId === tp.id}
-                                >
-                                  <span className="material-symbols-outlined">delete</span>
-                                </MdIconButton>
-                              </div>
+                              {!isStudent && (
+                                <div className="flex items-center space-x-1">
+                                  {selectedTopicFilter === 'ALL' && (
+                                    <>
+                                      <MdIconButton
+                                        onClick={() => moveTopic(topicIndex, topicIndex - 1)}
+                                        disabled={topicIndex === 0}
+                                        title={t.moveTopicUp}
+                                      >
+                                        <span className="material-symbols-outlined">arrow_upward</span>
+                                      </MdIconButton>
+                                      <MdIconButton
+                                        onClick={() => moveTopic(topicIndex, topicIndex + 1)}
+                                        disabled={topicIndex === displayedTopics.length - 1}
+                                        title={t.moveTopicDown}
+                                      >
+                                        <span className="material-symbols-outlined">arrow_downward</span>
+                                      </MdIconButton>
+                                    </>
+                                  )}
+                                  <MdIconButton onClick={() => openEditModal('topic', tp)}>
+                                    <span className="material-symbols-outlined">edit</span>
+                                  </MdIconButton>
+                                  <MdIconButton
+                                    onClick={() => handleDelete('topic', tp.id, tp.name)}
+                                    disabled={deletingId === tp.id}
+                                  >
+                                    <span className="material-symbols-outlined">delete</span>
+                                  </MdIconButton>
+                                </div>
+                              )}
                             </div>
 
                             {!isCollapsed && (
@@ -1682,7 +1778,7 @@ export default function ClassesPage() {
                                   {t.noGradableWorkNotice}
                                 </div>
                               ) : (
-                                <div className="space-y-2">
+                                <md-list className="space-y-1">
                                   {topicActs.map((act, actIndex) =>
                                     renderActivityCard(
                                       act.item,
@@ -1693,7 +1789,7 @@ export default function ClassesPage() {
                                       () => moveActivity(groupKey, topicActs, actIndex, actIndex + 1)
                                     )
                                   )}
-                                </div>
+                                </md-list>
                               )
                             )}
                           </div>
@@ -1733,7 +1829,7 @@ export default function ClassesPage() {
                       </span>
                     </div>
                     {loadingTeachers ? (
-                      <div className="py-6 text-center"><MdCircularProgress indeterminate /></div>
+                      <MdContainedLoading label={t.loadingData} sublabel={t.teachersTitle} />
                     ) : teachers.length === 0 ? (
                       <div className="p-4 rounded-xl border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs text-[var(--app-text-secondary)] flex items-center space-x-3">
                         {authStatus.user?.picture ? (
@@ -1801,6 +1897,8 @@ export default function ClassesPage() {
                     )}
                   </div>
 
+                  <MdDivider className="my-6" />
+
                   {/* Section 2: Students */}
                   <div className="space-y-4">
                     <div className="flex items-center justify-between pb-3 border-b-2" style={{ borderColor: activeCourseColor }}>
@@ -1812,7 +1910,7 @@ export default function ClassesPage() {
                       </span>
                     </div>
                     {loadingStudents ? (
-                      <div className="py-6 text-center"><MdCircularProgress indeterminate /></div>
+                      <MdContainedLoading label={t.loadingData} sublabel={t.studentsTitle} />
                     ) : students.length === 0 ? (
                       <div className="py-12 text-center text-sm text-[var(--app-text-secondary)] bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--app-border)]">
                         {t.noStudentsInClass}
@@ -2026,7 +2124,7 @@ export default function ClassesPage() {
                                     {/* Input Grade with Return checkbox */}
                                     <td className="px-4 py-3">
                                       <div className="space-y-1.5">
-                                          <MdOutlinedTextField
+                                          <MdFilledTextField
                                             type="number"
                                             min="0"
                                             max={String(selectedWorkForGrading.maxPoints && selectedWorkForGrading.maxPoints > 0 ? selectedWorkForGrading.maxPoints : 100)}
@@ -2386,7 +2484,7 @@ export default function ClassesPage() {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="sm:col-span-2">
-                        <MdOutlinedTextField
+                        <MdFilledTextField
                           label={t.className}
                           value={settingsName}
                           onInput={(e: any) => setSettingsName(e.target.value)}
@@ -2396,7 +2494,7 @@ export default function ClassesPage() {
                       </div>
 
                       <div className="sm:col-span-2">
-                        <MdOutlinedTextField
+                        <MdFilledTextField
                           type="textarea"
                           rows={3}
                           label={t.classDescription}
@@ -2407,7 +2505,7 @@ export default function ClassesPage() {
                       </div>
 
                       <div>
-                        <MdOutlinedTextField
+                        <MdFilledTextField
                           label={t.classSection}
                           value={settingsSection}
                           onInput={(e: any) => setSettingsSection(e.target.value)}
@@ -2433,7 +2531,7 @@ export default function ClassesPage() {
                         </md-outlined-select>
 
                         {selectedLevelOption === 'CUSTOM' && (
-                          <MdOutlinedTextField
+                          <MdFilledTextField
                             label={t.customLevelLabel}
                             value={customLevelText}
                             onInput={(e: any) => setCustomLevelText(e.target.value)}
@@ -2443,7 +2541,7 @@ export default function ClassesPage() {
                       </div>
 
                       <div>
-                        <MdOutlinedTextField
+                        <MdFilledTextField
                           label={t.classSubject}
                           value={settingsSubject}
                           onInput={(e: any) => setSettingsSubject(e.target.value)}
@@ -2452,7 +2550,7 @@ export default function ClassesPage() {
                       </div>
 
                       <div>
-                        <MdOutlinedTextField
+                        <MdFilledTextField
                           label={t.classRoom}
                           supportingText={t.roomMeetHint}
                           value={settingsRoom}
@@ -2679,7 +2777,7 @@ export default function ClassesPage() {
                         {gradeCategories.map((cat, idx) => (
                           <div key={idx} className="flex items-center space-x-2">
                             <div className="flex-1">
-                              <MdOutlinedTextField
+                              <MdFilledTextField
                                 label={t.gradeCategoryName}
                                 value={cat.name}
                                 onInput={(e: any) => {
@@ -2691,7 +2789,7 @@ export default function ClassesPage() {
                               />
                             </div>
                             <div className="w-28">
-                              <MdOutlinedTextField
+                              <MdFilledTextField
                                 type="number"
                                 min="0"
                                 max="100"
@@ -2785,7 +2883,7 @@ export default function ClassesPage() {
 
               {/* Title Input */}
               <div>
-                <MdOutlinedTextField
+                <MdFilledTextField
                   label={t.titleLabel}
                   required
                   value={formTitle}
@@ -2798,7 +2896,7 @@ export default function ClassesPage() {
               {/* Description */}
               {createModalType !== 'TOPIC' && (
                 <div>
-                  <MdOutlinedTextField
+                  <MdFilledTextField
                     type="textarea"
                     rows={3}
                     label={t.descLabel}
@@ -2815,7 +2913,7 @@ export default function ClassesPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {createModalType !== 'MATERIAL' && (
                     <div>
-                      <MdOutlinedTextField
+                      <MdFilledTextField
                         type="number"
                         min="0"
                         max="1000"
@@ -2843,6 +2941,53 @@ export default function ClassesPage() {
                         </md-select-option>
                       ))}
                     </md-outlined-select>
+                  </div>
+                </div>
+              )}
+
+              {/* MD3 Date & Time Pickers for Assignments and Questions */}
+              {createModalType !== 'TOPIC' && createModalType !== 'MATERIAL' && (
+                <div className="p-3.5 rounded-2xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] space-y-3">
+                  <div className="flex items-center space-x-2 text-xs font-bold text-[var(--app-title)]">
+                    <span className="material-symbols-outlined text-base">schedule</span>
+                    <span>{lang === 'vi' ? 'Hạn nộp bài tập (MD3 Date & Time)' : 'Due Date & Time'}</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-medium text-[var(--app-text-secondary)] mb-1">
+                        {lang === 'vi' ? 'Ngày hạn nộp' : 'Due Date'}
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setShowDatePickerModal(true)}
+                        className="w-full flex items-center justify-between px-3 py-2 rounded-xl border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs text-[var(--app-text-primary)] hover:border-[var(--app-primary)] transition-colors"
+                      >
+                        <span className="font-semibold truncate">
+                          {formDueDate
+                            ? `${formDueDate.day}/${formDueDate.month}/${formDueDate.year}`
+                            : (lang === 'vi' ? 'Không có hạn nộp' : 'No due date')}
+                        </span>
+                        <span className="material-symbols-outlined text-base text-[var(--app-icon)]">calendar_month</span>
+                      </button>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-medium text-[var(--app-text-secondary)] mb-1">
+                        {lang === 'vi' ? 'Giờ hạn nộp (Mặt số)' : 'Due Time (Clock Dial)'}
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setShowTimePickerModal(true)}
+                        className="w-full flex items-center justify-between px-3 py-2 rounded-xl border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs text-[var(--app-text-primary)] hover:border-[var(--app-primary)] transition-colors"
+                      >
+                        <span className="font-semibold truncate">
+                          {formDueTime
+                            ? `${String(formDueTime.hours).padStart(2, '0')}:${String(formDueTime.minutes).padStart(2, '0')}`
+                            : (lang === 'vi' ? '23:59 (Mặc định)' : '23:59 (Default)')}
+                        </span>
+                        <span className="material-symbols-outlined text-base text-[var(--app-icon)]">schedule</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -2888,7 +3033,7 @@ export default function ClassesPage() {
                       {formChoices.map((choice, idx) => (
                         <div key={idx} className="flex items-center space-x-2">
                           <div className="flex-1">
-                            <MdOutlinedTextField
+                            <MdFilledTextField
                               value={choice}
                               onInput={(e: any) => {
                                 const updated = [...formChoices];
@@ -2922,7 +3067,7 @@ export default function ClassesPage() {
               {/* Link Attachment for Quiz & Material */}
               {(createModalType === 'QUIZ' || createModalType === 'MATERIAL') && (
                 <div>
-                  <MdOutlinedTextField
+                  <MdFilledTextField
                     type="url"
                     label={t.linkAttachmentLabel}
                     value={formLink}
@@ -2967,7 +3112,7 @@ export default function ClassesPage() {
 
             <form onSubmit={handleEditSubmit} className="space-y-4">
               <div>
-                <MdOutlinedTextField
+                <MdFilledTextField
                   label={t.titleLabel}
                   required
                   value={formTitle}
@@ -2978,7 +3123,7 @@ export default function ClassesPage() {
 
               {editingItem.type !== 'topic' && (
                 <div>
-                  <MdOutlinedTextField
+                  <MdFilledTextField
                     type="textarea"
                     rows={3}
                     label={t.descLabel}
@@ -2993,7 +3138,7 @@ export default function ClassesPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {editingItem.type !== 'material' && (
                     <div>
-                      <MdOutlinedTextField
+                      <MdFilledTextField
                         type="number"
                         min="0"
                         max="1000"
@@ -3022,6 +3167,46 @@ export default function ClassesPage() {
                       ))}
                     </md-outlined-select>
                   </div>
+
+                  {editingItem.type !== 'material' && (
+                    <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-[11px] font-medium text-[var(--app-text-secondary)] mb-1">
+                          {lang === 'vi' ? 'Hạn nộp bài' : 'Due Date'}
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setShowDatePickerModal(true)}
+                          className="w-full flex items-center justify-between px-3 py-2 rounded-xl border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs text-[var(--app-text-primary)] hover:border-[var(--app-primary)] transition-colors"
+                        >
+                          <span className="font-semibold truncate">
+                            {formDueDate
+                              ? `${formDueDate.day}/${formDueDate.month}/${formDueDate.year}`
+                              : (lang === 'vi' ? 'Không có hạn nộp' : 'No due date')}
+                          </span>
+                          <span className="material-symbols-outlined text-base text-[var(--app-icon)]">calendar_month</span>
+                        </button>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-[var(--app-text-secondary)] mb-1">
+                          {lang === 'vi' ? 'Giờ hạn nộp (Mặt số)' : 'Due Time (Clock Dial)'}
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setShowTimePickerModal(true)}
+                          className="w-full flex items-center justify-between px-3 py-2 rounded-xl border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs text-[var(--app-text-primary)] hover:border-[var(--app-primary)] transition-colors"
+                        >
+                          <span className="font-semibold truncate">
+                            {formDueTime
+                              ? `${String(formDueTime.hours).padStart(2, '0')}:${String(formDueTime.minutes).padStart(2, '0')}`
+                              : (lang === 'vi' ? 'Mặc định (23:59)' : 'Default (23:59)')}
+                          </span>
+                          <span className="material-symbols-outlined text-base text-[var(--app-icon)]">schedule</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -3061,13 +3246,13 @@ export default function ClassesPage() {
             </p>
 
             <div className="space-y-4">
-              {/* Presets from Google Classroom */}
+              {/* Presets from Database-Managed course_colors */}
               <div>
                 <label className="block text-xs font-bold mb-2 text-[var(--app-text-secondary)]">
-                  {t.presetColors}
+                  {t.presetColors} ({availableCourseColors.length})
                 </label>
                 <div className="grid grid-cols-5 gap-2.5">
-                  {PRESET_COURSE_COLORS.map((preset) => (
+                  {availableCourseColors.map((preset) => (
                     <div
                       key={preset.hex}
                       onClick={() => setCustomColorInput(preset.hex)}
@@ -3089,13 +3274,59 @@ export default function ClassesPage() {
 
               {/* Custom HEX Input */}
               <div>
-                <MdOutlinedTextField
+                <MdFilledTextField
                   label={t.customHexColor}
                   value={customColorInput}
                   onInput={(e: any) => setCustomColorInput(e.target.value)}
                   placeholder="#1967d2"
                   style={{ width: '100%' }}
                 />
+              </div>
+
+              {/* Add New Color to DB Palette Accordion */}
+              <div className="p-3 rounded-2xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-[var(--app-title)]">
+                    {lang === 'vi' ? 'Thêm màu vào bảng màu' : 'Add color to palette'}
+                  </span>
+                  <MdIconButton onClick={() => setIsAddingNewColor(!isAddingNewColor)}>
+                    <span className="material-symbols-outlined text-base">
+                      {isAddingNewColor ? 'expand_less' : 'add'}
+                    </span>
+                  </MdIconButton>
+                </div>
+
+                {isAddingNewColor && (
+                  <div className="space-y-2 pt-1">
+                    <MdFilledTextField
+                      label={lang === 'vi' ? 'Tên màu' : 'Color Name'}
+                      value={newColorName}
+                      onInput={(e: any) => setNewColorName(e.target.value)}
+                      style={{ width: '100%' }}
+                    />
+                    <div className="flex items-center space-x-2">
+                      <MdFilledTextField
+                        label={lang === 'vi' ? 'Mã HEX' : 'HEX Code'}
+                        value={newColorHex}
+                        onInput={(e: any) => setNewColorHex(e.target.value)}
+                        style={{ flex: 1 }}
+                      />
+                      <MdFilledButton
+                        onClick={async () => {
+                          if (!newColorName.trim() || !newColorHex.trim()) return;
+                          const ok = await addCourseColor(newColorName, newColorHex);
+                          if (ok) {
+                            setCustomColorInput(newColorHex);
+                            setNewColorName('');
+                            setIsAddingNewColor(false);
+                          }
+                        }}
+                      >
+                        {lang === 'vi' ? 'Lưu' : 'Save'}
+                      </MdFilledButton>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Actions */}
@@ -3108,7 +3339,11 @@ export default function ClassesPage() {
                     {t.cancel}
                   </MdTextButton>
                   <MdFilledButton
-                    onClick={() => saveCourseColor(customColorInput)}
+                    onClick={() => {
+                      saveCourseColor(customColorInput);
+                      setShowColorPickerModal(false);
+                      showSnackbar(lang === 'vi' ? 'Đã áp dụng màu chủ đề' : 'Theme color applied', 'success');
+                    }}
                     style={{ backgroundColor: customColorInput }}
                   >
                     {t.applyColor}
@@ -3117,6 +3352,38 @@ export default function ClassesPage() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* MODAL 4: MD3 DATE PICKER */}
+      {showDatePickerModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <MdDatePicker
+            value={formDueDate}
+            onChange={(val) => {
+              setFormDueDate(val);
+              setShowDatePickerModal(false);
+            }}
+            onClose={() => setShowDatePickerModal(false)}
+            title={lang === 'vi' ? 'Chọn ngày hạn nộp' : 'Select due date'}
+            lang={lang}
+          />
+        </div>
+      )}
+
+      {/* MODAL 5: MD3 TIME PICKER (DIAL) */}
+      {showTimePickerModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <MdTimePicker
+            value={formDueTime}
+            onChange={(val) => {
+              setFormDueTime(val);
+              setShowTimePickerModal(false);
+            }}
+            onClose={() => setShowTimePickerModal(false)}
+            title={lang === 'vi' ? 'Chọn giờ hạn nộp' : 'Select due time'}
+            lang={lang}
+          />
         </div>
       )}
     </div>

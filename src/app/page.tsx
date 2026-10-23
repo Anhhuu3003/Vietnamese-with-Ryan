@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
@@ -10,6 +10,7 @@ import ClassesPage from './classes/page';
 export default function HomePage() {
   const router = useRouter();
   const { authStatus, loadingAuth, t, lang, setLang, isDark, toggleTheme, errorMessage } = useApp();
+  const [selectedRole, setSelectedRole] = useState<'student' | 'teacher'>('student');
 
   useEffect(() => {
     if (authStatus.authenticated) {
@@ -89,7 +90,7 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* Alert thông báo lỗi (nếu có, ví dụ tài khoản chưa có trong Whitelist) */}
+        {/* Alert thông báo lỗi (nếu có) */}
         {errorMessage && (
           <div className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs sm:text-sm flex items-start space-x-2.5 text-left shadow-xs">
             <span className="material-symbols-outlined text-lg shrink-0 mt-0.5">error</span>
@@ -97,19 +98,52 @@ export default function HomePage() {
           </div>
         )}
 
+        {/* Tuỳ chọn vai trò: Học viên (Mặc định) / Giáo viên */}
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 p-1 rounded-2xl bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)]">
+            <button
+              type="button"
+              onClick={() => setSelectedRole('student')}
+              className={`flex items-center justify-center space-x-2 py-2.5 px-3 rounded-xl transition-all duration-200 text-xs sm:text-sm font-semibold select-none ${
+                selectedRole === 'student'
+                  ? 'bg-[var(--app-card-bg)] text-[var(--app-title)] shadow-xs border border-[var(--app-border)]'
+                  : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)]'
+              }`}
+            >
+              <span className="material-symbols-outlined text-base">school</span>
+              <span>{t.studentRole}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedRole('teacher')}
+              className={`flex items-center justify-center space-x-2 py-2.5 px-3 rounded-xl transition-all duration-200 text-xs sm:text-sm font-semibold select-none ${
+                selectedRole === 'teacher'
+                  ? 'bg-[var(--app-card-bg)] text-[var(--app-title)] shadow-xs border border-[var(--app-border)]'
+                  : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)]'
+              }`}
+            >
+              <span className="material-symbols-outlined text-base">cast_for_education</span>
+              <span>{t.teacherRole}</span>
+            </button>
+          </div>
+
+          <p className="text-[11px] text-[var(--app-text-secondary)] px-1">
+            {selectedRole === 'student' ? t.studentRoleDesc : t.teacherRoleDesc}
+          </p>
+        </div>
+
         {/* Nút bấm Đăng nhập bằng Google */}
-        <div className="pt-2">
-          <Link href="/api/auth/google" className="block no-underline">
+        <div className="pt-1">
+          <Link href={`/api/auth/google?role=${selectedRole}`} className="block no-underline">
             <MdFilledButton style={{ width: '100%', height: '48px', fontSize: '15px' }}>
               <span className="material-symbols-outlined" slot="icon">login</span>
-              <span>{t.continueWithGoogle}</span>
+              <span>
+                {selectedRole === 'student'
+                  ? (lang === 'vi' ? 'Đăng nhập Học viên bằng Google' : 'Sign in as Student with Google')
+                  : (lang === 'vi' ? 'Đăng nhập Giáo viên bằng Google' : 'Sign in as Teacher with Google')}
+              </span>
             </MdFilledButton>
           </Link>
-          <p className="text-[11px] text-[var(--app-text-secondary)] mt-3">
-            {lang === 'vi'
-              ? 'Hệ thống chỉ dành cho giáo viên được cấp quyền nội bộ.'
-              : 'Restricted to authorized internal teachers.'}
-          </p>
         </div>
       </div>
     </div>

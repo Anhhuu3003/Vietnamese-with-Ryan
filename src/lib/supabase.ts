@@ -56,7 +56,9 @@ export interface DatabaseStatus {
   connected: boolean;
   url: string;
   tables: {
-    teachers: boolean;
+    users: boolean;
+    teachers?: boolean;
+    course_colors?: boolean;
     template_courses?: boolean;
     template_topics?: boolean;
     template_activities?: boolean;
@@ -67,6 +69,19 @@ export interface DatabaseStatus {
 }
 
 /**
+ * Resolves whether the active database table is named 'users' or 'teachers' (fallback)
+ */
+export async function getUsersTableName(client: any): Promise<'users' | 'teachers'> {
+  try {
+    const { error } = await client.from('users').select('id').limit(1);
+    if (!error || error.code !== 'PGRST205') {
+      return 'users';
+    }
+  } catch {}
+  return 'teachers';
+}
+
+/**
  * Checks connectivity and verifies whether the expected schema tables exist
  */
 export async function checkDatabaseHealth(): Promise<DatabaseStatus> {
@@ -74,7 +89,7 @@ export async function checkDatabaseHealth(): Promise<DatabaseStatus> {
     connected: false,
     url: getSupabaseUrl(),
     tables: {
-      teachers: false,
+      users: false,
     },
     missingTables: [],
     allTablesReady: false,
@@ -86,19 +101,24 @@ export async function checkDatabaseHealth(): Promise<DatabaseStatus> {
     return status;
   }
 
-  // Required core tables
-  const coreTables = ['teachers'] as const;
-
   try {
-    for (const tbl of coreTables) {
-      const { error } = await client.from(tbl).select('*').limit(1);
-      if (!error || error.code !== 'PGRST205') {
-        status.tables[tbl] = true;
-      } else {
-        status.tables[tbl] = false;
-        status.missingTables.push(tbl);
-      }
+    const activeUserTable = await getUsersTableName(client);
+    const { error: userErr } = await client.from(activeUserTable).select('id').limit(1);
+    if (!userErr) {
+      status.tables.users = true;
+    } else {
+      status.tables.users = false;
+      status.missingTables.push('users');
     }
+
+    const { error: colorErr } = await client.from('course_colors').select('id').limit(1);
+    if (!colorErr) {
+      status.tables.course_colors = true;
+    } else {
+      status.tables.course_colors = false;
+      status.missingTables.push('course_colors');
+    }
+
     status.connected = true;
     status.allTablesReady = status.missingTables.length === 0;
   } catch (err: any) {

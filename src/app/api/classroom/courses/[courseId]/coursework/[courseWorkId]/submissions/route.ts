@@ -17,10 +17,12 @@ export async function GET(
     const { courseId, courseWorkId } = params;
     const auth = await getAuthenticatedClient(session);
 
-    // Fetch both submissions and student roster to join them
+    const isStudent = session.role === 'student';
+
+    // If student, query only their own submission to prevent 403 Forbidden from Google Classroom API
     const [submissions, students] = await Promise.all([
-      getCourseWorkSubmissions(auth, courseId, courseWorkId),
-      getCourseStudents(auth, courseId).catch(() => []),
+      getCourseWorkSubmissions(auth, courseId, courseWorkId, isStudent ? 'me' : undefined),
+      isStudent ? [] : getCourseStudents(auth, courseId).catch(() => []),
     ]);
 
     const studentMap = new Map(students.map((s) => [s.id, s]));
@@ -29,9 +31,9 @@ export async function GET(
       const student = studentMap.get(sub.userId);
       return {
         ...sub,
-        studentName: student?.fullName || 'Học sinh',
-        studentEmail: student?.email || null,
-        studentPhoto: student?.photoUrl || null,
+        studentName: isStudent ? session.name : (student?.fullName || 'Học sinh'),
+        studentEmail: isStudent ? session.email : (student?.email || null),
+        studentPhoto: isStudent ? (session.picture || null) : (student?.photoUrl || null),
       };
     });
 

@@ -127,6 +127,35 @@ export async function getTeacherCourses(auth: OAuth2Client): Promise<ClassroomCo
   }));
 }
 
+export async function getStudentCourses(auth: OAuth2Client): Promise<ClassroomCourse[]> {
+  const classroom = getClassroomClient(auth);
+  const response = await classroom.courses.list({
+    studentId: 'me',
+    courseStates: ['ACTIVE'],
+  });
+
+  const courses = response.data.courses || [];
+  return courses.map((c) => ({
+    id: c.id || '',
+    name: c.name || 'Chưa đặt tên',
+    section: c.section || null,
+    descriptionHeading: c.descriptionHeading || null,
+    room: c.room || null,
+    enrollmentCode: c.enrollmentCode || null,
+    alternateLink: c.alternateLink || null,
+    courseState: c.courseState || 'ACTIVE',
+    calendarId: c.calendarId || null,
+    description: c.description || null,
+    teacherFolder: c.teacherFolder
+      ? {
+          id: c.teacherFolder.id || null,
+          title: c.teacherFolder.title || null,
+          alternateLink: c.teacherFolder.alternateLink || null,
+        }
+      : null,
+  }));
+}
+
 export async function createNewCourse(
   auth: OAuth2Client,
   courseData: {
@@ -424,6 +453,8 @@ export async function createCourseWorkItem(
     topicId?: string;
     choices?: string[];
     link?: string;
+    dueDate?: { year: number; month: number; day: number };
+    dueTime?: { hours?: number; minutes?: number };
   }
 ): Promise<ClassroomCourseWork> {
   const classroom = getClassroomClient(auth);
@@ -450,6 +481,20 @@ export async function createCourseWorkItem(
     };
   }
 
+  if (params.dueDate) {
+    requestBody.dueDate = {
+      year: params.dueDate.year,
+      month: params.dueDate.month,
+      day: params.dueDate.day,
+    };
+    if (params.dueTime) {
+      requestBody.dueTime = {
+        hours: params.dueTime.hours,
+        minutes: params.dueTime.minutes,
+      };
+    }
+  }
+
   const response = await classroom.courses.courseWork.create({
     courseId,
     requestBody,
@@ -468,6 +513,8 @@ export async function createCourseWorkItem(
     alternateLink: w.alternateLink || null,
     creationTime: w.creationTime || null,
     updateTime: w.updateTime || null,
+    dueDate: (w.dueDate as any) || (params.dueDate as any) || null,
+    dueTime: (w.dueTime as any) || (params.dueTime as any) || null,
     multipleChoiceQuestion: (w.multipleChoiceQuestion as any) || null,
   };
 }
@@ -481,6 +528,8 @@ export async function updateCourseWorkItem(
     description?: string;
     maxPoints?: number;
     topicId?: string | null;
+    dueDate?: { year: number; month: number; day: number } | null;
+    dueTime?: { hours?: number; minutes?: number } | null;
   }
 ): Promise<ClassroomCourseWork> {
   const classroom = getClassroomClient(auth);
@@ -489,16 +538,27 @@ export async function updateCourseWorkItem(
     updateMaskParts.push('topicId');
   }
 
+  const requestBody: any = {
+    title: params.title.trim(),
+    description: params.description || '',
+    maxPoints: params.maxPoints ?? 100,
+    topicId: params.topicId || '',
+  };
+
+  if (params.dueDate !== undefined) {
+    updateMaskParts.push('dueDate');
+    requestBody.dueDate = params.dueDate;
+  }
+  if (params.dueTime !== undefined) {
+    updateMaskParts.push('dueTime');
+    requestBody.dueTime = params.dueTime;
+  }
+
   const response = await classroom.courses.courseWork.patch({
     courseId,
     id: courseWorkId,
     updateMask: updateMaskParts.join(','),
-    requestBody: {
-      title: params.title.trim(),
-      description: params.description || '',
-      maxPoints: params.maxPoints ?? 100,
-      topicId: params.topicId || '',
-    },
+    requestBody,
   });
 
   const w = response.data;
@@ -669,13 +729,18 @@ export async function deleteMaterialItem(
 export async function getCourseWorkSubmissions(
   auth: OAuth2Client,
   courseId: string,
-  courseWorkId: string
+  courseWorkId: string,
+  userId?: string
 ): Promise<ClassroomSubmission[]> {
   const classroom = getClassroomClient(auth);
-  const response = await classroom.courses.courseWork.studentSubmissions.list({
+  const params: any = {
     courseId,
     courseWorkId,
-  });
+  };
+  if (userId) {
+    params.userId = userId;
+  }
+  const response = await classroom.courses.courseWork.studentSubmissions.list(params);
 
   const subs = response.data.studentSubmissions || [];
   return subs.map((sub) => ({

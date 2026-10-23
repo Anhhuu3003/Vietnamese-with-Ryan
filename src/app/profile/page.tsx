@@ -46,8 +46,23 @@ export default function ProfilePage() {
   const user = authStatus.user;
 
   return (
-    <div className="w-full px-4 sm:px-6 lg:px-8 py-8">
-      <div className="max-w-2xl mx-auto space-y-6">
+    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex-1 flex flex-col">
+      {/* Unified Page Header Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[var(--app-border)] mb-6 sm:mb-8">
+        <div className="space-y-1">
+          <div className="flex items-center space-x-2.5">
+            <span className="material-symbols-outlined text-2xl sm:text-3xl text-[var(--app-primary)]">account_circle</span>
+            <h1 className="md-typescale-headline-small sm:md-typescale-headline-medium font-bold text-[var(--app-title)]">
+              {t.menuProfile}
+            </h1>
+          </div>
+          <p className="md-typescale-body-small text-[var(--app-text-secondary)]">
+            {lang === 'vi' ? 'Thông tin tài khoản giáo viên và quyền hạn truy cập' : 'Teacher account information and permissions'}
+          </p>
+        </div>
+      </div>
+
+      <div className="max-w-2xl mx-auto w-full space-y-6">
         <div className="p-6 sm:p-8 rounded-3xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-sm space-y-6">
           {/* Header Profile Info */}
           <div className="flex flex-col sm:flex-row items-center sm:items-start space-y-4 sm:space-y-0 sm:space-x-5 text-center sm:text-left">
@@ -73,7 +88,13 @@ export default function ProfilePage() {
                 </span>
                 <span className="inline-flex items-center space-x-1 px-3 py-1 rounded-full text-xs font-semibold bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/30">
                   <span className="material-symbols-outlined text-sm">badge</span>
-                  <span>{user.role === 'admin' ? (lang === 'vi' ? 'Quản trị viên' : 'Administrator') : (lang === 'vi' ? 'Giáo viên nội bộ' : 'Internal Teacher')}</span>
+                  <span>
+                    {user.role === 'admin'
+                      ? (lang === 'vi' ? 'Quản trị viên' : 'Administrator')
+                      : user.role === 'teacher'
+                      ? (lang === 'vi' ? 'Giáo viên' : 'Teacher')
+                      : (lang === 'vi' ? 'Học viên' : 'Student')}
+                  </span>
                 </span>
               </div>
             </div>
