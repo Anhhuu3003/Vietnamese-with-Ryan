@@ -8,7 +8,6 @@ import {
   MdSwitch,
   MdIconButton,
   MdFilledButton,
-  MdDivider,
 } from '@/components/md3';
 
 export default function Sidebar() {
@@ -30,120 +29,105 @@ export default function Sidebar() {
   const isProfileActive = pathname.startsWith('/profile');
 
   return (
-    <aside className="hidden md:flex flex-col w-64 lg:w-72 bg-[var(--app-card-bg)] border-r border-[var(--app-border)] h-screen sticky top-0 shrink-0 z-30 transition-colors">
-      {/* Brand & Logo */}
-      <div className="p-5 border-b border-[var(--app-border)]">
+    <aside className="hidden md:flex flex-col md:w-20 lg:w-64 xl:w-72 bg-[var(--app-card-bg)] border-r border-[var(--app-border)] h-screen sticky top-0 shrink-0 z-30 transition-all duration-250">
+      {/* Brand & Logo - Centered icon on iPad, full with text on Desktop */}
+      <div className="p-4 lg:p-5 border-b border-[var(--app-border)] flex items-center md:justify-center lg:justify-start">
         <Link
           href="/classes"
           onClick={() => setSelectedCourse(null)}
-          className="flex items-center space-x-3 text-inherit no-underline hover:opacity-90 transition-opacity"
+          className="flex items-center md:space-x-0 lg:space-x-3 text-inherit no-underline hover:opacity-90 transition-opacity"
+          title="Vietnamese with Ryan"
         >
           <div className="w-10 h-10 rounded-2xl bg-[var(--md-sys-color-primary)] flex items-center justify-center text-[var(--md-sys-color-on-primary)] shadow-sm font-black text-xl flex-shrink-0">
             R
           </div>
-          <div className="min-w-0">
-            <h1 className="font-extrabold text-base lg:text-lg tracking-tight text-[var(--app-text)] leading-tight truncate">
+          <div className="min-w-0 hidden lg:block">
+            <h1 className="font-extrabold text-base lg:text-lg tracking-tight leading-tight truncate">
               Vietnamese with Ryan
             </h1>
-            <p className="text-[11px] text-[var(--app-text-secondary)] font-medium truncate mt-0.5">
-              Google Classroom Suite
-            </p>
           </div>
         </Link>
       </div>
 
-      {/* Main Navigation (MD3 Navigation Drawer Style) */}
-      <nav className="flex-1 py-4 px-3 space-y-1.5 overflow-y-auto">
+      {/* Main Navigation (MD3 Navigation Rail on iPad, Navigation Drawer on Desktop) */}
+      <nav className="flex-1 py-4 px-2 lg:px-3 space-y-2 overflow-y-auto">
         {/* Classes */}
         <Link
           href="/classes"
           onClick={() => setSelectedCourse(null)}
-          className={`flex items-center space-x-3 px-4 py-3 rounded-full text-sm font-semibold transition-all no-underline ${
+          title={t.menuClasses}
+          className={`flex items-center md:justify-center lg:justify-start lg:space-x-3 rounded-full text-sm font-semibold transition-all no-underline ${
             isClassesActive
-              ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] shadow-xs'
-              : 'text-[var(--app-text)] opacity-75 hover:opacity-100 hover:bg-[var(--md-sys-color-surface-container)]'
-          }`}
+              ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] shadow-xs'
+              : 'text-[var(--app-text-primary)] opacity-75 hover:opacity-100 hover:bg-[var(--md-sys-color-surface-container)]'
+          } md:w-12 md:h-12 md:mx-auto lg:w-full lg:h-auto lg:px-4 lg:py-3`}
         >
           <span
-            className={`material-symbols-outlined text-2xl ${
+            className={`material-symbols-outlined text-2xl flex-shrink-0 ${
               isClassesActive ? 'text-[var(--app-primary)]' : ''
             }`}
           >
             school
           </span>
-          <span className="flex-1 truncate">{t.menuClasses}</span>
+          <span className="hidden lg:inline truncate flex-1">{t.menuClasses}</span>
         </Link>
 
         {/* Template Classes */}
         <Link
           href="/template-classes"
-          className={`flex items-center space-x-3 px-4 py-3 rounded-full text-sm font-semibold transition-all no-underline ${
+          title={t.menuTemplates}
+          className={`flex items-center md:justify-center lg:justify-start lg:space-x-3 rounded-full text-sm font-semibold transition-all no-underline ${
             isTemplatesActive
-              ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] shadow-xs'
-              : 'text-[var(--app-text)] opacity-75 hover:opacity-100 hover:bg-[var(--md-sys-color-surface-container)]'
-          }`}
+              ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] shadow-xs'
+              : 'text-[var(--app-text-primary)] opacity-75 hover:opacity-100 hover:bg-[var(--md-sys-color-surface-container)]'
+          } md:w-12 md:h-12 md:mx-auto lg:w-full lg:h-auto lg:px-4 lg:py-3`}
         >
           <span
-            className={`material-symbols-outlined text-2xl ${
+            className={`material-symbols-outlined text-2xl flex-shrink-0 ${
               isTemplatesActive ? 'text-[var(--app-primary)]' : ''
             }`}
           >
             auto_stories
           </span>
-          <span className="flex-1 truncate">{t.menuTemplates}</span>
+          <span className="hidden lg:inline truncate flex-1">{t.menuTemplates}</span>
         </Link>
 
         {/* Profile */}
         <Link
           href="/profile"
-          className={`flex items-center space-x-3 px-4 py-3 rounded-full text-sm font-semibold transition-all no-underline ${
+          title={t.menuProfile}
+          className={`flex items-center md:justify-center lg:justify-start lg:space-x-3 rounded-full text-sm font-semibold transition-all no-underline ${
             isProfileActive
-              ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] shadow-xs'
-              : 'text-[var(--app-text)] opacity-75 hover:opacity-100 hover:bg-[var(--md-sys-color-surface-container)]'
-          }`}
+              ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] shadow-xs'
+              : 'text-[var(--app-text-primary)] opacity-75 hover:opacity-100 hover:bg-[var(--md-sys-color-surface-container)]'
+          } md:w-12 md:h-12 md:mx-auto lg:w-full lg:h-auto lg:px-4 lg:py-3`}
         >
           <span
-            className={`material-symbols-outlined text-2xl ${
+            className={`material-symbols-outlined text-2xl flex-shrink-0 ${
               isProfileActive ? 'text-[var(--app-primary)]' : ''
             }`}
           >
             account_circle
           </span>
-          <span className="flex-1 truncate">{t.menuProfile}</span>
+          <span className="hidden lg:inline truncate flex-1">{t.menuProfile}</span>
         </Link>
       </nav>
 
       {/* Sidebar Footer Controls: Theme, Language, Account */}
-      <div className="p-4 border-t border-[var(--app-border)] space-y-3 bg-[var(--app-card-bg)]">
-        {/* Language & Theme Row */}
-        <div className="flex items-center justify-between px-1">
-          {/* Language Switch */}
-          <div className="flex items-center space-x-1.5 px-2 py-1 rounded-full bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)]">
-            <span
-              className={`text-xs font-bold cursor-pointer transition-colors ${
-                lang === 'vi' ? 'text-[var(--app-primary)]' : 'text-[var(--app-text-secondary)] opacity-60'
-              }`}
-              onClick={() => setLang('vi')}
-            >
-              VI
-            </span>
-            <MdSwitch
-              selected={lang === 'en'}
-              onChange={(e: any) => setLang(e.target.selected ? 'en' : 'vi')}
-              title={lang === 'vi' ? 'Chuyển sang Tiếng Anh' : 'Switch to Vietnamese'}
-              style={{ transform: 'scale(0.8)' }}
-            />
-            <span
-              className={`text-xs font-bold cursor-pointer transition-colors ${
-                lang === 'en' ? 'text-[var(--app-primary)]' : 'text-[var(--app-text-secondary)] opacity-60'
-              }`}
-              onClick={() => setLang('en')}
-            >
-              EN
-            </span>
-          </div>
+      <div className="p-2 lg:p-4 border-t border-[var(--app-border)] bg-[var(--app-card-bg)]">
+        {/* Compact Mode for iPad */}
+        <div className="flex md:flex-col lg:hidden items-center justify-center space-y-3 py-1">
+          {/* Language Toggle Button */}
+          <button
+            type="button"
+            onClick={() => setLang(lang === 'vi' ? 'en' : 'vi')}
+            className="w-10 h-10 rounded-full border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] font-bold text-xs flex items-center justify-center text-[var(--app-primary)] hover:opacity-80 transition-opacity"
+            title={lang === 'vi' ? 'Chuyển sang Tiếng Anh' : 'Switch to Vietnamese'}
+          >
+            {lang.toUpperCase()}
+          </button>
 
-          {/* Theme Toggle Button */}
+          {/* Theme Toggle */}
           <MdIconButton
             onClick={toggleTheme}
             title={isDark ? t.lightMode : t.darkMode}
@@ -152,51 +136,111 @@ export default function Sidebar() {
               {isDark ? 'light_mode' : 'dark_mode'}
             </span>
           </MdIconButton>
+
+          {/* User Avatar */}
+          {!loadingAuth && authStatus.authenticated && authStatus.user && (
+            <Link href="/profile" title={authStatus.user.name} className="block no-underline">
+              {authStatus.user.picture ? (
+                <img
+                  src={authStatus.user.picture}
+                  alt={authStatus.user.name}
+                  className="w-9 h-9 rounded-full object-cover ring-2 ring-[var(--app-primary)]/30"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <div className="w-9 h-9 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center font-bold text-xs shadow-xs">
+                  {authStatus.user.name.charAt(0)}
+                </div>
+              )}
+            </Link>
+          )}
         </div>
 
-        {/* User Account / Profile Box */}
-        {!loadingAuth && (
-          <div>
-            {authStatus.authenticated && authStatus.user ? (
-              <div className="p-2.5 rounded-2xl bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)] flex items-center justify-between gap-2">
-                <Link href="/profile" className="flex items-center space-x-2.5 min-w-0 flex-1 text-inherit no-underline">
-                  {authStatus.user.picture ? (
-                    <img
-                      src={authStatus.user.picture}
-                      alt={authStatus.user.name}
-                      className="w-8 h-8 rounded-full object-cover ring-1 ring-[var(--app-border)] flex-shrink-0"
-                      referrerPolicy="no-referrer"
-                    />
-                  ) : (
-                    <div className="w-8 h-8 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center font-bold text-xs flex-shrink-0">
-                      {authStatus.user.name.charAt(0)}
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold truncate text-[var(--app-text)] leading-tight">
-                      {authStatus.user.name}
-                    </p>
-                    <p className="text-[10px] text-[var(--app-text-secondary)] truncate">
-                      {authStatus.user.email}
-                    </p>
-                  </div>
-                </Link>
-                <MdIconButton onClick={signOut} title={t.signOut}>
-                  <span className="material-symbols-outlined text-base text-[var(--app-text-secondary)] hover:text-red-500">
-                    logout
-                  </span>
-                </MdIconButton>
-              </div>
-            ) : (
-              <Link href="/api/auth/google" className="no-underline block">
-                <MdFilledButton style={{ width: '100%' }}>
-                  <span className="material-symbols-outlined text-base" slot="icon">login</span>
-                  <span>{t.signInWithGoogle}</span>
-                </MdFilledButton>
-              </Link>
-            )}
+        {/* Full Expanded Mode for Desktop (Lg and above) */}
+        <div className="hidden lg:block space-y-3">
+          {/* Language & Theme Row */}
+          <div className="flex items-center justify-between px-1">
+            {/* Language Switch */}
+            <div className="flex items-center space-x-1.5 px-2 py-1 rounded-full bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)]">
+              <span
+                className={`text-xs font-bold cursor-pointer transition-colors ${
+                  lang === 'vi' ? 'text-[var(--app-primary)] font-extrabold' : 'text-[var(--app-text-secondary)] opacity-60'
+                }`}
+                onClick={() => setLang('vi')}
+              >
+                VI
+              </span>
+              <MdSwitch
+                selected={lang === 'en'}
+                onChange={(e: any) => setLang(e.target.selected ? 'en' : 'vi')}
+                title={lang === 'vi' ? 'Chuyển sang Tiếng Anh' : 'Switch to Vietnamese'}
+                style={{ transform: 'scale(0.8)' }}
+              />
+              <span
+                className={`text-xs font-bold cursor-pointer transition-colors ${
+                  lang === 'en' ? 'text-[var(--app-primary)] font-extrabold' : 'text-[var(--app-text-secondary)] opacity-60'
+                }`}
+                onClick={() => setLang('en')}
+              >
+                EN
+              </span>
+            </div>
+
+            {/* Theme Toggle Button */}
+            <MdIconButton
+              onClick={toggleTheme}
+              title={isDark ? t.lightMode : t.darkMode}
+            >
+              <span className="material-symbols-outlined text-xl">
+                {isDark ? 'light_mode' : 'dark_mode'}
+              </span>
+            </MdIconButton>
           </div>
-        )}
+
+          {/* User Account / Profile Box */}
+          {!loadingAuth && (
+            <div>
+              {authStatus.authenticated && authStatus.user ? (
+                <div className="p-2.5 rounded-2xl bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)] flex items-center justify-between gap-2">
+                  <Link href="/profile" className="flex items-center space-x-2.5 min-w-0 flex-1 text-inherit no-underline">
+                    {authStatus.user.picture ? (
+                      <img
+                        src={authStatus.user.picture}
+                        alt={authStatus.user.name}
+                        className="w-8 h-8 rounded-full object-cover ring-1 ring-[var(--app-border)] flex-shrink-0"
+                        referrerPolicy="no-referrer"
+                      />
+                    ) : (
+                      <div className="w-8 h-8 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center font-bold text-xs flex-shrink-0">
+                        {authStatus.user.name.charAt(0)}
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold truncate text-[var(--app-text-primary)] leading-tight">
+                        {authStatus.user.name}
+                      </p>
+                      <p className="text-[10px] text-[var(--app-text-secondary)] truncate">
+                        {authStatus.user.email}
+                      </p>
+                    </div>
+                  </Link>
+                  <MdIconButton onClick={signOut} title={t.signOut}>
+                    <span className="material-symbols-outlined text-base text-[var(--app-text-secondary)] hover:text-red-500">
+                      logout
+                    </span>
+                  </MdIconButton>
+                </div>
+              ) : (
+                <Link href="/api/auth/google" className="no-underline block">
+                  <MdFilledButton style={{ width: '100%' }}>
+                    <span className="material-symbols-outlined text-base" slot="icon">login</span>
+                    <span>{t.signInWithGoogle}</span>
+                  </MdFilledButton>
+                </Link>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </aside>
   );

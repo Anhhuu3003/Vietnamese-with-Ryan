@@ -15,6 +15,7 @@ import {
   DriveFileItem,
 } from '@/lib/google-classroom';
 import { PRESET_COURSE_COLORS } from '@/lib/i18n';
+import { isLightColor } from '@/lib/color';
 import {
   MdFilledButton,
   MdOutlinedButton,
@@ -1075,43 +1076,49 @@ export default function ClassesPage() {
                     style={{ minHeight: '270px' }}
                   >
                     {/* Card Top Banner - Google Classroom Signature Header */}
-                    <div
-                      className="p-5 text-white relative transition-all duration-300"
-                      style={{ backgroundColor: thisCourseColor }}
-                    >
-                      <div className="pr-12">
-                        <h3 className="font-bold text-lg leading-snug line-clamp-2 group-hover:underline">
-                          {course.name}
-                        </h3>
-                        <p className="text-xs text-white/90 truncate mt-1">
-                          {[course.section, courseLevels[course.id], course.descriptionHeading].filter(Boolean).join(' • ')}
-                        </p>
-                      </div>
-
-                      {/* Teacher Avatar overlapping banner */}
-                      <div className="absolute right-4 -bottom-6">
-                        {authStatus.user?.picture ? (
-                          <img
-                            src={authStatus.user.picture}
-                            alt={authStatus.user.name}
-                            className="w-12 h-12 rounded-full object-cover ring-4 ring-[var(--app-card-bg)] shadow-md"
-                            referrerPolicy="no-referrer"
-                            onError={(e) => {
-                              (e.target as HTMLElement).style.display = 'none';
-                              const fallback = (e.target as HTMLElement).nextElementSibling;
-                              if (fallback) fallback.classList.remove('hidden');
-                            }}
-                          />
-                        ) : null}
+                    {(() => {
+                      const isCardLight = isLightColor(thisCourseColor);
+                      const cardTextClr = isCardLight ? '#000000' : '#ffffff';
+                      return (
                         <div
-                          className={`w-12 h-12 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] ring-4 ring-[var(--app-card-bg)] flex items-center justify-center font-bold text-base shadow-md ${
-                            authStatus.user?.picture ? 'hidden' : ''
-                          }`}
+                          className="p-5 relative transition-all duration-300"
+                          style={{ backgroundColor: thisCourseColor, color: cardTextClr }}
                         >
-                          {authStatus.user?.name.charAt(0) || 'T'}
+                          <div className="pr-12">
+                            <h3 className="font-bold text-lg leading-snug line-clamp-2 group-hover:underline" style={{ color: cardTextClr }}>
+                              {course.name}
+                            </h3>
+                            <p className="text-xs truncate mt-1" style={{ color: cardTextClr, opacity: 0.85 }}>
+                              {[course.section, courseLevels[course.id], course.descriptionHeading].filter(Boolean).join(' • ')}
+                            </p>
+                          </div>
+
+                          {/* Teacher Avatar overlapping banner */}
+                          <div className="absolute right-4 -bottom-6">
+                            {authStatus.user?.picture ? (
+                              <img
+                                src={authStatus.user.picture}
+                                alt={authStatus.user.name}
+                                className="w-12 h-12 rounded-full object-cover ring-4 ring-[var(--app-card-bg)] shadow-md"
+                                referrerPolicy="no-referrer"
+                                onError={(e) => {
+                                  (e.target as HTMLElement).style.display = 'none';
+                                  const fallback = (e.target as HTMLElement).nextElementSibling;
+                                  if (fallback) fallback.classList.remove('hidden');
+                                }}
+                              />
+                            ) : null}
+                            <div
+                              className={`w-12 h-12 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] ring-4 ring-[var(--app-card-bg)] flex items-center justify-center font-bold text-base shadow-md ${
+                                authStatus.user?.picture ? 'hidden' : ''
+                              }`}
+                            >
+                              {authStatus.user?.name.charAt(0) || 'T'}
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    </div>
+                      );
+                    })()}
 
                     {/* Card Body */}
                     <div className="p-5 pt-8 flex-1 flex flex-col justify-between">
@@ -1162,51 +1169,61 @@ export default function ClassesPage() {
 
           <div className="bg-[var(--app-card-bg)] rounded-3xl border border-[var(--app-border)] shadow-sm overflow-hidden">
             {/* Course Header Banner with Dynamic Theme Color */}
-            <div
-              className="p-6 sm:p-8 text-white relative transition-colors"
-              style={{ backgroundColor: activeCourseColor }}
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">{selectedCourse.name}</h2>
-                  <p className="text-sm opacity-90 mt-1 max-w-xl">
-                    {[selectedCourse.section, courseLevels[selectedCourse.id], selectedCourse.descriptionHeading].filter(Boolean).join(' • ') || t.appSubtitle}
-                  </p>
-                </div>
+            {(() => {
+              const isBannerLight = isLightColor(activeCourseColor);
+              const bannerTextClr = isBannerLight ? '#000000' : '#ffffff';
+              const bannerBorderClr = isBannerLight ? 'rgba(0, 0, 0, 0.45)' : 'rgba(255, 255, 255, 0.45)';
+              const bannerHoverLayer = isBannerLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.2)';
+              return (
+                <div
+                  className="p-6 sm:p-8 relative transition-colors"
+                  style={{ backgroundColor: activeCourseColor, color: bannerTextClr }}
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight" style={{ color: bannerTextClr }}>
+                        {selectedCourse.name}
+                      </h2>
+                      <p className="text-sm mt-1 max-w-xl" style={{ color: bannerTextClr, opacity: 0.85 }}>
+                        {[selectedCourse.section, courseLevels[selectedCourse.id], selectedCourse.descriptionHeading].filter(Boolean).join(' • ') || t.appSubtitle}
+                      </p>
+                    </div>
 
-                <div className="flex items-center space-x-2">
-                  <MdOutlinedButton
-                    onClick={() => setShowColorPickerModal(true)}
-                    style={{
-                      '--md-outlined-button-label-text-color': '#ffffff',
-                      '--md-outlined-button-outline-color': 'rgba(255, 255, 255, 0.45)',
-                      '--md-outlined-button-hover-label-text-color': '#ffffff',
-                      '--md-outlined-button-hover-state-layer-color': 'rgba(255, 255, 255, 0.2)',
-                    } as React.CSSProperties}
-                    title={t.customizeThemeColor}
-                  >
-                    <span className="material-symbols-outlined" slot="icon">palette</span>
-                    {t.customizeThemeColor}
-                  </MdOutlinedButton>
+                    <div className="flex items-center space-x-2">
+                      <MdOutlinedButton
+                        onClick={() => setShowColorPickerModal(true)}
+                        style={{
+                          '--md-outlined-button-label-text-color': bannerTextClr,
+                          '--md-outlined-button-outline-color': bannerBorderClr,
+                          '--md-outlined-button-hover-label-text-color': bannerTextClr,
+                          '--md-outlined-button-hover-state-layer-color': bannerHoverLayer,
+                        } as React.CSSProperties}
+                        title={t.customizeThemeColor}
+                      >
+                        <span className="material-symbols-outlined" slot="icon" style={{ color: bannerTextClr }}>palette</span>
+                        <span style={{ color: bannerTextClr }}>{t.customizeThemeColor}</span>
+                      </MdOutlinedButton>
 
-                  {selectedCourse.alternateLink && (
-                    <MdOutlinedButton
-                      href={selectedCourse.alternateLink}
-                      target="_blank"
-                      style={{
-                        '--md-outlined-button-label-text-color': '#ffffff',
-                        '--md-outlined-button-outline-color': 'rgba(255, 255, 255, 0.45)',
-                        '--md-outlined-button-hover-label-text-color': '#ffffff',
-                        '--md-outlined-button-hover-state-layer-color': 'rgba(255, 255, 255, 0.2)',
-                      } as React.CSSProperties}
-                    >
-                      <span className="material-symbols-outlined" slot="icon">open_in_new</span>
-                      {t.openInClassroom}
-                    </MdOutlinedButton>
-                  )}
+                      {selectedCourse.alternateLink && (
+                        <MdOutlinedButton
+                          href={selectedCourse.alternateLink}
+                          target="_blank"
+                          style={{
+                            '--md-outlined-button-label-text-color': bannerTextClr,
+                            '--md-outlined-button-outline-color': bannerBorderClr,
+                            '--md-outlined-button-hover-label-text-color': bannerTextClr,
+                            '--md-outlined-button-hover-state-layer-color': bannerHoverLayer,
+                          } as React.CSSProperties}
+                        >
+                          <span className="material-symbols-outlined" slot="icon" style={{ color: bannerTextClr }}>open_in_new</span>
+                          <span style={{ color: bannerTextClr }}>{t.openInClassroom}</span>
+                        </MdOutlinedButton>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
+              );
+            })()}
 
             {/* Material Design 3 Tabs with Active Indicator */}
             <div className="border-b border-[var(--app-border)] px-4 overflow-x-auto">
@@ -1393,7 +1410,6 @@ export default function ClassesPage() {
                               <MdFilledButton
                                 onClick={handlePostAnnouncement}
                                 disabled={isPostingAnnouncement || (!announcementText.trim() && !announcementRef.current?.value)}
-                                style={{ backgroundColor: activeCourseColor }}
                               >
                                 <span className="material-symbols-outlined" slot="icon">send</span>
                                 {isPostingAnnouncement ? t.saving : t.postBtn}
@@ -1531,7 +1547,6 @@ export default function ClassesPage() {
                       <div className="relative">
                         <MdFilledButton
                           onClick={() => setShowCreateMenu(!showCreateMenu)}
-                          style={{ backgroundColor: activeCourseColor }}
                         >
                           <span className="material-symbols-outlined" slot="icon">add</span>
                           {t.createActivityBtn}
@@ -1692,7 +1707,6 @@ export default function ClassesPage() {
                           <div className="mt-4">
                             <MdFilledButton
                               onClick={() => openCreateModal('ASSIGNMENT')}
-                              style={{ backgroundColor: activeCourseColor }}
                             >
                               <span className="material-symbols-outlined" slot="icon">add</span>
                               {t.createNow}
@@ -2048,7 +2062,6 @@ export default function ClassesPage() {
                                       <MdFilledButton
                                         onClick={() => handleSyncGrade(sub)}
                                         disabled={isSyncing}
-                                        style={{ backgroundColor: activeCourseColor }}
                                       >
                                         <span className="material-symbols-outlined" slot="icon">
                                           {isSyncing ? 'sync' : 'send'}
@@ -2099,7 +2112,6 @@ export default function ClassesPage() {
                       <MdFilledButton
                         href={selectedCourse.calendarId ? `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(selectedCourse.calendarId)}` : 'https://calendar.google.com'}
                         target="_blank"
-                        style={{ backgroundColor: activeCourseColor }}
                       >
                         <span className="material-symbols-outlined" slot="icon">event</span>
                         {t.openGoogleCalendar}
@@ -2153,7 +2165,7 @@ export default function ClassesPage() {
                               <span
                                 className={`w-6 h-6 rounded-full flex items-center justify-center font-semibold text-xs ${
                                   d.isToday
-                                    ? 'bg-[var(--app-primary)] text-white shadow-xs'
+                                    ? 'bg-[var(--app-primary)] text-white dark:text-black shadow-xs'
                                     : 'text-[var(--app-text-primary)]'
                                 }`}
                               >
@@ -2161,7 +2173,7 @@ export default function ClassesPage() {
                               </span>
                               {dayEvents.length > 0 && (
                                 <span
-                                  className="px-1.5 py-0.2 rounded-full text-[10px] font-bold text-white"
+                                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${isLightColor(activeCourseColor) ? 'text-black' : 'text-white'}`}
                                   style={{ backgroundColor: activeCourseColor }}
                                 >
                                   {dayEvents.length}
@@ -2173,7 +2185,7 @@ export default function ClassesPage() {
                               {dayEvents.slice(0, 2).map((ev) => (
                                 <div
                                   key={ev.id}
-                                  className="text-[10px] truncate px-1.5 py-0.5 rounded font-medium text-white shadow-2xs"
+                                  className={`text-[10px] truncate px-1.5 py-0.5 rounded font-medium shadow-2xs ${isLightColor(activeCourseColor) ? 'text-black' : 'text-white'}`}
                                   style={{ backgroundColor: activeCourseColor }}
                                   title={ev.title}
                                 >
@@ -2271,7 +2283,6 @@ export default function ClassesPage() {
                       <MdFilledButton
                         href={selectedCourse.teacherFolder.alternateLink}
                         target="_blank"
-                        style={{ backgroundColor: activeCourseColor }}
                       >
                         <span className="material-symbols-outlined" slot="icon">cloud_download</span>
                         {t.openInGoogleDrive}
@@ -2365,7 +2376,6 @@ export default function ClassesPage() {
                       <MdFilledButton
                         onClick={handleSaveClassDetails}
                         disabled={isSavingSettings}
-                        style={{ backgroundColor: activeCourseColor }}
                       >
                         <span className="material-symbols-outlined" slot="icon">
                           {isSavingSettings ? 'sync' : 'save'}
@@ -2594,7 +2604,6 @@ export default function ClassesPage() {
                       </div>
                       <MdFilledButton
                         onClick={handleSaveGradingSettings}
-                        style={{ backgroundColor: activeCourseColor }}
                       >
                         <span className="material-symbols-outlined" slot="icon">save</span>
                         {t.saveSettings}
@@ -2933,7 +2942,6 @@ export default function ClassesPage() {
                   type="submit"
                   onClick={handleCreateSubmit}
                   disabled={isSubmitting}
-                  style={{ backgroundColor: activeCourseColor }}
                 >
                   {isSubmitting ? t.creating : t.createNow}
                 </MdFilledButton>
@@ -3025,7 +3033,6 @@ export default function ClassesPage() {
                   type="submit"
                   onClick={handleEditSubmit}
                   disabled={isSubmitting}
-                  style={{ backgroundColor: activeCourseColor }}
                 >
                   {isSubmitting ? t.saving : t.saveChanges}
                 </MdFilledButton>

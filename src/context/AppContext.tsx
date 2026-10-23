@@ -79,10 +79,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Active theme color for selected course
   const activeCourseColor = useMemo(() => {
-    if (!selectedCourse) return '#ab2124';
+    if (!selectedCourse) return isDark ? '#ffc000' : '#ab2124';
     if (courseColors[selectedCourse.id]) return courseColors[selectedCourse.id];
-    return '#ab2124';
-  }, [selectedCourse, courseColors]);
+    return isDark ? '#ffc000' : '#ab2124';
+  }, [selectedCourse, courseColors, isDark]);
 
   // Load initial settings from localStorage & URL
   useEffect(() => {

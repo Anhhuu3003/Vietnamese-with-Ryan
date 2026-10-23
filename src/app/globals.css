@@ -3,29 +3,37 @@
 @tailwind utilities;
 
 :root {
+  /* Brand Constants */
+  --brand-red: #ab2124;
+  --brand-yellow: #ffc000;
+
+  /* LIGHT MODE THEME TOKENS */
+  --app-bg: #ffffff;                       /* Pure White background (no pink) */
+  --app-card-bg: #ffffff;                  /* Clean White card */
+  --app-card-surface: #f8fafc;            /* Subtle light container */
+  --app-title: #ab2124;                    /* Titles / Headings: Brand Red */
+  --app-icon: #ab2124;                     /* Primary Brand Icons: Brand Red */
+  --app-text-primary: #111827;             /* Content / Body: Crisp Black */
+  --app-text-secondary: #4b5563;           /* Secondary / Supporting: Medium Gray */
+  --app-border: #e5e7eb;                   /* Clean light border */
+
   /* MD3 Light Mode Colors - Main Brand: #ab2124 */
   --md-sys-color-primary: #ab2124;
-  --md-sys-color-on-primary: #ffffff;
-  --md-sys-color-primary-container: #ffdad6;
-  --md-sys-color-on-primary-container: #410002;
-  --md-sys-color-secondary: #775653;
+  --md-sys-color-on-primary: #ffffff;      /* White text/icon on Red button */
+  --md-sys-color-primary-container: #fee2e2;
+  --md-sys-color-on-primary-container: #ab2124;
+  --md-sys-color-secondary: #5f6368;
   --md-sys-color-on-secondary: #ffffff;
-  --md-sys-color-surface: #fff8f7;
-  --md-sys-color-on-surface: #221919;
-  --md-sys-color-surface-container-low: #fef1f0;
-  --md-sys-color-surface-container: #f8ebe9;
-  --md-sys-color-surface-container-high: #f2e5e4;
-  --md-sys-color-surface-container-highest: #ecdfde;
-  --md-sys-color-outline: #857371;
-  --md-sys-color-outline-variant: #d8c2bf;
-  --md-sys-color-background: #fff8f7;
-  --md-sys-color-on-background: #221919;
-
-  --app-bg: #fdf5f4;
-  --app-card-bg: #ffffff;
-  --app-text-primary: #1e1b1b;
-  --app-text-secondary: #574e4d;
-  --app-border: #e6dad8;
+  --md-sys-color-surface: #ffffff;
+  --md-sys-color-on-surface: #111827;
+  --md-sys-color-surface-container-low: #f9fafb;
+  --md-sys-color-surface-container: #f3f4f6;
+  --md-sys-color-surface-container-high: #e5e7eb;
+  --md-sys-color-surface-container-highest: #d1d5db;
+  --md-sys-color-outline: #9ca3af;
+  --md-sys-color-outline-variant: #e5e7eb;
+  --md-sys-color-background: #ffffff;
+  --md-sys-color-on-background: #111827;
 
   /* MD3 Typography Tokens for Google Sans */
   --md-ref-typeface-brand: 'Google Sans', sans-serif;
@@ -33,33 +41,33 @@
 }
 
 .dark {
+  /* DARK MODE THEME TOKENS - Deeper rich black as requested */
+  --app-bg: #090a0c;                       /* Deeper Dark Mode Background */
+  --app-card-bg: #121316;                  /* Deep Dark Card */
+  --app-card-surface: #17181d;            /* Elevated surface */
+  --app-title: #ffc000;                    /* Titles / Headings: Brand Yellow */
+  --app-icon: #ffc000;                     /* Primary Brand Icons: Brand Yellow */
+  --app-text-primary: #ffffff;             /* Content / Body: Pure White */
+  --app-text-secondary: #9ca3af;           /* Secondary / Supporting: Light Gray */
+  --app-border: #23252c;                   /* Refined dark border */
+
   /* MD3 Dark Mode Colors - Main Brand: #ffc000 */
   --md-sys-color-primary: #ffc000;
-  --md-sys-color-on-primary: #412d00;
-  --md-sys-color-primary-container: #5c4300;
+  --md-sys-color-on-primary: #000000;      /* Black text/icon on Yellow button */
+  --md-sys-color-primary-container: #332600;
   --md-sys-color-on-primary-container: #ffdea2;
-  --md-sys-color-secondary: #d6c3af;
-  --md-sys-color-on-secondary: #3b2e1e;
-  --md-sys-color-surface: #141211;
-  --md-sys-color-on-surface: #eae0df;
-  --md-sys-color-surface-container-low: #1d1b1a;
-  --md-sys-color-surface-container: #211f1e;
-  --md-sys-color-surface-container-high: #2c2928;
-  --md-sys-color-surface-container-highest: #373433;
-  --md-sys-color-outline: #9e8c7b;
-  --md-sys-color-outline-variant: #504437;
-  --md-sys-color-background: #141211;
-  --md-sys-color-on-background: #eae0df;
-
-  --app-bg: #141211;
-  --app-card-bg: #1e1b1a;
-  --app-text-primary: #f2e9e8;
-  --app-text-secondary: #a89d9c;
-  --app-border: #363231;
-
-  /* MD3 Typography Tokens for Google Sans */
-  --md-ref-typeface-brand: 'Google Sans', sans-serif;
-  --md-ref-typeface-plain: 'Google Sans Text', 'Google Sans', sans-serif;
+  --md-sys-color-secondary: #9ca3af;
+  --md-sys-color-on-secondary: #000000;
+  --md-sys-color-surface: #0e0f12;
+  --md-sys-color-on-surface: #ffffff;
+  --md-sys-color-surface-container-low: #141519;
+  --md-sys-color-surface-container: #1b1c21;
+  --md-sys-color-surface-container-high: #23252c;
+  --md-sys-color-surface-container-highest: #2c2f38;
+  --md-sys-color-outline: #71757e;
+  --md-sys-color-outline-variant: #282a32;
+  --md-sys-color-background: #090a0c;
+  --md-sys-color-on-background: #ffffff;
 }
 
 body {
@@ -67,6 +75,15 @@ body {
   background-color: var(--app-bg);
   color: var(--app-text-primary);
   transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+/* Titles and Headings follow Brand Color Theme */
+h1:not([class*="text-"]),
+h2:not([class*="text-"]),
+h3:not([class*="text-"]),
+h4:not([class*="text-"]),
+.app-title {
+  color: var(--app-title);
 }
 
 /* Ensure Google Sans applies to all custom elements, inputs, headings, etc. */
@@ -161,21 +178,70 @@ md-outlined-icon-button .material-symbols-outlined {
   vertical-align: middle !important;
 }
 
-/* Custom styles for MD3 Web Components */
-md-filled-button,
-md-outlined-button,
-md-text-button,
-md-icon-button,
-md-filled-text-field,
-md-outlined-text-field,
-md-filter-chip,
-md-tabs,
-md-dialog {
-  --md-filled-button-container-color: var(--md-sys-color-primary);
-  --md-filled-button-label-text-color: var(--md-sys-color-on-primary);
-  --md-outlined-button-outline-color: var(--md-sys-color-outline);
-  --md-outlined-button-label-text-color: var(--md-sys-color-primary);
-  --md-text-button-label-text-color: var(--md-sys-color-primary);
+/* Filled Button Colors according to Theme */
+:root:not(.dark) md-filled-button,
+:root:not(.dark) .md-filled-button {
+  --md-filled-button-container-color: #ab2124;
+  --md-filled-button-label-text-color: #ffffff !important;
+}
+:root:not(.dark) md-filled-button [slot="icon"],
+:root:not(.dark) .md-filled-button [slot="icon"] {
+  color: #ffffff !important;
+}
+
+.dark md-filled-button,
+.dark .md-filled-button {
+  --md-filled-button-container-color: #ffc000;
+  --md-filled-button-label-text-color: #000000 !important;
+}
+.dark md-filled-button [slot="icon"],
+.dark .md-filled-button [slot="icon"] {
+  color: #000000 !important;
+}
+
+/* Outlined and Text Button Colors according to Theme */
+:root:not(.dark) md-outlined-button,
+:root:not(.dark) .md-outlined-button {
+  --md-outlined-button-outline-color: #ab2124;
+  --md-outlined-button-label-text-color: #ab2124;
+}
+:root:not(.dark) md-outlined-button [slot="icon"] {
+  color: #ab2124;
+}
+:root:not(.dark) md-text-button,
+:root:not(.dark) .md-text-button {
+  --md-text-button-label-text-color: #ab2124;
+}
+:root:not(.dark) md-text-button [slot="icon"] {
+  color: #ab2124;
+}
+
+.dark md-outlined-button,
+.dark .md-outlined-button {
+  --md-outlined-button-outline-color: #ffc000;
+  --md-outlined-button-label-text-color: #ffc000;
+}
+.dark md-outlined-button [slot="icon"] {
+  color: #ffc000;
+}
+.dark md-text-button,
+.dark .md-text-button {
+  --md-text-button-label-text-color: #ffc000;
+}
+.dark md-text-button [slot="icon"] {
+  color: #ffc000;
+}
+
+/* Primary Tabs Styling */
+:root:not(.dark) md-primary-tab {
+  --md-primary-tab-active-indicator-color: #ab2124;
+  --md-primary-tab-active-label-text-color: #ab2124;
+  --md-primary-tab-active-icon-color: #ab2124;
+}
+.dark md-primary-tab {
+  --md-primary-tab-active-indicator-color: #ffc000;
+  --md-primary-tab-active-label-text-color: #ffc000;
+  --md-primary-tab-active-icon-color: #ffc000;
 }
 
 /* Scrollbar polish */

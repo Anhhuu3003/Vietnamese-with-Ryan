@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import { PRESET_COURSE_COLORS } from '@/lib/i18n';
+import { isLightColor } from '@/lib/color';
 import {
   MdFilledButton,
   MdOutlinedButton,
@@ -214,23 +215,30 @@ export default function TemplateClassesPage() {
                 key={tmpl.id}
                 className="rounded-3xl border border-[var(--app-border)] bg-[var(--app-card-bg)] overflow-hidden shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between"
               >
-                <div
-                  className="p-5 text-white"
-                  style={{ backgroundColor: tmpl.theme_color || '#ab2124' }}
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-black/20 uppercase font-bold">
-                      {tmpl.code || 'TEMPLATE'}
-                    </span>
-                    <span className="text-xs font-semibold">
-                      {topicCount} topics • {actCount} activities
-                    </span>
-                  </div>
-                  <h3 className="font-bold text-lg">{tmpl.title}</h3>
-                  {tmpl.section && (
-                    <p className="text-xs text-white/90 mt-0.5">{tmpl.section}</p>
-                  )}
-                </div>
+                {(() => {
+                  const cardColor = tmpl.theme_color || '#ab2124';
+                  const isLight = isLightColor(cardColor);
+                  const textColor = isLight ? '#000000' : '#ffffff';
+                  return (
+                    <div
+                      className="p-5"
+                      style={{ backgroundColor: cardColor, color: textColor }}
+                    >
+                      <div className="flex items-center justify-between mb-2">
+                        <span className={`text-[11px] font-mono px-2 py-0.5 rounded-full uppercase font-bold ${isLight ? 'bg-black/10 text-black' : 'bg-black/20 text-white'}`}>
+                          {tmpl.code || 'TEMPLATE'}
+                        </span>
+                        <span className="text-xs font-semibold" style={{ color: textColor }}>
+                          {topicCount} topics • {actCount} activities
+                        </span>
+                      </div>
+                      <h3 className="font-bold text-lg" style={{ color: textColor }}>{tmpl.title}</h3>
+                      {tmpl.section && (
+                        <p className="text-xs mt-0.5" style={{ color: textColor, opacity: 0.85 }}>{tmpl.section}</p>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <div className="p-5 flex-1 space-y-3">
                   {tmpl.description ? (
@@ -248,7 +256,6 @@ export default function TemplateClassesPage() {
                   <MdFilledButton
                     onClick={() => handleDeployTemplate(tmpl.id)}
                     disabled={isDeploying}
-                    style={{ backgroundColor: tmpl.theme_color || '#ab2124' }}
                   >
                     <span className="material-symbols-outlined" slot="icon">
                       {isDeploying ? 'sync' : 'rocket_launch'}
