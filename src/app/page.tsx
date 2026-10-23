@@ -17,16 +17,13 @@ export default function HomePage() {
     }
   }, [authStatus.authenticated, router]);
 
-  if (loadingAuth) {
+  // When authenticated, show a clean spinner while redirecting to /classes
+  if (authStatus.authenticated) {
     return (
       <div className="flex-1 flex items-center justify-center py-20">
-        <MdCircularProgress indeterminate />
+        <div className="w-8 h-8 rounded-full border-3 border-[var(--app-primary)] border-t-transparent animate-spin" />
       </div>
     );
-  }
-
-  if (authStatus.authenticated) {
-    return <ClassesPage />;
   }
 
   return (
