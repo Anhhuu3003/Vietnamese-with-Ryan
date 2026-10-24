@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { MdFilledButton, MdTextButton, MdIconButton } from '@/components/md3';
+import { formatDate } from '@/lib/date-format';
 
 export interface DatePickerValue {
   year: number;
@@ -75,10 +76,7 @@ export default function MdDatePicker({
   );
 
   const selectedDateLabel = selectedDay
-    ? new Date(selectedDay.year, selectedDay.month - 1, selectedDay.day).toLocaleDateString(
-        lang === 'vi' ? 'vi-VN' : 'en-US',
-        { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }
-      )
+    ? formatDate(selectedDay)
     : lang === 'vi'
     ? 'Chưa chọn ngày'
     : 'No date selected';

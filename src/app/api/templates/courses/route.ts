@@ -12,15 +12,15 @@ export async function GET() {
     }
 
     const { data: templates, error } = await supabase
-      .from('template_courses')
+      .from('template_classes')
       .select('*, created_by_user:users(id, name, email, avatar_url), template_topics(*), template_activities(*)')
       .order('created_at', { ascending: false });
 
     if (error) {
-      console.warn('Fetch template courses error:', error);
+      console.warn('Fetch template classes error:', error);
       // Fallback query if relation join has any issue
       const fallback = await supabase
-        .from('template_courses')
+        .from('template_classes')
         .select('*, template_topics(*), template_activities(*)')
         .order('created_at', { ascending: false });
       return NextResponse.json({ templates: fallback.data || [] });
@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
     }
 
     const { data, error } = await supabase
-      .from('template_courses')
+      .from('template_classes')
       .insert({
         title: title.trim(),
         code: code || null,

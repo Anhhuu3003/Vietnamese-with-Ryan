@@ -1,6 +1,7 @@
 import { getAuthenticatedClient, getCurrentSession, getCourseTeacherAuthClient } from '@/lib/auth';
 import { syncGradeToGoogleClassroom } from '@/lib/google-classroom';
 import { getSupabase } from '@/lib/supabase';
+import { ensureStudentsInUsers } from '@/lib/users';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -111,32 +112,41 @@ export async function POST(
       returnSubmission: returnSubmission !== undefined ? Boolean(returnSubmission) : true,
     });
 
-    // 4. Ghi nhận log bài làm vào bảng student_activity_logs trong Supabase (nếu có cấu hình)
+    // 4. Ghi nhận log bài làm vào bảng class_activity_attempts trong Supabase (nếu có cấu hình)
     try {
       const supabase = getSupabase();
       if (supabase) {
-        const resolvedEmail =
-          session?.role === 'student' ? session.email : (studentEmail || null);
-        const resolvedName =
-          session?.role === 'student' ? session.name : (studentName || null);
+        const studentGoogleId = targetUserId || session?.userId || null;
+        if (studentGoogleId) {
+          const resolvedEmail =
+            session?.role === 'student' ? session.email : (studentEmail || null);
+          const resolvedName =
+            session?.role === 'student' ? session.name : (studentName || null);
 
-        await supabase.from('student_activity_logs').insert({
-          course_id: courseId,
-          course_work_id: courseWorkId,
-          student_google_id: targetUserId || session?.userId || null,
-          student_email: resolvedEmail,
-          student_name: resolvedName,
-          activity_type: activityType || 'quiz',
-          score: gradeNum,
-          max_score: maxScore ? Number(maxScore) : 100,
-          synced_to_classroom: true,
-          synced_at: new Date().toISOString(),
-          details: details || {},
-          created_at: new Date().toISOString(),
-        });
+          await ensureStudentsInUsers([
+            {
+              id: studentGoogleId,
+              email: resolvedEmail || undefined,
+              fullName: resolvedName || undefined,
+            },
+          ]);
+
+          await supabase.from('class_activity_attempts').insert({
+            class_id: courseId,
+            course_work_id: courseWorkId,
+            student_id: studentGoogleId,
+            activity_type: activityType || 'quiz',
+            score: gradeNum,
+            max_score: maxScore ? Number(maxScore) : 100,
+            synced_to_classroom: true,
+            synced_at: new Date().toISOString(),
+            details: details || {},
+            created_at: new Date().toISOString(),
+          });
+        }
       }
     } catch (dbErr) {
-      console.warn('Ghi log student_activity_logs thất bại (bỏ qua):', dbErr);
+      console.warn('Ghi log class_activity_attempts thất bại (bỏ qua):', dbErr);
     }
 
     return NextResponse.json({

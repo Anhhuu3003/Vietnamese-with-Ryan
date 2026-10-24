@@ -1,5 +1,6 @@
 import { getAuthenticatedClient, getCurrentSession } from '@/lib/auth';
 import { deleteCourseWorkItem, updateCourseWorkItem } from '@/lib/google-classroom';
+import { getSupabase } from '@/lib/supabase';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -57,6 +58,25 @@ export async function DELETE(
     const { courseId, courseWorkId } = params;
     const auth = await getAuthenticatedClient(session);
     await deleteCourseWorkItem(auth, courseId, courseWorkId);
+
+    const supabase = getSupabase();
+    if (supabase) {
+      try {
+        await supabase
+          .from('class_extension_activities')
+          .delete()
+          .eq('class_id', courseId)
+          .eq('course_work_id', courseWorkId);
+
+        await supabase
+          .from('template_coursework_settings')
+          .delete()
+          .eq('class_id', courseId)
+          .eq('course_work_id', courseWorkId);
+      } catch (dbErr: any) {
+        console.warn('Supabase cleanup on coursework delete warning:', dbErr.message);
+      }
+    }
 
     return NextResponse.json({ success: true });
   } catch (error: any) {

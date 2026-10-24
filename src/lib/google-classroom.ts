@@ -83,6 +83,13 @@ export interface ClassroomCourseWork {
     hours?: number | null;
     minutes?: number | null;
   } | null;
+  gradeCategoryId?: string | null;
+  gradeCategory?: {
+    id?: string | null;
+    name?: string | null;
+    weight?: number | null;
+    defaultGradeDenominator?: number | null;
+  } | null;
 }
 
 export interface ClassroomMaterial {
@@ -250,17 +257,41 @@ export async function createNewCourse(
   }
 ): Promise<ClassroomCourse> {
   const classroom = getClassroomClient(auth);
-  const res = await classroom.courses.create({
-    requestBody: {
-      name: courseData.name,
-      section: courseData.section,
-      descriptionHeading: courseData.descriptionHeading,
-      description: courseData.description,
-      room: courseData.room,
-      ownerId: 'me',
-      courseState: 'ACTIVE',
-    },
-  });
+  let res;
+  try {
+    res = await classroom.courses.create({
+      requestBody: {
+        name: courseData.name,
+        section: courseData.section,
+        descriptionHeading: courseData.descriptionHeading,
+        description: courseData.description,
+        room: courseData.room,
+        ownerId: 'me',
+        courseState: 'ACTIVE',
+      },
+    });
+  } catch (err: any) {
+    // If courseState: 'ACTIVE' is rejected for consumer personal Google accounts, retry without courseState (defaults to PROVISIONED)
+    if (
+      err?.message?.includes('courseState') ||
+      err?.message?.includes('PROVISIONED') ||
+      err?.status === 400 ||
+      err?.code === 400
+    ) {
+      res = await classroom.courses.create({
+        requestBody: {
+          name: courseData.name,
+          section: courseData.section,
+          descriptionHeading: courseData.descriptionHeading,
+          description: courseData.description,
+          room: courseData.room,
+          ownerId: 'me',
+        },
+      });
+    } else {
+      throw err;
+    }
+  }
 
   const c = res.data;
   return {
@@ -573,6 +604,15 @@ export async function getCourseWorkList(
       materials: w.materials || [],
       dueDate: w.dueDate || null,
       dueTime: w.dueTime || null,
+      gradeCategoryId: (w as any).gradeCategoryId || w.gradeCategory?.id || null,
+      gradeCategory: w.gradeCategory
+        ? {
+            id: w.gradeCategory.id || null,
+            name: w.gradeCategory.name || null,
+            weight: w.gradeCategory.weight || null,
+            defaultGradeDenominator: w.gradeCategory.defaultGradeDenominator || null,
+          }
+        : null,
     };
   });
 }
@@ -634,6 +674,13 @@ export async function createCourseWorkItem(
         hours: params.dueTime.hours,
         minutes: params.dueTime.minutes,
       };
+    } else {
+      // Google Classroom API requires dueTime when dueDate is provided.
+      // Default to 23:59 (whole day deadline) matching Google Classroom web UI behavior.
+      requestBody.dueTime = {
+        hours: 23,
+        minutes: 59,
+      };
     }
   }
 
@@ -693,11 +740,18 @@ export async function updateCourseWorkItem(
 
   if (params.dueDate !== undefined) {
     updateMaskParts.push('dueDate');
-    requestBody.dueDate = params.dueDate;
-  }
-  if (params.dueTime !== undefined) {
     updateMaskParts.push('dueTime');
-    requestBody.dueTime = params.dueTime;
+    if (params.dueDate) {
+      requestBody.dueDate = params.dueDate;
+      requestBody.dueTime = params.dueTime || { hours: 23, minutes: 59 };
+    } else {
+      // Clear both date and time in Google Classroom
+      requestBody.dueDate = null;
+      requestBody.dueTime = null;
+    }
+  } else if (params.dueTime !== undefined) {
+    updateMaskParts.push('dueTime');
+    requestBody.dueTime = params.dueTime || { hours: 23, minutes: 59 };
   }
   if (params.state) {
     updateMaskParts.push('state');
@@ -730,6 +784,10 @@ export async function updateCourseWorkItem(
     alternateLink: w.alternateLink || null,
     creationTime: w.creationTime || null,
     updateTime: w.updateTime || null,
+    dueDate: (w.dueDate as any) || (params.dueDate as any) || null,
+    dueTime: (w.dueTime as any) || (params.dueTime as any) || null,
+    gradeCategoryId: (w as any).gradeCategoryId || w.gradeCategory?.id || null,
+    gradeCategory: w.gradeCategory || null,
   };
 }
 
@@ -1220,4 +1278,235 @@ export async function shareFolderWithEmail(
     },
   });
   return res.data;
+}
+
+export async function renameDriveFile(
+  auth: OAuth2Client,
+  fileId: string,
+  newName: string
+) {
+  const drive = getDriveClient(auth);
+  const res = await drive.files.update({
+    fileId,
+    requestBody: {
+      name: newName,
+    },
+    fields: 'id, name, mimeType, webViewLink, iconLink, thumbnailLink, size, modifiedTime',
+  });
+  return res.data;
+}
+
+// ==============================================================
+// GOOGLE CALENDAR CLIENT & HELPERS
+// ==============================================================
+
+export function getCalendarClient(auth: OAuth2Client) {
+  return google.calendar({ version: 'v3', auth });
+}
+
+export async function createCalendarSessionEvent(
+  auth: OAuth2Client,
+  calendarId: string,
+  params: {
+    summary: string; // e.g. "[Course Name] - [Section]"
+    description?: string;
+    sessionDate: string; // YYYY-MM-DD
+    startTime: string; // HH:mm
+    endTime: string; // HH:mm
+  }
+) {
+  const calendar = getCalendarClient(auth);
+  const cleanStartTime = params.startTime.length === 5 ? `${params.startTime}:00` : params.startTime;
+  const cleanEndTime = params.endTime.length === 5 ? `${params.endTime}:00` : params.endTime;
+  const startDateTime = `${params.sessionDate}T${cleanStartTime}+07:00`;
+  const endDateTime = `${params.sessionDate}T${cleanEndTime}+07:00`;
+
+  const requestBody = {
+    summary: params.summary,
+    description: params.description || undefined,
+    start: { dateTime: startDateTime, timeZone: 'Asia/Ho_Chi_Minh' },
+    end: { dateTime: endDateTime, timeZone: 'Asia/Ho_Chi_Minh' },
+    reminders: {
+      useDefault: true,
+    },
+  };
+
+  try {
+    const res = await calendar.events.insert({
+      calendarId,
+      requestBody,
+    });
+    return res.data;
+  } catch (err: any) {
+    // If course calendar is not found or not writable by this ID, try primary calendar
+    if (calendarId !== 'primary' && (err.code === 404 || err.status === 404 || err.code === 403 || err.status === 403)) {
+      try {
+        console.warn(`Classroom calendar ${calendarId} insert warning (${err.message}), trying primary calendar...`);
+        const fallbackRes = await calendar.events.insert({
+          calendarId: 'primary',
+          requestBody,
+        });
+        return fallbackRes.data;
+      } catch (fallbackErr: any) {
+        console.warn('Fallback to primary calendar also failed:', fallbackErr.message);
+        throw fallbackErr;
+      }
+    }
+    throw err;
+  }
+}
+
+export async function updateCalendarSessionEvent(
+  auth: OAuth2Client,
+  calendarId: string,
+  eventId: string,
+  params: {
+    summary: string;
+    description?: string;
+    sessionDate: string;
+    startTime: string;
+    endTime: string;
+    isCancelled?: boolean;
+  }
+) {
+  const calendar = getCalendarClient(auth);
+  if (params.isCancelled) {
+    const cancelBody = {
+      summary: `[ĐÃ HUỶ] ${params.summary}`,
+      description: `Buổi học này đã bị huỷ.\n${params.description || ''}`,
+      status: 'cancelled',
+    };
+    try {
+      const res = await calendar.events.patch({
+        calendarId,
+        eventId,
+        requestBody: cancelBody,
+      });
+      return res.data;
+    } catch (err: any) {
+      if (calendarId !== 'primary') {
+        try {
+          const res = await calendar.events.patch({
+            calendarId: 'primary',
+            eventId,
+            requestBody: cancelBody,
+          });
+          return res.data;
+        } catch (_) {}
+      }
+      throw err;
+    }
+  }
+
+  const cleanStartTime = params.startTime.length === 5 ? `${params.startTime}:00` : params.startTime;
+  const cleanEndTime = params.endTime.length === 5 ? `${params.endTime}:00` : params.endTime;
+  const startDateTime = `${params.sessionDate}T${cleanStartTime}+07:00`;
+  const endDateTime = `${params.sessionDate}T${cleanEndTime}+07:00`;
+
+  const requestBody = {
+    summary: params.summary,
+    description: params.description || undefined,
+    start: { dateTime: startDateTime, timeZone: 'Asia/Ho_Chi_Minh' },
+    end: { dateTime: endDateTime, timeZone: 'Asia/Ho_Chi_Minh' },
+    status: 'confirmed',
+  };
+
+  try {
+    const res = await calendar.events.update({
+      calendarId,
+      eventId,
+      requestBody,
+    });
+    return res.data;
+  } catch (err: any) {
+    if (calendarId !== 'primary') {
+      try {
+        const res = await calendar.events.update({
+          calendarId: 'primary',
+          eventId,
+          requestBody,
+        });
+        return res.data;
+      } catch (_) {}
+    }
+    throw err;
+  }
+}
+
+export async function deleteCalendarSessionEvent(
+  auth: OAuth2Client,
+  calendarId: string,
+  eventId: string
+) {
+  const calendar = getCalendarClient(auth);
+  try {
+    await calendar.events.delete({
+      calendarId,
+      eventId,
+    });
+    return true;
+  } catch (err: any) {
+    if (calendarId !== 'primary') {
+      try {
+        await calendar.events.delete({
+          calendarId: 'primary',
+          eventId,
+        });
+        return true;
+      } catch (_) {}
+    }
+    console.warn('Google Calendar delete event notice:', err.message);
+    return false;
+  }
+}
+
+// ==============================================================
+// GOOGLE SHEETS CLIENT & HELPERS
+// ==============================================================
+
+export function getSheetsClient(auth: OAuth2Client) {
+  return google.sheets({ version: 'v4', auth });
+}
+
+export async function createAttendanceSpreadsheet(
+  auth: OAuth2Client,
+  params: {
+    title: string;
+    rows: (string | number)[][];
+  }
+) {
+  const sheets = getSheetsClient(auth);
+
+  // 1. Create a blank spreadsheet with the requested title
+  const createRes = await sheets.spreadsheets.create({
+    requestBody: {
+      properties: {
+        title: params.title,
+      },
+    },
+  });
+
+  const spreadsheetId = createRes.data.spreadsheetId;
+  const spreadsheetUrl = createRes.data.spreadsheetUrl || `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
+
+  if (!spreadsheetId) {
+    throw new Error('Không thể tạo Google Sheet');
+  }
+
+  // 2. Insert data rows
+  if (params.rows && params.rows.length > 0) {
+    await sheets.spreadsheets.values.update({
+      spreadsheetId,
+      range: 'Sheet1!A1',
+      valueInputOption: 'USER_ENTERED',
+      requestBody: {
+        values: params.rows,
+      },
+    });
+  }
+
+  return {
+    spreadsheetId,
+    spreadsheetUrl,
+  };
 }

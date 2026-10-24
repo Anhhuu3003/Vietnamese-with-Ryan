@@ -33,6 +33,13 @@ import { MdListItem as MdListItemEl } from '@material/web/list/list-item.js';
 import { MdMenu as MdMenuEl } from '@material/web/menu/menu.js';
 import { MdMenuItem as MdMenuItemEl } from '@material/web/menu/menu-item.js';
 
+import { MdFilledSelect as MdFilledSelectEl } from '@material/web/select/filled-select.js';
+import { MdOutlinedSelect as MdOutlinedSelectEl } from '@material/web/select/outlined-select.js';
+import { MdSelectOption as MdSelectOptionEl } from '@material/web/select/select-option.js';
+
+import { MdFilterChip as MdFilterChipEl } from '@material/web/chips/filter-chip.js';
+import { MdChipSet as MdChipSetEl } from '@material/web/chips/chip-set.js';
+
 // Wrapped React Components with native DOM event listeners
 export const MdFilledButton = createComponent({
   tagName: 'md-filled-button',
@@ -188,4 +195,46 @@ export const MdMenuItem = createComponent({
   elementClass: MdMenuItemEl,
   react: React,
 });
+
+export const MdFilledSelect = createComponent({
+  tagName: 'md-filled-select',
+  elementClass: MdFilledSelectEl,
+  react: React,
+  events: {
+    onChange: 'change',
+    onInput: 'input',
+  },
+});
+
+export const MdOutlinedSelect = createComponent({
+  tagName: 'md-outlined-select',
+  elementClass: MdOutlinedSelectEl,
+  react: React,
+  events: {
+    onChange: 'change',
+    onInput: 'input',
+  },
+});
+
+export const MdSelectOption = createComponent({
+  tagName: 'md-select-option',
+  elementClass: MdSelectOptionEl,
+  react: React,
+});
+
+export const MdFilterChip = createComponent({
+  tagName: 'md-filter-chip',
+  elementClass: MdFilterChipEl,
+  react: React,
+  events: {
+    onChange: 'change',
+  },
+});
+
+export const MdChipSet = createComponent({
+  tagName: 'md-chip-set',
+  elementClass: MdChipSetEl,
+  react: React,
+});
+
 

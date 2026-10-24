@@ -1,6 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, Suspense } from 'react';
+import { useParams, useSearchParams, useRouter } from 'next/navigation';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useApp } from '@/context/AppContext';
 import {
@@ -29,6 +31,9 @@ import {
   MdListItem,
   MdDialog,
   MdMenuItem,
+  MdFilledSelect,
+  MdOutlinedSelect,
+  MdSelectOption,
 } from '@/components/md3';
 import { isLightColor } from '@/lib/color';
 import MdContainedLoading from '@/components/md3/MdContainedLoading';
@@ -36,6 +41,8 @@ import MdDatePicker, { DatePickerValue } from '@/components/md3/MdDatePicker';
 import MdTimePicker, { TimePickerValue } from '@/components/md3/MdTimePicker';
 import GoogleClassroomIcon from '@/components/GoogleClassroomIcon';
 import GoogleMeetIcon from '@/components/GoogleMeetIcon';
+import AttendanceWorkspaceModal from '@/components/attendance/AttendanceWorkspaceModal';
+import { formatDate, formatTime, formatDateTime } from '@/lib/date-format';
 
 const LEVEL_OPTIONS = [
   'Tiền Bậc 1 | Pre A1',
@@ -89,6 +96,57 @@ function formatFileSize(bytes?: string | number | null) {
   return `${(num / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function extractCurriculumRank(title: string, isMaterial: boolean, creationTime?: string | null): [number, number] {
+  const t = (title || '').toLowerCase().trim();
+
+  // 1. Overview / Slides / Intro / Syllabus (rank 0)
+  if (
+    t.includes('slide') ||
+    t.includes('giới thiệu') ||
+    t.includes('tổng quan') ||
+    t.includes('overview') ||
+    t.includes('intro') ||
+    t.includes('syllabus') ||
+    t.includes('đề cương')
+  ) {
+    return [0, 0];
+  }
+
+  // 2. Final Test / Exam / Tổng kết / Cuối chương / Cuối khóa (rank 9999)
+  if (
+    t.includes('bài kiểm tra') ||
+    t.includes('test') ||
+    t.includes('exam') ||
+    t.includes('tổng kết') ||
+    t.includes('cuối khóa') ||
+    t.includes('cuối chương') ||
+    t.includes('final')
+  ) {
+    return [9999, 0];
+  }
+
+  // 3. Explicit numbered lessons / units: "Tiết 1", "Bài 1", "Lesson 1", "Unit 1", "Tuần 1", "Session 1"
+  const lessonMatch = title.match(/(?:tiết|bài|lesson|unit|tuần|session|buổi|chương|part)\s*(\d+)/i);
+  if (lessonMatch) {
+    const num = parseInt(lessonMatch[1], 10);
+    // Material is lesson content (subRank 0), CourseWork/Question is practice/homework (subRank 1)
+    return [num, isMaterial ? 0 : 1];
+  }
+
+  // 4. Topic specific keywords pairing with lessons:
+  if (t.includes('phương ngữ')) return [1, 1];
+  if (t.includes('bảng chữ cái')) return [2, 1];
+  if (t.includes('đó là a, ă, hay a') || t.includes('âm')) return [3, 1];
+  if (t.includes('vần') || t.includes('141 vần')) return [4, 1];
+  if (t.includes('thanh điệu') || t.includes('ma - mà - má')) return [5, 1];
+  if (t.includes('phát âm') || t.includes('từ nào tôi cũng đọc')) return [6, 1];
+  if (t.includes('telex') || t.includes('10 ngón')) return [7, 1];
+
+  // 5. Fallback by creationTime ascending (earlier created first)
+  const cTime = creationTime ? new Date(creationTime).getTime() : 0;
+  return [500, cTime];
+}
+
 type ActivityType = 'ASSIGNMENT' | 'QUIZ' | 'QUESTION' | 'MATERIAL' | 'TOPIC' | 'REUSE';
 
 interface UnifiedActivity {
@@ -101,7 +159,27 @@ interface UnifiedActivity {
   title: string;
 }
 
-export default function ClassesPage() {
+const TAB_INDEX_TO_NAME: Record<number, string> = {
+  0: 'stream',
+  1: 'classwork',
+  2: 'people',
+  3: 'grades',
+  4: 'calendar',
+  5: 'drive',
+  6: 'settings',
+};
+
+const TAB_NAME_TO_INDEX: Record<string, number> = {
+  stream: 0,
+  classwork: 1,
+  people: 2,
+  grades: 3,
+  calendar: 4,
+  drive: 5,
+  settings: 6,
+};
+
+function ClassesContent() {
   const {
     authStatus,
     lang,
@@ -120,6 +198,28 @@ export default function ClassesPage() {
     showSnackbar,
   } = useApp();
 
+  const params = useParams();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+
+  const routeCourseId = (params?.id as string) || searchParams.get('id') || searchParams.get('classId') || null;
+
+  const updateUrl = useCallback((updates: Record<string, string | null>) => {
+    if (typeof window === 'undefined') return;
+    const currentParams = new URLSearchParams(window.location.search);
+    Object.entries(updates).forEach(([key, val]) => {
+      if (val === null || val === undefined) {
+        currentParams.delete(key);
+      } else {
+        currentParams.set(key, val);
+      }
+    });
+    const basePath = routeCourseId ? `/classes/${routeCourseId}` : window.location.pathname;
+    const queryString = currentParams.toString();
+    const nextUrl = queryString ? `${basePath}?${queryString}` : basePath;
+    window.history.replaceState(null, '', nextUrl);
+  }, [routeCourseId]);
+
   const isStudent = authStatus.user?.role === 'student';
 
   // Active Tab Index: 0 Stream, 1 Classwork, 2 People, 3 Grades, 4 Calendar, 5 Drive, 6 Settings
@@ -131,6 +231,24 @@ export default function ClassesPage() {
 
   const [coursework, setCoursework] = useState<ClassroomCourseWork[]>([]);
   const [loadingCoursework, setLoadingCoursework] = useState(false);
+  const [extensionActivities, setExtensionActivities] = useState<{
+    [courseWorkId: string]: {
+      id: string;
+      class_id: string;
+      course_work_id: string;
+      module_type: string;
+      title: string;
+      description?: string;
+      config?: any;
+    };
+  }>({});
+  const [courseworkSettings, setCourseworkSettings] = useState<{
+    [courseWorkId: string]: {
+      gradeCategoryId?: string | null;
+      gradeCategoryName?: string | null;
+      isDueTimeCleared?: boolean;
+    };
+  }>({});
 
   const [materials, setMaterials] = useState<ClassroomMaterial[]>([]);
   const [loadingMaterials, setLoadingMaterials] = useState(false);
@@ -176,6 +294,61 @@ export default function ClassesPage() {
     message: string;
     timestamp: string;
   } | null>(null);
+  const [submissionsError, setSubmissionsError] = useState<string | null>(null);
+
+  // Sync course from URL route or query param
+  useEffect(() => {
+    if (routeCourseId) {
+      if (selectedCourse?.id !== routeCourseId) {
+        const found = courses.find((c) => c.id === routeCourseId);
+        if (found) {
+          setSelectedCourse(found);
+        } else if (!loadingCourses) {
+          fetch(`/api/classroom/courses/${routeCourseId}`)
+            .then((res) => res.json())
+            .then((data) => {
+              if (data.course) setSelectedCourse(data.course);
+            })
+            .catch((err) => console.warn('Failed to load course from route:', err));
+        }
+      }
+    } else if (!params?.id && selectedCourse) {
+      setSelectedCourse(null);
+    }
+  }, [routeCourseId, courses, loadingCourses, selectedCourse, params?.id, setSelectedCourse]);
+
+  // Sync tab & Attendance modal from URL search params
+  useEffect(() => {
+    if (!selectedCourse) return;
+
+    // Tab
+    const tabName = searchParams.get('tab');
+    if (tabName && TAB_NAME_TO_INDEX[tabName] !== undefined) {
+      const idx = TAB_NAME_TO_INDEX[tabName];
+      if (activeTabIndex !== idx) {
+        setActiveTabIndex(idx);
+      }
+    }
+
+    // Attendance Workspace Modal
+    const attendanceParam = searchParams.get('attendance');
+    const modalParam = searchParams.get('modal');
+    if (attendanceParam === 'true' || modalParam === 'attendance') {
+      setShowAttendanceWorkspace(true);
+    }
+  }, [searchParams, selectedCourse, activeTabIndex]);
+
+  // When coursework finishes loading, auto-select activity from URL in Grades tab
+  useEffect(() => {
+    if (!selectedCourse || activeTabIndex !== 3 || coursework.length === 0) return;
+    const actId = searchParams.get('activity');
+    if (actId) {
+      const found = coursework.find((w) => w.id === actId);
+      if (found && selectedWorkForGrading?.id !== found.id) {
+        selectWorkForGrading(selectedCourse.id, found);
+      }
+    }
+  }, [searchParams, selectedCourse, activeTabIndex, coursework, selectedWorkForGrading]);
 
   // Calendar Interactive State
   const [calYear, setCalYear] = useState(new Date().getFullYear());
@@ -198,10 +371,13 @@ export default function ClassesPage() {
   // Classwork View Filters & Expand States
   const [selectedTopicFilter, setSelectedTopicFilter] = useState('ALL');
   const [showCreateMenu, setShowCreateMenu] = useState(false);
+  const [showCreateActivityDialog, setShowCreateActivityDialog] = useState(false);
+  const [showAttendanceWorkspace, setShowAttendanceWorkspace] = useState(false);
   const [showTopicFilterMenu, setShowTopicFilterMenu] = useState(false);
   const [collapsedTopics, setCollapsedTopics] = useState<{ [topicId: string]: boolean }>({});
   const [expandedActivityIds, setExpandedActivityIds] = useState<{ [id: string]: boolean }>({});
   const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
+  const [customActivityOrders, setCustomActivityOrders] = useState<{ [groupKey: string]: string[] }>({});
 
   useEffect(() => {
     function handleDocClick() {
@@ -248,6 +424,7 @@ export default function ClassesPage() {
   const [formDescription, setFormDescription] = useState('');
   const [formMaxPoints, setFormMaxPoints] = useState<number>(100);
   const [formTopicId, setFormTopicId] = useState('');
+  const [formGradeCategoryId, setFormGradeCategoryId] = useState<string>('');
   const [formQuestionType, setFormQuestionType] = useState<'SHORT_ANSWER_QUESTION' | 'MULTIPLE_CHOICE_QUESTION'>('SHORT_ANSWER_QUESTION');
   const [formChoices, setFormChoices] = useState<string[]>(['Option 1', 'Option 2']);
   const [formLink, setFormLink] = useState('');
@@ -270,6 +447,73 @@ export default function ClassesPage() {
   const [codeCopied, setCodeCopied] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
 
+  // Class Code Display Modal
+  const [showDisplayCodeModal, setShowDisplayCodeModal] = useState(false);
+
+  // Calendar tab events (sessions & Google Calendar events)
+  const [calendarSessions, setCalendarSessions] = useState<any[]>([]);
+  const [googleCalendarEvents, setGoogleCalendarEvents] = useState<any[]>([]);
+  const [loadingCalendar, setLoadingCalendar] = useState(false);
+
+  // Drive rename state
+  const [renameTargetFile, setRenameTargetFile] = useState<{ id: string; name: string; isFolder: boolean } | null>(null);
+  const [newFileName, setNewFileName] = useState('');
+  const [isRenamingFile, setIsRenamingFile] = useState(false);
+
+  async function loadCalendar(courseId: string) {
+    setLoadingCalendar(true);
+    try {
+      const res = await fetch(`/api/classroom/courses/${courseId}/calendar`);
+      if (res.ok) {
+        const data = await res.json();
+        setCalendarSessions(data.sessions || []);
+        setGoogleCalendarEvents(data.calendarEvents || []);
+      }
+    } catch (err: any) {
+      console.warn('Load calendar error:', err.message);
+    } finally {
+      setLoadingCalendar(false);
+    }
+  }
+
+  async function handleRenameDriveFile() {
+    if (!selectedCourse || !renameTargetFile || !newFileName.trim()) return;
+    setIsRenamingFile(true);
+    try {
+      const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/drive`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fileId: renameTargetFile.id,
+          newName: newFileName.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Lỗi đổi tên tệp');
+      setDriveFiles((prev) =>
+        prev.map((f) => (f.id === renameTargetFile.id ? { ...f, name: newFileName.trim() } : f))
+      );
+      showSnackbar(lang === 'vi' ? 'Đổi tên thành công!' : 'Renamed successfully!', 'success');
+      setRenameTargetFile(null);
+    } catch (err: any) {
+      console.error('Rename error:', err);
+      showSnackbar(err.message || 'Lỗi đổi tên tệp', 'error');
+    } finally {
+      setIsRenamingFile(false);
+    }
+  }
+
+  async function reloadCourseDetails(courseId: string) {
+    try {
+      const res = await fetch(`/api/classroom/courses/${courseId}`);
+      const data = await res.json();
+      if (data?.course) {
+        setSelectedCourse(data.course);
+        setCourses((prev) => prev.map((c) => (c.id === courseId ? data.course : c)));
+      }
+    } catch (_) {}
+  }
+
   // Google Meet URL derived strictly from room field if it contains a meet link
   const meetUrl = useMemo(() => {
     if (!selectedCourse?.room) return null;
@@ -280,10 +524,70 @@ export default function ClassesPage() {
     return null;
   }, [selectedCourse]);
 
+  // Combined Stream Feed: Announcements + CourseWork (including Attendance module)
+  const streamFeedItems = useMemo(() => {
+    const list: Array<{
+      type: 'announcement' | 'coursework';
+      id: string;
+      createdAt: string;
+      data: any;
+    }> = [];
+
+    // 1. Add announcements
+    announcements.forEach((ann) => {
+      list.push({
+        type: 'announcement',
+        id: ann.id,
+        createdAt: ann.creationTime || ann.updateTime || '',
+        data: ann,
+      });
+    });
+
+    // 2. Add coursework if not hidden
+    if (classworkOnStream !== 'HIDE') {
+      coursework.forEach((cw) => {
+        list.push({
+          type: 'coursework',
+          id: cw.id,
+          createdAt: cw.creationTime || cw.updateTime || '',
+          data: cw,
+        });
+      });
+    }
+
+    // 3. Resilient guarantee: ensure any Attendance extension activity is always present on Stream
+    Object.values(extensionActivities).forEach((ext: any) => {
+      if (ext.module_type === 'ATTENDANCE') {
+        const alreadyInList = list.some((it) => it.type === 'coursework' && it.id === ext.course_work_id);
+        if (!alreadyInList) {
+          list.push({
+            type: 'coursework',
+            id: ext.course_work_id,
+            createdAt: ext.updated_at || ext.created_at || new Date().toISOString(),
+            data: {
+              id: ext.course_work_id,
+              title: ext.title || (lang === 'vi' ? 'Điểm danh' : 'Attendance'),
+              description: ext.description || (lang === 'vi' ? 'Theo dõi chuyên cần theo % số buổi học (thang 100), lịch học Google Calendar và quản lý học phí.' : 'Track % attendance on 100-pt scale, sync Google Calendar and manage tuition.'),
+              workType: 'ASSIGNMENT',
+              creationTime: ext.created_at || new Date().toISOString(),
+            },
+          });
+        }
+      }
+    });
+
+    return list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }, [announcements, coursework, extensionActivities, classworkOnStream, lang]);
+
   // When selected course changes, reload its data
   useEffect(() => {
     if (selectedCourse) {
-      setSelectedTopicFilter('ALL');
+      const topicFromUrl = searchParams.get('topic');
+      setSelectedTopicFilter(topicFromUrl || 'ALL');
+      const statusFromUrl = searchParams.get('status');
+      if (statusFromUrl && (statusFromUrl === 'ALL' || statusFromUrl === 'PUBLISHED' || statusFromUrl === 'DRAFT' || statusFromUrl === 'SCHEDULED')) {
+        setSelectedStatusFilter(statusFromUrl as any);
+      }
       setSettingsName(selectedCourse.name || '');
       setSettingsSection(selectedCourse.section || '');
       setSettingsSubject(selectedCourse.descriptionHeading || '');
@@ -296,10 +600,14 @@ export default function ClassesPage() {
 
       loadTopics(selectedCourse.id);
       loadCoursework(selectedCourse.id);
+      loadCourseworkSettings(selectedCourse.id);
+      loadActivityOrders(selectedCourse.id);
+      loadExtensionActivities(selectedCourse.id);
       loadMaterials(selectedCourse.id);
       loadStudents(selectedCourse.id);
       loadTeachers(selectedCourse.id);
       loadAnnouncements(selectedCourse.id);
+      loadCalendar(selectedCourse.id);
       if (selectedCourse.teacherFolder?.id) {
         loadDriveFiles(selectedCourse.id, selectedCourse.teacherFolder.id);
       } else {
@@ -315,6 +623,7 @@ export default function ClassesPage() {
   async function selectCourse(course: ClassroomCourse) {
     setSelectedCourse(course);
     setActiveTabIndex(0);
+    router.push(`/classes/${course.id}?tab=stream`);
     try {
       const res = await fetch(`/api/classroom/courses/${course.id}`);
       const data = await res.json();
@@ -322,6 +631,44 @@ export default function ClassesPage() {
         setSelectedCourse(data.course);
       }
     } catch (_) {}
+  }
+
+  function handleBackToClasses() {
+    setSelectedCourse(null);
+    router.push('/classes');
+  }
+
+  function handleTabChange(tabIdx: number) {
+    setActiveTabIndex(tabIdx);
+    const tabName = TAB_INDEX_TO_NAME[tabIdx] || 'stream';
+    updateUrl({ tab: tabName, activity: null });
+  }
+
+  function handleGradeWork(work: ClassroomCourseWork) {
+    if (!selectedCourse) return;
+    setActiveTabIndex(3);
+    selectWorkForGrading(selectedCourse.id, work);
+    updateUrl({ tab: 'grades', activity: work.id });
+  }
+
+  function handleSelectWorkForGrading(work: ClassroomCourseWork) {
+    if (!selectedCourse) return;
+    selectWorkForGrading(selectedCourse.id, work);
+    updateUrl({ tab: 'grades', activity: work.id });
+  }
+
+  function handleOpenAttendanceWorkspace() {
+    setShowAttendanceWorkspace(true);
+    updateUrl({ attendance: 'true' });
+  }
+
+  function handleCloseAttendanceWorkspace() {
+    setShowAttendanceWorkspace(false);
+    updateUrl({ attendance: null, attendanceTab: null, session: null });
+    if (selectedCourse?.id) {
+      loadCoursework(selectedCourse.id);
+      loadExtensionActivities(selectedCourse.id);
+    }
   }
 
   // 2. Load Topics
@@ -341,7 +688,7 @@ export default function ClassesPage() {
     }
   }
 
-  // 3. Load Coursework (Fixed: uses data.coursework)
+  // 3. Load Coursework (Fixed: uses data.coursework with curriculum sorting)
   async function loadCoursework(courseId: string) {
     setLoadingCoursework(true);
     try {
@@ -349,11 +696,20 @@ export default function ClassesPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || data.details || 'Failed to load coursework');
       const loadedCoursework: ClassroomCourseWork[] = data.coursework || [];
+      loadedCoursework.sort((a, b) => {
+        const rankA = extractCurriculumRank(a.title, false, a.creationTime);
+        const rankB = extractCurriculumRank(b.title, false, b.creationTime);
+        if (rankA[0] !== rankB[0]) return rankA[0] - rankB[0];
+        if (rankA[1] !== rankB[1]) return rankA[1] - rankB[1];
+        return (a.title || '').localeCompare(b.title || '', undefined, { numeric: true });
+      });
       setCoursework(loadedCoursework);
-      if (loadedCoursework.length > 0 && !selectedWorkForGrading) {
+      if (loadedCoursework.length > 0) {
         const gradableWork = loadedCoursework.find((w) => w.state === 'PUBLISHED') || loadedCoursework[0];
         selectWorkForGrading(courseId, gradableWork);
       }
+      loadCourseworkSettings(courseId);
+      loadExtensionActivities(courseId);
     } catch (err: any) {
       console.warn('Failed to load coursework:', err);
     } finally {
@@ -361,7 +717,85 @@ export default function ClassesPage() {
     }
   }
 
-  // 4. Load Materials (Fixed: uses data.materials)
+  // 3.1 Load Extension Activities (Self-developed modules registry)
+  async function loadExtensionActivities(courseId: string) {
+    try {
+      const res = await fetch(`/api/classroom/courses/${courseId}/extension-activities`);
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.activities)) {
+        const map: { [courseWorkId: string]: any } = {};
+        for (const act of data.activities) {
+          if (act.course_work_id) {
+            map[act.course_work_id] = act;
+          }
+        }
+        setExtensionActivities(map);
+      }
+    } catch (err: any) {
+      console.warn('Failed to load extension activities:', err);
+    }
+  }
+
+  // 3.2 Load Custom Activity Orders (Supabase & localStorage)
+  async function loadActivityOrders(courseId: string) {
+    try {
+      const res = await fetch(`/api/classroom/courses/${courseId}/activity-orders`);
+      const data = await res.json();
+      if (res.ok && data.orders) {
+        setCustomActivityOrders(data.orders);
+        try {
+          localStorage.setItem(`vwr_activity_orders_${courseId}`, JSON.stringify(data.orders));
+        } catch (_) {}
+        return;
+      }
+    } catch (err) {
+      console.warn('Failed to load activity orders from API:', err);
+    }
+    try {
+      const saved = localStorage.getItem(`vwr_activity_orders_${courseId}`);
+      if (saved) setCustomActivityOrders(JSON.parse(saved));
+    } catch (_) {}
+  }
+
+  // 3.3 Reorder Activity (Move Up / Down)
+  async function moveActivity(groupKey: string, currentList: UnifiedActivity[], fromIndex: number, toIndex: number) {
+    if (toIndex < 0 || toIndex >= currentList.length) return;
+    const newItems = [...currentList];
+    const [moved] = newItems.splice(fromIndex, 1);
+    newItems.splice(toIndex, 0, moved);
+    const newOrder = newItems.map((item) => item.id);
+    const updatedOrders = { ...customActivityOrders, [groupKey]: newOrder };
+    setCustomActivityOrders(updatedOrders);
+    if (selectedCourse?.id) {
+      try {
+        localStorage.setItem(`vwr_activity_orders_${selectedCourse.id}`, JSON.stringify(updatedOrders));
+      } catch (_) {}
+      try {
+        await fetch(`/api/classroom/courses/${selectedCourse.id}/activity-orders`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ groupKey, activityIds: newOrder }),
+        });
+      } catch (err) {
+        console.warn('Failed to sync activity order:', err);
+      }
+    }
+  }
+
+  // 3.4 Load Coursework Settings (Grade categories & cleared due time)
+  async function loadCourseworkSettings(courseId: string) {
+    try {
+      const res = await fetch(`/api/classroom/courses/${courseId}/coursework-settings`);
+      const data = await res.json();
+      if (res.ok && data.settings) {
+        setCourseworkSettings(data.settings);
+      }
+    } catch (err: any) {
+      console.warn('Failed to load coursework settings:', err);
+    }
+  }
+
+  // 4. Load Materials (Fixed: uses data.materials with curriculum sorting)
   async function loadMaterials(courseId: string) {
     setLoadingMaterials(true);
     try {
@@ -369,7 +803,15 @@ export default function ClassesPage() {
       const data = await res.json();
       if (data.needReauth) setNeedReauth(true);
       if (res.ok && data.materials) {
-        setMaterials(data.materials || []);
+        const loadedMaterials: ClassroomMaterial[] = data.materials || [];
+        loadedMaterials.sort((a, b) => {
+          const rankA = extractCurriculumRank(a.title, true, a.creationTime);
+          const rankB = extractCurriculumRank(b.title, true, b.creationTime);
+          if (rankA[0] !== rankB[0]) return rankA[0] - rankB[0];
+          if (rankA[1] !== rankB[1]) return rankA[1] - rankB[1];
+          return (a.title || '').localeCompare(b.title || '', undefined, { numeric: true });
+        });
+        setMaterials(loadedMaterials);
       }
     } catch (err) {
       console.warn('Failed to load materials:', err);
@@ -427,7 +869,7 @@ export default function ClassesPage() {
     }
   }
 
-  // 8. Post Announcement (Stream)
+  // 8. Post Announcement (Stream) - Optimistic UI
   async function handlePostAnnouncement(e?: React.FormEvent | React.MouseEvent) {
     if (e) e.preventDefault();
     const textToPost = (announcementText || announcementRef.current?.value || '').trim();
@@ -436,23 +878,43 @@ export default function ClassesPage() {
       return;
     }
     if (!selectedCourse) return;
-    setIsPostingAnnouncement(true);
-    setStreamPostError(null);
+
+    const prevAnnouncements = [...announcements];
+    const tempId = `temp-ann-${Date.now()}`;
+    const optimisticAnnouncement: ClassroomAnnouncement = {
+      id: tempId,
+      text: textToPost,
+      courseId: selectedCourse.id,
+      creationTime: new Date().toISOString(),
+      updateTime: new Date().toISOString(),
+      state: 'PUBLISHED',
+      alternateLink: '#',
+    };
+
+    // 1. OPTIMISTIC UPDATE: post to stream immediately and clear inputs
+    setAnnouncements((prev) => [optimisticAnnouncement, ...prev]);
+    const savedText = textToPost;
+    setAnnouncementText('');
+    if (announcementRef.current) announcementRef.current.value = '';
+
     try {
       const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/announcements`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: textToPost }),
+        body: JSON.stringify({ text: savedText }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.details || data.error || 'Failed to post announcement');
-      setAnnouncementText('');
-      if (announcementRef.current) announcementRef.current.value = '';
-      await loadAnnouncements(selectedCourse.id);
+
+      showSnackbar(lang === 'vi' ? 'Đã đăng thông báo thành công!' : 'Announcement posted successfully!', 'success');
+      loadAnnouncements(selectedCourse.id);
     } catch (err: any) {
+      // 2. ROLLBACK ON ERROR
+      setAnnouncements(prevAnnouncements);
+      setAnnouncementText(savedText);
+      if (announcementRef.current) announcementRef.current.value = savedText;
       setStreamPostError(err.message);
-    } finally {
-      setIsPostingAnnouncement(false);
+      showSnackbar(err.message, 'error');
     }
   }
 
@@ -473,15 +935,24 @@ export default function ClassesPage() {
     }
   }
 
+  // Auto-select coursework if entering Grades tab and none selected
+  useEffect(() => {
+    if (activeTabIndex === 3 && selectedCourse && !selectedWorkForGrading && coursework.length > 0) {
+      const gradableWork = coursework.find((w) => w.state === 'PUBLISHED') || coursework[0];
+      selectWorkForGrading(selectedCourse.id, gradableWork);
+    }
+  }, [activeTabIndex, selectedCourse, selectedWorkForGrading, coursework]);
+
   // 10. Select Coursework for Grading
   async function selectWorkForGrading(courseId: string, work: ClassroomCourseWork) {
     setSelectedWorkForGrading(work);
     setLoadingSubmissions(true);
+    setSubmissionsError(null);
     setLastSyncResult(null);
     try {
       const res = await fetch(`/api/classroom/courses/${courseId}/coursework/${work.id}/submissions`);
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || data.details || 'Failed to load submissions');
+      if (!res.ok) throw new Error(data.error || data.details || (lang === 'vi' ? 'Không thể tải danh sách bài nộp' : 'Failed to load submissions'));
       setSubmissions(data.submissions || []);
 
       const initialGrades: { [id: string]: string } = {};
@@ -493,14 +964,16 @@ export default function ClassesPage() {
         }
       });
       setGradeInputs(initialGrades);
-    } catch (err) {
+    } catch (err: any) {
       console.warn('Failed to load submissions:', err);
+      setSubmissions([]);
+      setSubmissionsError(err.message || (lang === 'vi' ? 'Không thể tải danh sách bài nộp và điểm' : 'Failed to load submissions'));
     } finally {
       setLoadingSubmissions(false);
     }
   }
 
-  // 11. Sync Grade Runner
+  // 11. Sync Grade Runner - Optimistic UI
   async function handleSyncGrade(submission: ClassroomSubmission) {
     if (!selectedCourse || !selectedWorkForGrading) return;
     const rawGrade = gradeInputs[submission.id];
@@ -514,11 +987,27 @@ export default function ClassesPage() {
       return;
     }
 
+    const isReturn = returnToStudent[submission.id] || false;
+    const prevSubmissions = [...submissions];
+
+    // 1. OPTIMISTIC UPDATE: update submissions state immediately
+    setSubmissions((prev) =>
+      prev.map((s) =>
+        s.id === submission.id
+          ? {
+              ...s,
+              assignedGrade: isReturn ? gradeNumber : s.assignedGrade,
+              draftGrade: gradeNumber,
+              state: isReturn ? 'RETURNED' : s.state,
+            }
+          : s
+      )
+    );
+
     setSyncingMap((prev) => ({ ...prev, [submission.id]: true }));
     setLastSyncResult(null);
 
     try {
-      const isReturn = returnToStudent[submission.id] || false;
       const res = await fetch(
         `/api/classroom/courses/${selectedCourse.id}/coursework/${selectedWorkForGrading.id}/sync-grade`,
         {
@@ -540,16 +1029,22 @@ export default function ClassesPage() {
         submissionId: submission.id,
         success: true,
         message: `${t.syncSuccess} (${gradeNumber}/${selectedWorkForGrading.maxPoints && selectedWorkForGrading.maxPoints > 0 ? selectedWorkForGrading.maxPoints : t.ungraded})`,
-        timestamp: new Date().toLocaleTimeString(),
+        timestamp: formatTime(new Date()),
       });
-      selectWorkForGrading(selectedCourse.id, selectedWorkForGrading);
+      showSnackbar(
+        lang === 'vi' ? 'Đã đồng bộ điểm thành công!' : 'Grade synced successfully!',
+        'success'
+      );
     } catch (err: any) {
+      // 2. ROLLBACK ON ERROR
+      setSubmissions(prevSubmissions);
       setLastSyncResult({
         submissionId: submission.id,
         success: false,
         message: err.message || t.syncFailed,
-        timestamp: new Date().toLocaleTimeString(),
+        timestamp: formatTime(new Date()),
       });
+      showSnackbar(err.message || t.syncFailed, 'error');
     } finally {
       setSyncingMap((prev) => ({ ...prev, [submission.id]: false }));
     }
@@ -584,16 +1079,87 @@ export default function ClassesPage() {
   }
 
   const assignmentsByDate = useMemo(() => {
-    const map: { [key: string]: ClassroomCourseWork[] } = {};
+    const map: { [key: string]: any[] } = {};
+
+    // 1. Coursework Deadlines
     coursework.forEach((w) => {
       if (w.dueDate?.year && w.dueDate?.month && w.dueDate?.day) {
         const key = `${w.dueDate.year}-${w.dueDate.month}-${w.dueDate.day}`;
         if (!map[key]) map[key] = [];
-        map[key].push(w);
+        const timeStr = w.dueTime?.hours !== undefined
+          ? `${String(w.dueTime.hours).padStart(2, '0')}:${String(w.dueTime.minutes || 0).padStart(2, '0')}`
+          : undefined;
+        map[key].push({
+          id: `cw-${w.id}`,
+          type: 'coursework',
+          title: w.title,
+          time: timeStr,
+          work: w,
+        });
       }
     });
+
+    // 2. Class Sessions from Supabase / Google Calendar
+    calendarSessions.forEach((s) => {
+      if (s.session_date) {
+        const parts = s.session_date.split('-');
+        if (parts.length === 3) {
+          const y = parseInt(parts[0], 10);
+          const m = parseInt(parts[1], 10);
+          const d = parseInt(parts[2], 10);
+          const key = `${y}-${m}-${d}`;
+          if (!map[key]) map[key] = [];
+          const sessionTitle = s.status === 'CANCELLED'
+            ? `[${lang === 'vi' ? 'ĐÃ HUỶ' : 'CANCELLED'}] ${s.title}`
+            : (lang === 'vi' ? `Buổi #${s.session_number}: ${s.title}` : `Session #${s.session_number}: ${s.title}`);
+          const timeStr = s.start_time && s.end_time ? `${s.start_time} - ${s.end_time}` : undefined;
+          map[key].push({
+            id: `sess-${s.id}`,
+            type: 'session',
+            title: sessionTitle,
+            time: timeStr,
+            session: s,
+            status: s.status,
+          });
+        }
+      }
+    });
+
+    // 3. Google Calendar Events
+    const sessionGCalIds = new Set(calendarSessions.map((s) => s.google_calendar_event_id).filter(Boolean));
+    googleCalendarEvents.forEach((ev) => {
+      if (ev.id && sessionGCalIds.has(ev.id)) return;
+      const dateStr = ev.start?.dateTime ? ev.start.dateTime.split('T')[0] : ev.start?.date;
+      if (dateStr) {
+        const parts = dateStr.split('-');
+        if (parts.length === 3) {
+          const y = parseInt(parts[0], 10);
+          const m = parseInt(parts[1], 10);
+          const d = parseInt(parts[2], 10);
+          const key = `${y}-${m}-${d}`;
+          if (!map[key]) map[key] = [];
+          let timeStr: string | undefined;
+          if (ev.start?.dateTime) {
+            try {
+              timeStr = new Date(ev.start.dateTime).toLocaleTimeString(lang === 'vi' ? 'vi-VN' : 'en-US', {
+                hour: '2-digit',
+                minute: '2-digit',
+              });
+            } catch (_) {}
+          }
+          map[key].push({
+            id: `gcal-${ev.id}`,
+            type: 'calendar',
+            title: ev.summary || 'Sự kiện Google Calendar',
+            time: timeStr,
+            calendarEvent: ev,
+          });
+        }
+      }
+    });
+
     return map;
-  }, [coursework]);
+  }, [coursework, calendarSessions, googleCalendarEvents, lang]);
 
   const calendarDays = useMemo(() => {
     const totalDays = new Date(calYear, calMonth + 1, 0).getDate();
@@ -783,9 +1349,10 @@ export default function ClassesPage() {
     return d.toISOString();
   }
 
-  // 14. Modals and CRUD
+  // 14. Modals and CRUD - Optimistic UI
   function openCreateModal(type: ActivityType) {
     setShowCreateMenu(false);
+    setShowCreateActivityDialog(false);
     setCreateModalType(type);
     setFormTitle('');
     setFormDescription('');
@@ -796,6 +1363,7 @@ export default function ClassesPage() {
     setFormLink('');
     setFormDueDate(null);
     setFormDueTime(null);
+    setFormGradeCategoryId('');
     setFormState('PUBLISHED');
     setFormScheduledDate(null);
     setFormScheduledTime(null);
@@ -817,63 +1385,207 @@ export default function ClassesPage() {
       }
     }
 
-    setIsSubmitting(true);
+    const prevTopics = [...topics];
+    const prevMaterials = [...materials];
+    const prevCoursework = [...coursework];
+    const tempId = `temp-${Date.now()}`;
+    const scheduledTime = formState === 'SCHEDULED' ? getScheduledTimeISO(formScheduledDate, formScheduledTime) : undefined;
+    const currentModalType = createModalType;
+    const currentTitle = formTitle.trim();
+    const currentDescription = formDescription;
+    const currentMaxPoints = formMaxPoints;
+    const currentTopicId = formTopicId;
+    const currentLink = formLink;
+    const currentDueDate = formDueDate;
+    const currentDueTime = formDueTime;
+    const currentState = formState;
+    const currentQuestionType = formQuestionType;
+    const currentChoices = formChoices;
+    const currentGradeCategoryId = formGradeCategoryId;
+
+    // 1. OPTIMISTIC UPDATE: add item immediately and close modal
+    if (currentModalType === 'TOPIC') {
+      const optimisticTopic: ClassroomTopic = {
+        id: tempId,
+        courseId: selectedCourse.id,
+        name: currentTitle,
+        updateTime: new Date().toISOString(),
+      };
+      setTopics((prev) => [...prev, optimisticTopic]);
+    } else if (currentModalType === 'MATERIAL') {
+      const optimisticMaterial: ClassroomMaterial = {
+        id: tempId,
+        courseId: selectedCourse.id,
+        title: currentTitle,
+        description: currentDescription,
+        topicId: currentTopicId || undefined,
+        state: currentState,
+        scheduledTime,
+        alternateLink: '#',
+        creationTime: new Date().toISOString(),
+        updateTime: new Date().toISOString(),
+      };
+      setMaterials((prev) => [optimisticMaterial, ...prev]);
+    } else {
+      const workType = currentModalType === 'QUESTION' ? currentQuestionType : 'ASSIGNMENT';
+      const optimisticCw: ClassroomCourseWork = {
+        id: tempId,
+        courseId: selectedCourse.id,
+        title: currentTitle,
+        description: currentDescription,
+        maxPoints: currentMaxPoints,
+        workType,
+        topicId: currentTopicId || undefined,
+        state: currentState,
+        scheduledTime,
+        dueDate: currentDueDate ? { year: currentDueDate.year, month: currentDueDate.month, day: currentDueDate.day } : undefined,
+        dueTime: currentDueDate ? (currentDueTime ? { hours: currentDueTime.hours, minutes: currentDueTime.minutes } : { hours: 23, minutes: 59 }) : undefined,
+        alternateLink: '#',
+        creationTime: new Date().toISOString(),
+        updateTime: new Date().toISOString(),
+      };
+      setCoursework((prev) => [optimisticCw, ...prev]);
+    }
+
+    setCreateModalType(null);
+
     try {
-      if (createModalType === 'TOPIC') {
+      if (currentModalType === 'TOPIC') {
         const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/topics`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: formTitle }),
+          body: JSON.stringify({ name: currentTitle }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.details || data.error || 'Failed to create topic');
-        await loadTopics(selectedCourse.id);
+        if (data.topic?.id) {
+          setTopics((prev) => prev.map((t) => (t.id === tempId ? { ...t, id: data.topic.id } : t)));
+        }
         showSnackbar(lang === 'vi' ? 'Đã tạo chủ đề thành công' : 'Topic created successfully', 'success');
-      } else if (createModalType === 'MATERIAL') {
-        const scheduledTime = formState === 'SCHEDULED' ? getScheduledTimeISO(formScheduledDate, formScheduledTime) : undefined;
+      } else if (currentModalType === 'MATERIAL') {
         const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/materials`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            title: formTitle,
-            description: formDescription,
-            topicId: formTopicId || undefined,
-            link: formLink || undefined,
-            state: formState,
+            title: currentTitle,
+            description: currentDescription,
+            topicId: currentTopicId || undefined,
+            link: currentLink || undefined,
+            state: currentState,
             scheduledTime,
           }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.details || data.error || 'Failed to create material');
-        await loadMaterials(selectedCourse.id);
+        if (data.material?.id) {
+          setMaterials((prev) => prev.map((m) => (m.id === tempId ? { ...m, id: data.material.id } : m)));
+        }
         showSnackbar(lang === 'vi' ? 'Đã lưu tài liệu thành công' : 'Material saved successfully', 'success');
       } else {
-        const workType = createModalType === 'QUESTION' ? formQuestionType : 'ASSIGNMENT';
-        const scheduledTime = formState === 'SCHEDULED' ? getScheduledTimeISO(formScheduledDate, formScheduledTime) : undefined;
+        const workType = currentModalType === 'QUESTION' ? currentQuestionType : 'ASSIGNMENT';
         const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/coursework`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            title: formTitle,
-            description: formDescription,
-            maxPoints: formMaxPoints,
+            title: currentTitle,
+            description: currentDescription,
+            maxPoints: currentMaxPoints,
             workType,
-            topicId: formTopicId || undefined,
-            choices: formQuestionType === 'MULTIPLE_CHOICE_QUESTION' ? formChoices : undefined,
-            link: formLink || undefined,
-            dueDate: formDueDate ? { year: formDueDate.year, month: formDueDate.month, day: formDueDate.day } : undefined,
-            dueTime: formDueTime ? { hours: formDueTime.hours, minutes: formDueTime.minutes } : undefined,
-            state: formState,
+            topicId: currentTopicId || undefined,
+            choices: currentQuestionType === 'MULTIPLE_CHOICE_QUESTION' ? currentChoices : undefined,
+            link: currentLink || undefined,
+            dueDate: currentDueDate ? { year: currentDueDate.year, month: currentDueDate.month, day: currentDueDate.day } : undefined,
+            dueTime: currentDueDate ? (currentDueTime ? { hours: currentDueTime.hours, minutes: currentDueTime.minutes } : { hours: 23, minutes: 59 }) : undefined,
+            state: currentState,
             scheduledTime,
           }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.details || data.error || 'Failed to create activity');
-        await loadCoursework(selectedCourse.id);
+
+        // Save coursework settings (grade category & due time cleared state)
+        const createdCw = data.coursework;
+        if (createdCw?.id) {
+          setCoursework((prev) => prev.map((c) => (c.id === tempId ? { ...c, id: createdCw.id } : c)));
+          const selectedCat = selectedCourse.gradebookSettings?.gradeCategories?.find(
+            (c: any) => (c.id && c.id === currentGradeCategoryId) || c.name === currentGradeCategoryId
+          );
+          try {
+            await fetch(`/api/classroom/courses/${selectedCourse.id}/coursework-settings`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                courseWorkId: createdCw.id,
+                gradeCategoryId: currentGradeCategoryId || null,
+                gradeCategoryName: selectedCat?.name || null,
+                isDueTimeCleared: !currentDueTime,
+              }),
+            });
+          } catch (e) {
+            console.warn('Failed to save coursework settings:', e);
+          }
+        }
+
         showSnackbar(lang === 'vi' ? 'Đã lưu hoạt động thành công' : 'Activity saved successfully', 'success');
       }
+    } catch (err: any) {
+      // 2. ROLLBACK ON ERROR
+      if (currentModalType === 'TOPIC') setTopics(prevTopics);
+      else if (currentModalType === 'MATERIAL') setMaterials(prevMaterials);
+      else setCoursework(prevCoursework);
+      showSnackbar(err.message, 'error');
+    }
+  }
 
-      setCreateModalType(null);
+  async function handleCreateAttendanceActivity() {
+    setShowCreateActivityDialog(false);
+    if (!selectedCourse) return;
+
+    // Check if an attendance module activity is already registered
+    const existingExt = Object.values(extensionActivities).find(
+      (ext: any) => ext.module_type === 'ATTENDANCE'
+    );
+
+    if (existingExt) {
+      handleOpenAttendanceWorkspace();
+      return;
+    }
+
+    setIsSubmitting(true);
+    showSnackbar(
+      lang === 'vi' ? 'Đang tạo hoạt động Điểm danh...' : 'Creating Attendance activity...',
+      'info'
+    );
+
+    try {
+      const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/attendance/config`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: lang === 'vi' ? 'Điểm danh' : 'Attendance',
+          default_fee_per_session: 0,
+          currency: 'VND',
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Lỗi tạo hoạt động Điểm danh');
+
+      showSnackbar(
+        lang === 'vi'
+          ? 'Đã tạo hoạt động Điểm danh thành công!'
+          : 'Attendance activity created successfully!',
+        'success'
+      );
+
+      // Refresh coursework & extension activities registry
+      await Promise.all([
+        loadCoursework(selectedCourse.id),
+        loadExtensionActivities(selectedCourse.id),
+      ]);
+
+      // Open Attendance Workspace immediately
+      setShowAttendanceWorkspace(true);
     } catch (err: any) {
       showSnackbar(err.message, 'error');
     } finally {
@@ -882,6 +1594,15 @@ export default function ClassesPage() {
   }
 
   function openEditModal(type: 'coursework' | 'material' | 'topic', item: any) {
+    // Intercept extension modules (e.g. Attendance)
+    if (type === 'coursework' && item?.id && extensionActivities[item.id]) {
+      const ext = extensionActivities[item.id];
+      if (ext.module_type === 'ATTENDANCE') {
+        handleOpenAttendanceWorkspace();
+        return;
+      }
+    }
+
     setEditingItem({ type, id: item.id, item });
     if (type === 'topic') {
       setFormTitle(item.name);
@@ -905,11 +1626,17 @@ export default function ClassesPage() {
         setFormScheduledTime(null);
       }
       if (type === 'coursework') {
-        setFormDueDate(item.dueDate || null);
-        setFormDueTime(item.dueTime ? { hours: item.dueTime.hours ?? 23, minutes: item.dueTime.minutes ?? 59 } : null);
+        setFormDueDate(item.dueDate ? { year: item.dueDate.year, month: item.dueDate.month, day: item.dueDate.day } : null);
+        const cwSetting = courseworkSettings[item.id];
+        const isDefaultEOD = item.dueTime?.hours === 23 && (item.dueTime?.minutes === 59 || item.dueTime?.minutes === undefined);
+        const isTimeCleared = cwSetting?.isDueTimeCleared || (!item.dueTime) || isDefaultEOD;
+        setFormDueTime(isTimeCleared ? null : { hours: item.dueTime.hours ?? 23, minutes: item.dueTime.minutes ?? 59 });
+        const savedCat = cwSetting?.gradeCategoryId || item.gradeCategoryId || item.gradeCategory?.id || '';
+        setFormGradeCategoryId(savedCat);
       } else {
         setFormDueDate(null);
         setFormDueTime(null);
+        setFormGradeCategoryId('');
       }
     }
   }
@@ -930,66 +1657,149 @@ export default function ClassesPage() {
       }
     }
 
-    setIsSubmitting(true);
+    const prevTopics = [...topics];
+    const prevMaterials = [...materials];
+    const prevCoursework = [...coursework];
+    const targetId = editingItem.id;
+    const currentItem = editingItem;
+    const scheduledTime = formState === 'SCHEDULED' ? getScheduledTimeISO(formScheduledDate, formScheduledTime) : null;
+    const currentTitle = formTitle.trim();
+    const currentDescription = formDescription;
+    const currentMaxPoints = formMaxPoints;
+    const currentTopicId = formTopicId;
+    const currentState = formState;
+    const currentDueDate = formDueDate;
+    const currentDueTime = formDueTime;
+    const currentGradeCategoryId = formGradeCategoryId;
+
+    // 1. OPTIMISTIC UPDATE: update local state immediately and close modal
+    if (currentItem.type === 'topic') {
+      setTopics((prev) =>
+        prev.map((t) => (t.id === targetId ? { ...t, name: currentTitle } : t))
+      );
+    } else if (currentItem.type === 'material') {
+      setMaterials((prev) =>
+        prev.map((m) =>
+          m.id === targetId
+            ? {
+                ...m,
+                title: currentTitle,
+                description: currentDescription,
+                topicId: currentTopicId || undefined,
+                state: currentState,
+                scheduledTime: scheduledTime || undefined,
+              }
+            : m
+        )
+      );
+    } else {
+      setCoursework((prev) =>
+        prev.map((c) =>
+          c.id === targetId
+            ? {
+                ...c,
+                title: currentTitle,
+                description: currentDescription,
+                maxPoints: currentMaxPoints,
+                topicId: currentTopicId || undefined,
+                state: currentState,
+                scheduledTime: scheduledTime || undefined,
+                dueDate: currentDueDate ? { year: currentDueDate.year, month: currentDueDate.month, day: currentDueDate.day } : undefined,
+                dueTime: currentDueDate ? (currentDueTime ? { hours: currentDueTime.hours, minutes: currentDueTime.minutes } : { hours: 23, minutes: 59 }) : undefined,
+              }
+            : c
+        )
+      );
+    }
+    setEditingItem(null);
+
     try {
-      if (editingItem.type === 'topic') {
-        const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/topics/${editingItem.id}`, {
+      if (currentItem.type === 'topic') {
+        const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/topics/${targetId}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: formTitle }),
+          body: JSON.stringify({ name: currentTitle }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.details || data.error || 'Failed to update topic');
-        await loadTopics(selectedCourse.id);
-      } else if (editingItem.type === 'material') {
-        const scheduledTime = formState === 'SCHEDULED' ? getScheduledTimeISO(formScheduledDate, formScheduledTime) : null;
-        const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/materials/${editingItem.id}`, {
+      } else if (currentItem.type === 'material') {
+        const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/materials/${targetId}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            title: formTitle,
-            description: formDescription,
-            topicId: formTopicId || null,
-            state: formState,
+            title: currentTitle,
+            description: currentDescription,
+            topicId: currentTopicId || null,
+            state: currentState,
             scheduledTime,
           }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.details || data.error || 'Failed to update material');
-        await loadMaterials(selectedCourse.id);
       } else {
-        const scheduledTime = formState === 'SCHEDULED' ? getScheduledTimeISO(formScheduledDate, formScheduledTime) : null;
-        const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/coursework/${editingItem.id}`, {
+        const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/coursework/${targetId}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            title: formTitle,
-            description: formDescription,
-            maxPoints: formMaxPoints,
-            topicId: formTopicId || null,
-            dueDate: formDueDate || undefined,
-            dueTime: formDueDate ? (formDueTime || { hours: 23, minutes: 59 }) : undefined,
-            state: formState,
+            title: currentTitle,
+            description: currentDescription,
+            maxPoints: currentMaxPoints,
+            topicId: currentTopicId || null,
+            dueDate: currentDueDate ? { year: currentDueDate.year, month: currentDueDate.month, day: currentDueDate.day } : null,
+            dueTime: currentDueDate ? (currentDueTime ? { hours: currentDueTime.hours, minutes: currentDueTime.minutes } : { hours: 23, minutes: 59 }) : null,
+            state: currentState,
             scheduledTime,
           }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.details || data.error || 'Failed to update coursework');
-        await loadCoursework(selectedCourse.id);
+
+        // Save coursework settings (grade category & due time cleared state)
+        const selectedCat = selectedCourse.gradebookSettings?.gradeCategories?.find(
+          (c: any) => (c.id && c.id === currentGradeCategoryId) || c.name === currentGradeCategoryId
+        );
+        try {
+          await fetch(`/api/classroom/courses/${selectedCourse.id}/coursework-settings`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              courseWorkId: targetId,
+              gradeCategoryId: currentGradeCategoryId || null,
+              gradeCategoryName: selectedCat?.name || null,
+              isDueTimeCleared: !currentDueTime,
+            }),
+          });
+        } catch (e) {
+          console.warn('Failed to save coursework settings:', e);
+        }
       }
 
-      setEditingItem(null);
       showSnackbar(lang === 'vi' ? 'Đã cập nhật thay đổi thành công' : 'Updated successfully', 'success');
     } catch (err: any) {
+      // 2. ROLLBACK ON ERROR
+      if (currentItem.type === 'topic') setTopics(prevTopics);
+      else if (currentItem.type === 'material') setMaterials(prevMaterials);
+      else setCoursework(prevCoursework);
       showSnackbar(err.message, 'error');
-    } finally {
-      setIsSubmitting(false);
     }
   }
 
   async function handlePublishNow(type: 'coursework' | 'material', item: any) {
     if (!selectedCourse) return;
-    setIsSubmitting(true);
+    const prevCoursework = [...coursework];
+    const prevMaterials = [...materials];
+
+    // 1. OPTIMISTIC UPDATE: Set status to PUBLISHED immediately
+    if (type === 'material') {
+      setMaterials((prev) =>
+        prev.map((m) => (m.id === item.id ? { ...m, state: 'PUBLISHED' } : m))
+      );
+    } else {
+      setCoursework((prev) =>
+        prev.map((c) => (c.id === item.id ? { ...c, state: 'PUBLISHED' } : c))
+      );
+    }
+
     try {
       const endpoint = type === 'material'
         ? `/api/classroom/courses/${selectedCourse.id}/materials/${item.id}`
@@ -1004,16 +1814,21 @@ export default function ClassesPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.details || data.error || 'Failed to publish');
-      if (type === 'material') {
-        await loadMaterials(selectedCourse.id);
-      } else {
-        await loadCoursework(selectedCourse.id);
-      }
+
       showSnackbar(lang === 'vi' ? 'Đã giao bài thành công' : 'Published successfully', 'success');
+      if (type === 'material') {
+        loadMaterials(selectedCourse.id);
+      } else {
+        loadCoursework(selectedCourse.id);
+      }
     } catch (err: any) {
+      // 2. ROLLBACK ON ERROR
+      if (type === 'material') {
+        setMaterials(prevMaterials);
+      } else {
+        setCoursework(prevCoursework);
+      }
       showSnackbar(err.message, 'error');
-    } finally {
-      setIsSubmitting(false);
     }
   }
 
@@ -1024,7 +1839,20 @@ export default function ClassesPage() {
       title: t.confirmDelete,
       message: `"${name}"`,
       onConfirm: async () => {
-        setDeletingId(id);
+        const prevTopics = [...topics];
+        const prevCoursework = [...coursework];
+        const prevMaterials = [...materials];
+
+        // 1. OPTIMISTIC UPDATE: remove from lists immediately and close confirmation
+        setConfirmDialog({ open: false, title: '', message: '', onConfirm: () => {} });
+        if (type === 'topic') {
+          setTopics((prev) => prev.filter((t) => t.id !== id));
+        } else if (type === 'material') {
+          setMaterials((prev) => prev.filter((m) => m.id !== id));
+        } else {
+          setCoursework((prev) => prev.filter((c) => c.id !== id));
+        }
+
         try {
           let endpoint = '';
           if (type === 'topic') endpoint = `/api/classroom/courses/${selectedCourse.id}/topics/${id}`;
@@ -1036,19 +1864,18 @@ export default function ClassesPage() {
           if (!res.ok) throw new Error(data.details || data.error || 'Failed to delete');
 
           showSnackbar(lang === 'vi' ? 'Đã xoá thành công' : 'Deleted successfully', 'success');
-          if (type === 'topic') await loadTopics(selectedCourse.id);
-          else if (type === 'material') await loadMaterials(selectedCourse.id);
-          else await loadCoursework(selectedCourse.id);
         } catch (err: any) {
+          // 2. ROLLBACK ON ERROR
+          if (type === 'topic') setTopics(prevTopics);
+          else if (type === 'material') setMaterials(prevMaterials);
+          else setCoursework(prevCoursework);
           showSnackbar(err.message, 'error');
-        } finally {
-          setDeletingId(null);
         }
       },
     });
   }
 
-  // 15. Topic Filter & Unified Activities Logic
+    // 15. Topic Filter & Unified Activities Logic
   const topicMap = useMemo(() => new Map(topics.map((tp) => [tp.id, tp])), [topics]);
   const knownTopicIds = useMemo(() => new Set(topics.map((tp) => tp.id)), [topics]);
 
@@ -1083,18 +1910,31 @@ export default function ClassesPage() {
   const draftCount = useMemo(() => allActivities.filter((a) => (a.item as any).state === 'DRAFT').length, [allActivities]);
   const scheduledCount = useMemo(() => allActivities.filter((a) => (a.item as any).state === 'SCHEDULED').length, [allActivities]);
 
-  // Google Classroom exact order: newest creation/update/scheduled first
-  function getOrderedActivities(acts: UnifiedActivity[]): UnifiedActivity[] {
+  // Curriculum & chronological ordering matching Google Classroom UI
+  function getOrderedActivities(acts: UnifiedActivity[], groupKey?: string): UnifiedActivity[] {
+    const customOrder = groupKey ? customActivityOrders[groupKey] : undefined;
+    if (customOrder && customOrder.length > 0) {
+      const list = [...acts];
+      return list.sort((a, b) => {
+        const idxA = customOrder.indexOf(a.id);
+        const idxB = customOrder.indexOf(b.id);
+        if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+        if (idxA !== -1) return -1;
+        if (idxB !== -1) return 1;
+        const rankA = extractCurriculumRank(a.title, a.type === 'material', a.creationTime);
+        const rankB = extractCurriculumRank(b.title, b.type === 'material', b.creationTime);
+        if (rankA[0] !== rankB[0]) return rankA[0] - rankB[0];
+        if (rankA[1] !== rankB[1]) return rankA[1] - rankB[1];
+        return (a.title || '').localeCompare(b.title || '', undefined, { numeric: true });
+      });
+    }
+
     return [...acts].sort((a, b) => {
-      const itemA = a.item as any;
-      const itemB = b.item as any;
-      const timeA = itemA.scheduledTime
-        ? new Date(itemA.scheduledTime).getTime()
-        : (a.updateTime || a.creationTime) ? new Date(a.updateTime || a.creationTime!).getTime() : 0;
-      const timeB = itemB.scheduledTime
-        ? new Date(itemB.scheduledTime).getTime()
-        : (b.updateTime || b.creationTime) ? new Date(b.updateTime || b.creationTime!).getTime() : 0;
-      return timeB - timeA;
+      const rankA = extractCurriculumRank(a.title, a.type === 'material', a.creationTime);
+      const rankB = extractCurriculumRank(b.title, b.type === 'material', b.creationTime);
+      if (rankA[0] !== rankB[0]) return rankA[0] - rankB[0];
+      if (rankA[1] !== rankB[1]) return rankA[1] - rankB[1];
+      return (a.title || '').localeCompare(b.title || '', undefined, { numeric: true });
     });
   }
 
@@ -1107,8 +1947,8 @@ export default function ClassesPage() {
 
   const unassignedActivities = useMemo(() => {
     const unassigned = filteredActivities.filter((act) => !act.topicId || !knownTopicIds.has(act.topicId));
-    return getOrderedActivities(unassigned);
-  }, [filteredActivities, knownTopicIds]);
+    return getOrderedActivities(unassigned, 'UNASSIGNED');
+  }, [filteredActivities, knownTopicIds, customActivityOrders]);
 
   const hasUnassignedItems = (selectedTopicFilter === 'ALL' || selectedTopicFilter === 'NO_TOPIC') &&
     unassignedActivities.length > 0;
@@ -1152,17 +1992,9 @@ export default function ClassesPage() {
     // 1. Scheduled activity
     if (item.state === 'SCHEDULED') {
       if (item.scheduledTime) {
-        const d = new Date(item.scheduledTime);
-        const dateStr = d.toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-US', {
-          day: 'numeric',
-          month: 'short',
-        });
-        const timeStr = d.toLocaleTimeString(lang === 'vi' ? 'vi-VN' : 'en-US', {
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: false,
-        });
-        return lang === 'vi' ? `Đã lên lịch: ${dateStr}, ${timeStr}` : `Scheduled: ${dateStr}, ${timeStr}`;
+        const dateStr = formatDate(item.scheduledTime);
+        const timeStr = formatTime(item.scheduledTime);
+        return lang === 'vi' ? `Đã lên lịch: ${dateStr} • ${timeStr}` : `Scheduled: ${dateStr} • ${timeStr}`;
       }
       return lang === 'vi' ? 'Đã lên lịch' : 'Scheduled';
     }
@@ -1170,11 +2002,7 @@ export default function ClassesPage() {
     // 2. Draft activity
     if (item.state === 'DRAFT') {
       if (item.updateTime) {
-        const d = new Date(item.updateTime);
-        const dateStr = d.toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-US', {
-          day: 'numeric',
-          month: 'short',
-        });
+        const dateStr = formatDate(item.updateTime);
         return lang === 'vi' ? `Bản nháp (lưu ${dateStr})` : `Draft (saved ${dateStr})`;
       }
       return lang === 'vi' ? 'Bản nháp' : 'Draft';
@@ -1182,10 +2010,13 @@ export default function ClassesPage() {
 
     // 3. Due date (coursework)
     if (item.dueDate) {
-      const d = item.dueDate;
-      const dateStr = `${d.day}/${d.month}/${d.year}`;
-      const timeStr = item.dueTime?.hours !== undefined
-        ? ` ${String(item.dueTime.hours).padStart(2, '0')}:${String(item.dueTime.minutes || 0).padStart(2, '0')}`
+      const dateStr = formatDate(item.dueDate);
+      const cwSetting = courseworkSettings[item.id];
+      const isDefaultEOD = item.dueTime?.hours === 23 && (item.dueTime?.minutes === 59 || item.dueTime?.minutes === undefined);
+      const isTimeCleared = cwSetting?.isDueTimeCleared || (!item.dueTime) || isDefaultEOD;
+
+      const timeStr = (!isTimeCleared && item.dueTime?.hours !== undefined)
+        ? ` • ${formatTime(item.dueTime)}`
         : '';
       return lang === 'vi' ? `Hạn nộp: ${dateStr}${timeStr}` : `Due: ${dateStr}${timeStr}`;
     }
@@ -1212,17 +2043,13 @@ export default function ClassesPage() {
       : (lang === 'vi' ? 'Đã đăng' : 'Posted');
 
     if (isToday) {
-      return `${prefix} ${lang === 'vi' ? 'hôm nay' : 'Today'}`;
+      return `${prefix} ${lang === 'vi' ? 'hôm nay' : 'Today'} • ${formatTime(d)}`;
     }
     if (isYesterday) {
-      return `${prefix} ${lang === 'vi' ? 'hôm qua' : 'Yesterday'}`;
+      return `${prefix} ${lang === 'vi' ? 'hôm qua' : 'Yesterday'} • ${formatTime(d)}`;
     }
 
-    const formattedDate = d.toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-US', {
-      day: 'numeric',
-      month: 'short',
-    });
-    return `${prefix} ${formattedDate}`;
+    return `${prefix} ${formatDate(d)}`;
   }
 
   interface AttachmentItem {
@@ -1326,9 +2153,15 @@ export default function ClassesPage() {
 
   function renderActivityCard(
     item: any,
-    type: 'coursework' | 'material'
+    type: 'coursework' | 'material',
+    index?: number,
+    totalCount?: number,
+    onMoveUp?: () => void,
+    onMoveDown?: () => void
   ) {
     const isMaterial = type === 'material';
+    const extActivity = type === 'coursework' ? extensionActivities[item.id] : undefined;
+    const isAttendance = extActivity?.module_type === 'ATTENDANCE';
     const isQuestion = item.workType === 'SHORT_ANSWER_QUESTION' || item.workType === 'MULTIPLE_CHOICE_QUESTION';
     const isQuiz = item.workType === 'ASSIGNMENT' && item.materials?.some((m: any) => m.form || m.link?.url?.includes('forms'));
     const isExpanded = Boolean(expandedActivityIds[item.id]);
@@ -1338,8 +2171,18 @@ export default function ClassesPage() {
     const attachments = getAttachmentList(item);
     const isMenuOpen = openMenuKey === `act_${item.id}`;
 
-    const iconType = isMaterial ? 'bookmark' : isQuestion ? 'help' : isQuiz ? 'quiz' : 'assignment';
-    const typeLabel = isMaterial
+    const iconType = isAttendance
+      ? 'fact_check'
+      : isMaterial
+      ? 'bookmark'
+      : isQuestion
+      ? 'help'
+      : isQuiz
+      ? 'quiz'
+      : 'assignment';
+    const typeLabel = isAttendance
+      ? (lang === 'vi' ? 'Điểm danh / Chuyên cần' : 'Attendance & Participation')
+      : isMaterial
       ? t.material
       : isQuestion
       ? t.question
@@ -1349,6 +2192,8 @@ export default function ClassesPage() {
     const pointsLabel = !isMaterial
       ? (item.maxPoints && item.maxPoints > 0 ? `${item.maxPoints} pts` : t.ungraded)
       : null;
+    const cwSetting = type === 'coursework' ? courseworkSettings[item.id] : undefined;
+    const gradeCategoryName = cwSetting?.gradeCategoryName || item.gradeCategory?.name || (item.gradeCategoryId && selectedCourse?.gradebookSettings?.gradeCategories?.find((c: any) => c.id === item.gradeCategoryId)?.name) || null;
 
     if (isExpanded) {
       return (
@@ -1368,6 +2213,12 @@ export default function ClassesPage() {
               <div className="min-w-0 flex-1">
                 <h4 className="md-typescale-title-medium font-bold text-[var(--app-text-primary)] hover:text-[var(--app-primary)] transition-colors flex items-center flex-wrap gap-2 truncate">
                   <span className="truncate">{item.title}</span>
+                  {isAttendance && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-100 dark:bg-red-950/60 text-[var(--app-primary)] border border-red-200 dark:border-red-900/40 shrink-0">
+                      <span className="material-symbols-outlined text-[13px] mr-1">fact_check</span>
+                      {lang === 'vi' ? 'Điểm danh' : 'Attendance'}
+                    </span>
+                  )}
                   {isDraft && (
                     <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-text-secondary)] border border-[var(--app-border)] shrink-0">
                       {lang === 'vi' ? 'Bản nháp' : 'Draft'}
@@ -1386,6 +2237,14 @@ export default function ClassesPage() {
                     <>
                       <span>•</span>
                       <span className="font-semibold">{pointsLabel}</span>
+                    </>
+                  )}
+                  {gradeCategoryName && (
+                    <>
+                      <span>•</span>
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-text-primary)] border border-[var(--app-border)]">
+                        {gradeCategoryName}
+                      </span>
                     </>
                   )}
                 </div>
@@ -1422,8 +2281,12 @@ export default function ClassesPage() {
                           openEditModal(type, item);
                         }}
                       >
-                        <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">edit</span>
-                        <div slot="headline" className="md-typescale-label-large text-[var(--app-text-primary)]">{t.edit}</div>
+                        <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">
+                          {isAttendance ? 'fact_check' : 'edit'}
+                        </span>
+                        <div slot="headline" className="md-typescale-label-large text-[var(--app-text-primary)]">
+                          {isAttendance ? (lang === 'vi' ? 'Cấu hình điểm danh' : 'Configure attendance') : t.edit}
+                        </div>
                       </MdMenuItem>
                     )}
                     {!isStudent && (item.state === 'DRAFT' || item.state === 'SCHEDULED') && (
@@ -1435,6 +2298,32 @@ export default function ClassesPage() {
                       >
                         <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">send</span>
                         <div slot="headline" className="md-typescale-label-large font-bold text-[var(--app-primary)]">{t.publishNowAction}</div>
+                      </MdMenuItem>
+                    )}
+                    {!isStudent && onMoveUp && index !== undefined && index > 0 && (
+                      <MdMenuItem
+                        onClick={() => {
+                          setOpenMenuKey(null);
+                          onMoveUp();
+                        }}
+                      >
+                        <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">arrow_upward</span>
+                        <div slot="headline" className="md-typescale-label-large text-[var(--app-text-primary)]">
+                          {lang === 'vi' ? 'Di chuyển lên' : 'Move up'}
+                        </div>
+                      </MdMenuItem>
+                    )}
+                    {!isStudent && onMoveDown && index !== undefined && totalCount !== undefined && index < totalCount - 1 && (
+                      <MdMenuItem
+                        onClick={() => {
+                          setOpenMenuKey(null);
+                          onMoveDown();
+                        }}
+                      >
+                        <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">arrow_downward</span>
+                        <div slot="headline" className="md-typescale-label-large text-[var(--app-text-primary)]">
+                          {lang === 'vi' ? 'Di chuyển xuống' : 'Move down'}
+                        </div>
                       </MdMenuItem>
                     )}
                     {!isStudent && (
@@ -1544,7 +2433,18 @@ export default function ClassesPage() {
 
           {/* Card Footer Action Bar */}
           <div className="pt-1 flex items-center justify-between">
-            {item.alternateLink ? (
+            {isAttendance ? (
+              <MdFilledButton
+                onClick={(e: any) => {
+                  e.stopPropagation();
+                  handleOpenAttendanceWorkspace();
+                }}
+                style={{ backgroundColor: '#ab2124', color: '#ffffff' }}
+              >
+                <span className="material-symbols-outlined text-sm" slot="icon">fact_check</span>
+                {lang === 'vi' ? 'Mở bảng Điểm danh & Buổi học' : 'Open Attendance Workspace'}
+              </MdFilledButton>
+            ) : item.alternateLink ? (
               <MdTextButton href={item.alternateLink} target="_blank">
                 <span className="material-symbols-outlined" slot="trailing-icon">arrow_outward</span>
                 {isMaterial ? (lang === 'vi' ? 'Xem tài liệu' : 'View material') : (lang === 'vi' ? 'Xem bài tập' : 'View assignment')}
@@ -1555,8 +2455,7 @@ export default function ClassesPage() {
               <MdOutlinedButton
                 onClick={(e: any) => {
                   e.stopPropagation();
-                  selectWorkForGrading(selectedCourse!.id, item);
-                  setActiveTabIndex(3);
+                  handleGradeWork(item);
                 }}
               >
                 <span className="material-symbols-outlined text-sm" slot="icon">grade</span>
@@ -1585,6 +2484,12 @@ export default function ClassesPage() {
 
         <div slot="headline" className="md-typescale-title-small font-semibold text-[var(--app-text-primary)] flex items-center flex-wrap gap-2 truncate">
           <span className="truncate">{item.title}</span>
+          {isAttendance && (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 dark:bg-red-950/60 text-[var(--app-primary)] border border-red-200 dark:border-red-900/40 shrink-0">
+              <span className="material-symbols-outlined text-[11px] mr-1">fact_check</span>
+              {lang === 'vi' ? 'Điểm danh' : 'Attendance'}
+            </span>
+          )}
           {isDraft && (
             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-text-secondary)] border border-[var(--app-border)] shrink-0">
               {lang === 'vi' ? 'Bản nháp' : 'Draft'}
@@ -1604,6 +2509,14 @@ export default function ClassesPage() {
             <>
               <span>•</span>
               <span className="font-semibold">{pointsLabel}</span>
+            </>
+          )}
+          {gradeCategoryName && (
+            <>
+              <span>•</span>
+              <span className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-text-primary)] border border-[var(--app-border)]">
+                {gradeCategoryName}
+              </span>
             </>
           )}
         </div>
@@ -1638,8 +2551,12 @@ export default function ClassesPage() {
                       openEditModal(type, item);
                     }}
                   >
-                    <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">edit</span>
-                    <div slot="headline" className="md-typescale-label-large text-[var(--app-text-primary)]">{t.edit}</div>
+                    <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">
+                      {isAttendance ? 'fact_check' : 'edit'}
+                    </span>
+                    <div slot="headline" className="md-typescale-label-large text-[var(--app-text-primary)]">
+                      {isAttendance ? (lang === 'vi' ? 'Cấu hình điểm danh' : 'Configure attendance') : t.edit}
+                    </div>
                   </MdMenuItem>
                 )}
                 {!isStudent && (item.state === 'DRAFT' || item.state === 'SCHEDULED') && (
@@ -1786,12 +2703,24 @@ export default function ClassesPage() {
                     {/* Card Body */}
                     <div className="p-5 pt-8 flex-1 flex flex-col justify-between overflow-hidden">
                       <div className="space-y-2 md-typescale-body-small text-[var(--app-text-secondary)]">
-                        {course.room ? (
-                          <div className="flex items-center space-x-2">
-                            <span className="material-symbols-outlined text-base">meeting_room</span>
-                            <span className="truncate">{course.room}</span>
-                          </div>
-                        ) : (
+                        {course.room ? (() => {
+                          const isMeet = course.room.toLowerCase().includes('meet.google.com');
+                          return (
+                            <div className="flex items-center space-x-2">
+                              {isMeet ? (
+                                <>
+                                  <GoogleMeetIcon className="w-4 h-4 shrink-0" />
+                                  <span className="truncate font-semibold text-[var(--app-text-primary)]">Google Meet</span>
+                                </>
+                              ) : (
+                                <>
+                                  <span className="material-symbols-outlined text-base">meeting_room</span>
+                                  <span className="truncate">{course.room}</span>
+                                </>
+                              )}
+                            </div>
+                          );
+                        })() : (
                           <div className="flex items-center space-x-2 opacity-60">
                             <span className="material-symbols-outlined text-base">class</span>
                             <span className="truncate">{lang === 'vi' ? 'Lớp học trực tuyến' : 'Online Classroom'}</span>
@@ -1834,7 +2763,7 @@ export default function ClassesPage() {
         /* Course Detail View with Signature Header & MD3 Tabs */
         <div className="space-y-4">
           <div className="flex items-center justify-between pb-1">
-            <MdTextButton onClick={() => setSelectedCourse(null)}>
+            <MdTextButton onClick={handleBackToClasses}>
               <span className="material-symbols-outlined" slot="icon">arrow_back</span>
               {t.allClasses}
             </MdTextButton>
@@ -1902,26 +2831,26 @@ export default function ClassesPage() {
                 activeTabIndex={activeTabIndex}
                 onChange={(e: any) => {
                   if (typeof e.target?.activeTabIndex === 'number') {
-                    setActiveTabIndex(e.target.activeTabIndex);
+                    handleTabChange(e.target.activeTabIndex);
                   }
                 }}
               >
                 <md-primary-tab
-                  onClick={() => setActiveTabIndex(0)}
+                  onClick={() => handleTabChange(0)}
                   active={activeTabIndex === 0 ? true : undefined}
                 >
                   <span className="material-symbols-outlined" slot="icon">chat</span>
                   {t.tabStream}
                 </md-primary-tab>
                 <md-primary-tab
-                  onClick={() => setActiveTabIndex(1)}
+                  onClick={() => handleTabChange(1)}
                   active={activeTabIndex === 1 ? true : undefined}
                 >
                   <span className="material-symbols-outlined" slot="icon">assignment</span>
                   {t.tabClasswork}
                 </md-primary-tab>
                 <md-primary-tab
-                  onClick={() => setActiveTabIndex(2)}
+                  onClick={() => handleTabChange(2)}
                   active={activeTabIndex === 2 ? true : undefined}
                 >
                   <span className="material-symbols-outlined" slot="icon">group</span>
@@ -1929,7 +2858,7 @@ export default function ClassesPage() {
                 </md-primary-tab>
                 {!isStudent && (
                   <md-primary-tab
-                    onClick={() => setActiveTabIndex(3)}
+                    onClick={() => handleTabChange(3)}
                     active={activeTabIndex === 3 ? true : undefined}
                   >
                     <span className="material-symbols-outlined" slot="icon">grade</span>
@@ -1937,14 +2866,14 @@ export default function ClassesPage() {
                   </md-primary-tab>
                 )}
                 <md-primary-tab
-                  onClick={() => setActiveTabIndex(4)}
+                  onClick={() => handleTabChange(4)}
                   active={activeTabIndex === 4 ? true : undefined}
                 >
                   <span className="material-symbols-outlined" slot="icon">calendar_today</span>
                   {t.tabCalendar}
                 </md-primary-tab>
                 <md-primary-tab
-                  onClick={() => setActiveTabIndex(5)}
+                  onClick={() => handleTabChange(5)}
                   active={activeTabIndex === 5 ? true : undefined}
                 >
                   <span className="material-symbols-outlined" slot="icon">folder_shared</span>
@@ -1952,7 +2881,7 @@ export default function ClassesPage() {
                 </md-primary-tab>
                 {!isStudent && (
                   <md-primary-tab
-                    onClick={() => setActiveTabIndex(6)}
+                    onClick={() => handleTabChange(6)}
                     active={activeTabIndex === 6 ? true : undefined}
                   >
                     <span className="material-symbols-outlined" slot="icon">settings</span>
@@ -1972,22 +2901,22 @@ export default function ClassesPage() {
                     <div className="md:col-span-1 space-y-4">
                       {/* Class Code Box */}
                       <div className="p-4 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs">
-                        <div className="flex items-center justify-between text-xs text-[var(--app-text-secondary)] font-medium mb-1">
-                          <span>{t.inviteCode}</span>
-                          <span className="material-symbols-outlined text-base">pin</span>
+                        <div className="flex items-center space-x-1.5 mb-2">
+                          <span className="material-symbols-outlined text-base text-[var(--app-primary)]">pin</span>
+                          <span className="md-typescale-title-small font-bold text-[var(--app-text-primary)]">
+                            {lang === 'vi' ? 'Mã lớp' : 'Class code'}
+                          </span>
                         </div>
                         <div className="flex items-center justify-between">
-                          <span className="text-lg font-bold font-mono tracking-wider text-[var(--app-text-primary)]">
+                          <span className="text-xl font-bold font-sans tracking-wide text-[var(--app-text-primary)] select-all">
                             {selectedCourse.enrollmentCode || '—'}
                           </span>
                           {selectedCourse.enrollmentCode && (
                             <MdIconButton
-                              onClick={() => handleCopyCode(selectedCourse.enrollmentCode!)}
-                              title={t.copyCode}
+                              onClick={() => setShowDisplayCodeModal(true)}
+                              title={lang === 'vi' ? 'Hiển thị mã lớp' : 'Display class code'}
                             >
-                              <span className="material-symbols-outlined text-base">
-                                {codeCopied ? 'check' : 'content_copy'}
-                              </span>
+                              <span className="material-symbols-outlined text-xl">crop_free</span>
                             </MdIconButton>
                           )}
                         </div>
@@ -2001,26 +2930,30 @@ export default function ClassesPage() {
                               <GoogleMeetIcon className="w-5 h-5" />
                             </div>
                             <div className="min-w-0">
-                              <p className="text-xs font-bold text-[var(--app-title)] truncate">{t.meetLink}</p>
-                              <p className="text-[11px] text-[var(--app-text-secondary)] truncate">{meetUrl}</p>
+                              <p className="md-typescale-title-small font-bold text-[var(--app-title)] truncate">Google Meet</p>
+                              <p className="text-[11px] text-[var(--app-text-secondary)] truncate">
+                                {selectedCourse.room && !selectedCourse.room.toLowerCase().includes('meet.google.com') ? selectedCourse.room : 'Online'}
+                              </p>
                             </div>
                           </div>
-                          <MdIconButton
+                          <MdTextButton
                             href={meetUrl}
                             target="_blank"
-                            title={t.joinMeet}
-                            className="shrink-0"
+                            className="shrink-0 font-semibold text-sm"
                           >
-                            <GoogleMeetIcon className="w-5 h-5" />
-                          </MdIconButton>
+                            {lang === 'vi' ? 'Tham gia' : 'Join'}
+                          </MdTextButton>
                         </div>
                       )}
 
                       {/* Upcoming Deadlines Widget */}
                       <div className="p-4 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs space-y-3">
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--app-text-secondary)]">
-                          {t.upcomingDueDates}
-                        </h4>
+                        <div className="flex items-center space-x-1.5">
+                          <span className="material-symbols-outlined text-base text-[var(--app-primary)]">event_upcoming</span>
+                          <h4 className="md-typescale-title-small font-bold text-[var(--app-text-primary)]">
+                            {lang === 'vi' ? 'Sắp đến hạn' : 'Upcoming'}
+                          </h4>
+                        </div>
                         {coursework.filter((w) => w.dueDate).slice(0, 3).length === 0 ? (
                           <p className="text-xs text-[var(--app-text-secondary)]">{t.noUpcomingDueDates}</p>
                         ) : (
@@ -2032,12 +2965,11 @@ export default function ClassesPage() {
                                 <div
                                   key={w.id}
                                   onClick={() => {
-                                    selectWorkForGrading(selectedCourse.id, w);
-                                    setActiveTabIndex(3);
+                                    handleGradeWork(w);
                                   }}
-                                  className="text-xs p-2 rounded-xl bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] cursor-pointer transition-colors"
+                                  className="text-xs p-2.5 rounded-xl bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] cursor-pointer transition-colors"
                                 >
-                                  <p className="font-semibold truncate">{w.title}</p>
+                                  <p className="font-semibold text-[var(--app-text-primary)] truncate">{w.title}</p>
                                   <p className="text-[10px] text-[var(--app-text-secondary)] mt-0.5">
                                     {t.due}: {w.dueDate?.day}/{w.dueDate?.month}/{w.dueDate?.year}
                                   </p>
@@ -2100,74 +3032,215 @@ export default function ClassesPage() {
                         </div>
                       )}
 
-                      {/* Announcements Feed */}
-                      {loadingAnnouncements ? (
+                      {/* Stream Activity & Announcements Feed */}
+                      {loadingAnnouncements || loadingCoursework ? (
                         <div className="py-12 text-center">
                           <MdCircularProgress indeterminate />
                         </div>
-                      ) : announcements.length === 0 ? (
+                      ) : streamFeedItems.length === 0 ? (
                         <div className="py-12 text-center text-sm text-[var(--app-text-secondary)] bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--app-border)]">
                           <span className="material-symbols-outlined text-4xl mb-2 opacity-50 block">campaign</span>
                           {t.noAnnouncements}
                         </div>
                       ) : (
                         <div className="space-y-3">
-                          {announcements.map((ann) => (
-                            <div
-                              key={ann.id}
-                              className="p-5 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs space-y-3"
-                            >
-                              <div className="flex items-center justify-between">
-                                <div className="flex items-center space-x-3">
-                                  {authStatus.user?.picture ? (
-                                    <img
-                                      src={authStatus.user.picture}
-                                      alt="Teacher"
-                                      className="w-9 h-9 rounded-full object-cover ring-1 ring-[var(--app-border)]"
-                                      referrerPolicy="no-referrer"
-                                    />
-                                  ) : (
-                                    <div className="w-9 h-9 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center font-bold text-xs">
-                                      T
-                                    </div>
-                                  )}
-                                  <div>
-                                    <div className="flex items-center space-x-2">
-                                      <h4 className="font-bold text-sm">{authStatus.user?.name || 'Teacher'}</h4>
-                                      {ann.state === 'DRAFT' && (
-                                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-text-secondary)] border border-[var(--app-border)]">
-                                          {lang === 'vi' ? 'Bản nháp' : 'Draft'}
-                                        </span>
+                          {streamFeedItems.map((feedItem) => {
+                            if (feedItem.type === 'announcement') {
+                              const ann = feedItem.data;
+                              return (
+                                <div
+                                  key={`ann-${ann.id}`}
+                                  className="p-5 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs space-y-3"
+                                >
+                                  <div className="flex items-center justify-between">
+                                    <div className="flex items-center space-x-3">
+                                      {authStatus.user?.picture ? (
+                                        <img
+                                          src={authStatus.user.picture}
+                                          alt="Teacher"
+                                          className="w-9 h-9 rounded-full object-cover ring-1 ring-[var(--app-border)]"
+                                          referrerPolicy="no-referrer"
+                                        />
+                                      ) : (
+                                        <div className="w-9 h-9 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center font-bold text-xs">
+                                          T
+                                        </div>
                                       )}
-                                      {ann.state === 'SCHEDULED' && (
-                                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--app-primary)]/10 text-[var(--app-primary)] border border-[var(--app-primary)]/20">
-                                          <span className="material-symbols-outlined text-[12px] mr-1">schedule</span>
-                                          {lang === 'vi' ? 'Đã lên lịch' : 'Scheduled'}
-                                        </span>
-                                      )}
+                                      <div>
+                                        <div className="flex items-center space-x-2">
+                                          <h4 className="font-bold text-sm text-[var(--app-title)]">{authStatus.user?.name || 'Teacher'}</h4>
+                                          {ann.state === 'DRAFT' && (
+                                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-text-secondary)] border border-[var(--app-border)]">
+                                              {lang === 'vi' ? 'Bản nháp' : 'Draft'}
+                                            </span>
+                                          )}
+                                          {ann.state === 'SCHEDULED' && (
+                                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--app-primary)]/10 text-[var(--app-primary)] border border-[var(--app-primary)]/20">
+                                              <span className="material-symbols-outlined text-[12px] mr-1">schedule</span>
+                                              {lang === 'vi' ? 'Đã lên lịch' : 'Scheduled'}
+                                            </span>
+                                          )}
+                                        </div>
+                                        <p className="text-[11px] text-[var(--app-text-secondary)]">
+                                          {ann.state === 'SCHEDULED' && ann.scheduledTime
+                                            ? (lang === 'vi' ? `Lên lịch: ${formatDateTime(ann.scheduledTime)}` : `Scheduled: ${formatDateTime(ann.scheduledTime)}`)
+                                            : ann.creationTime ? formatDateTime(ann.creationTime) : ''}
+                                        </p>
+                                      </div>
                                     </div>
-                                    <p className="text-[11px] text-[var(--app-text-secondary)]">
-                                      {ann.state === 'SCHEDULED' && ann.scheduledTime
-                                        ? (lang === 'vi' ? `Lên lịch: ${new Date(ann.scheduledTime).toLocaleString('vi-VN')}` : `Scheduled: ${new Date(ann.scheduledTime).toLocaleString('en-US')}`)
-                                        : ann.creationTime ? new Date(ann.creationTime).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US') : ''}
-                                    </p>
+                                    {ann.alternateLink && (
+                                      <MdIconButton
+                                        href={ann.alternateLink}
+                                        target="_blank"
+                                        title={lang === 'vi' ? 'Mở trong Google Classroom' : 'Open in Google Classroom'}
+                                      >
+                                        <GoogleClassroomIcon className="w-4 h-4" />
+                                      </MdIconButton>
+                                    )}
+                                  </div>
+                                  <p className="text-sm text-[var(--app-text-primary)] whitespace-pre-wrap leading-relaxed">
+                                    {ann.text}
+                                  </p>
+                                </div>
+                              );
+                            }
+
+                            // Coursework Item on Stream
+                            const cw = feedItem.data;
+                            const isAttendance = extensionActivities[cw.id]?.module_type === 'ATTENDANCE' ||
+                              cw.title?.toLowerCase().includes('điểm danh') ||
+                              cw.title?.toLowerCase().includes('attendance');
+
+                            if (isAttendance) {
+                              return (
+                                <div
+                                  key={`cw-${cw.id}`}
+                                  onClick={() => setShowAttendanceWorkspace(true)}
+                                  className="p-5 rounded-2xl border-2 border-[var(--app-primary)]/40 bg-[var(--app-card-bg)] shadow-xs space-y-3 cursor-pointer hover:border-[var(--app-primary)] transition-all group"
+                                >
+                                  <div className="flex items-center justify-between">
+                                    <div className="flex items-center space-x-3">
+                                      <div className="w-10 h-10 rounded-2xl bg-red-100 dark:bg-red-950/60 text-[var(--app-primary)] flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform">
+                                        <span className="material-symbols-outlined text-2xl">fact_check</span>
+                                      </div>
+                                      <div>
+                                        <div className="flex items-center space-x-2">
+                                          <h4 className="font-bold text-sm text-[var(--app-title)]">
+                                            {authStatus.user?.name || (lang === 'vi' ? 'Giáo viên' : 'Teacher')} {lang === 'vi' ? 'đã tạo hoạt động mới: ' : 'posted a new activity: '}
+                                            <span className="text-[var(--app-primary)]">{cw.title || (lang === 'vi' ? 'Điểm danh' : 'Attendance')}</span>
+                                          </h4>
+                                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/10 text-[var(--app-primary)] border border-red-500/20">
+                                            Module
+                                          </span>
+                                        </div>
+                                        <p className="text-[11px] text-[var(--app-text-secondary)]">
+                                          {cw.creationTime ? formatDateTime(cw.creationTime) : ''}
+                                        </p>
+                                      </div>
+                                    </div>
+
+                                    {cw.alternateLink && (
+                                      <div onClick={(e) => e.stopPropagation()}>
+                                        <MdIconButton
+                                          href={cw.alternateLink}
+                                          target="_blank"
+                                          title={lang === 'vi' ? 'Mở trong Google Classroom' : 'Open in Google Classroom'}
+                                        >
+                                          <GoogleClassroomIcon className="w-4 h-4" />
+                                        </MdIconButton>
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  <p className="text-xs text-[var(--app-text-secondary)] leading-relaxed">
+                                    {cw.description || (lang === 'vi'
+                                      ? 'Theo dõi chuyên cần theo % số buổi học (thang 100), lịch học Google Calendar và quản lý học phí.'
+                                      : 'Track % attendance on 100-pt scale, sync Google Calendar and manage tuition.')}
+                                  </p>
+
+                                  <div className="pt-1 flex items-center justify-between">
+                                    <MdFilledButton
+                                      onClick={(e: any) => {
+                                        e.stopPropagation();
+                                        handleOpenAttendanceWorkspace();
+                                      }}
+                                      style={
+                                        isDark
+                                          ? { backgroundColor: '#ffc000', color: '#000000' }
+                                          : { backgroundColor: '#ab2124', color: '#ffffff' }
+                                      }
+                                    >
+                                      <span className="material-symbols-outlined text-sm" slot="icon">fact_check</span>
+                                      {lang === 'vi' ? 'Mở bảng Điểm danh & Buổi học' : 'Open Attendance Workspace'}
+                                    </MdFilledButton>
+
+                                    <span className="text-xs font-semibold text-[var(--app-primary)] flex items-center space-x-1 group-hover:translate-x-1 transition-transform">
+                                      <span>{lang === 'vi' ? 'Quản lý điểm danh' : 'Manage attendance'}</span>
+                                      <span className="material-symbols-outlined text-sm">arrow_forward</span>
+                                    </span>
                                   </div>
                                 </div>
-                                {ann.alternateLink && (
-                                  <MdIconButton
-                                    href={ann.alternateLink}
-                                    target="_blank"
-                                    title={lang === 'vi' ? 'Mở trong Google Classroom' : 'Open in Google Classroom'}
-                                  >
-                                    <GoogleClassroomIcon className="w-4 h-4" />
-                                  </MdIconButton>
+                              );
+                            }
+
+                            // Regular Coursework
+                            return (
+                              <div
+                                key={`cw-${cw.id}`}
+                                onClick={() => {
+                                  handleGradeWork(cw);
+                                }}
+                                className="p-5 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs space-y-3 cursor-pointer hover:border-[var(--app-primary)]/50 transition-all"
+                              >
+                                <div className="flex items-center justify-between">
+                                  <div className="flex items-center space-x-3">
+                                    <div className="w-10 h-10 rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 shadow-xs">
+                                      <span className="material-symbols-outlined text-xl">assignment</span>
+                                    </div>
+                                    <div>
+                                      <div className="flex items-center space-x-2">
+                                        <h4 className="font-bold text-sm text-[var(--app-text-primary)]">
+                                          {authStatus.user?.name || (lang === 'vi' ? 'Giáo viên' : 'Teacher')} {lang === 'vi' ? 'đã đăng bài tập mới: ' : 'posted a new assignment: '}
+                                          <span>{cw.title}</span>
+                                        </h4>
+                                      </div>
+                                      <p className="text-[11px] text-[var(--app-text-secondary)]">
+                                        {cw.creationTime ? formatDateTime(cw.creationTime) : ''}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  {cw.alternateLink && (
+                                    <div onClick={(e) => e.stopPropagation()}>
+                                      <MdIconButton
+                                        href={cw.alternateLink}
+                                        target="_blank"
+                                        title={lang === 'vi' ? 'Mở trong Google Classroom' : 'Open in Google Classroom'}
+                                      >
+                                        <GoogleClassroomIcon className="w-4 h-4" />
+                                      </MdIconButton>
+                                    </div>
+                                  )}
+                                </div>
+
+                                {cw.description && (
+                                  <p className="text-xs text-[var(--app-text-secondary)] line-clamp-2">
+                                    {cw.description}
+                                  </p>
+                                )}
+
+                                {cw.dueDate && (
+                                  <div className="pt-1 flex items-center justify-between text-xs text-[var(--app-text-secondary)]">
+                                    <span>
+                                      {t.due}: {cw.dueDate.day}/{cw.dueDate.month}/{cw.dueDate.year}
+                                    </span>
+                                    <span className="font-semibold text-[var(--app-primary)]">
+                                      {lang === 'vi' ? 'Xem chi tiết' : 'View details'} →
+                                    </span>
+                                  </div>
                                 )}
                               </div>
-                              <p className="text-sm text-[var(--app-text-primary)] whitespace-pre-wrap leading-relaxed">
-                                {ann.text}
-                              </p>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       )}
                     </div>
@@ -2195,84 +3268,18 @@ export default function ClassesPage() {
 
                   {/* Action Bar (MD3 Specification) */}
                   <div className="space-y-4 pb-2">
-                    {/* + Create Button (Teacher Only) */}
-                    {!isStudent && (
-                      <div className="relative inline-block">
+                    {/* Action Buttons (Teacher & Student) */}
+                    <div className="flex flex-wrap items-center gap-3">
+                      {!isStudent && (
                         <MdFilledButton
-                          onClick={(e: any) => {
-                            e.stopPropagation();
-                            setShowCreateMenu(!showCreateMenu);
-                          }}
+                          onClick={() => setShowCreateActivityDialog(true)}
+                          style={{ backgroundColor: '#ab2124', color: '#ffffff' }}
                         >
                           <span className="material-symbols-outlined" slot="icon">add</span>
                           {t.createActivityBtn}
                         </MdFilledButton>
-
-                        {/* MD3 Menu */}
-                        {showCreateMenu && (
-                          <div
-                            className="absolute left-0 mt-2 w-72 bg-[var(--app-card-bg)] rounded-2xl md-elevation-3 border border-[var(--app-border)] py-1.5 z-50 overflow-hidden shadow-xl"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <MdMenuItem
-                              onClick={() => {
-                                setShowCreateMenu(false);
-                                openCreateModal('ASSIGNMENT');
-                              }}
-                            >
-                              <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">assignment</span>
-                              <div slot="headline" className="md-typescale-label-large text-[var(--app-text-primary)]">{t.assignment}</div>
-                            </MdMenuItem>
-                            <MdMenuItem
-                              onClick={() => {
-                                setShowCreateMenu(false);
-                                openCreateModal('QUIZ');
-                              }}
-                            >
-                              <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">quiz</span>
-                              <div slot="headline" className="md-typescale-label-large text-[var(--app-text-primary)]">{t.quizAssignment}</div>
-                            </MdMenuItem>
-                            <MdMenuItem
-                              onClick={() => {
-                                setShowCreateMenu(false);
-                                openCreateModal('QUESTION');
-                              }}
-                            >
-                              <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">help</span>
-                              <div slot="headline" className="md-typescale-label-large text-[var(--app-text-primary)]">{t.question}</div>
-                            </MdMenuItem>
-                            <MdMenuItem
-                              onClick={() => {
-                                setShowCreateMenu(false);
-                                openCreateModal('MATERIAL');
-                              }}
-                            >
-                              <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">bookmark</span>
-                              <div slot="headline" className="md-typescale-label-large text-[var(--app-text-primary)]">{t.material}</div>
-                            </MdMenuItem>
-                            <MdMenuItem
-                              onClick={() => {
-                                setShowCreateMenu(false);
-                                openCreateModal('REUSE');
-                              }}
-                            >
-                              <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">repeat</span>
-                              <div slot="headline" className="md-typescale-label-large text-[var(--app-text-primary)]">{t.reusePost}</div>
-                            </MdMenuItem>
-                            <MdDivider />
-                            <MdMenuItem
-                              onClick={() => {
-                                setShowCreateMenu(false);
-                                openCreateModal('TOPIC');
-                              }}
-                            >
-                              <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">topic</span>
-                              <div slot="headline" className="md-typescale-label-large font-bold text-[var(--app-primary)]">{t.topic}</div>
-                            </MdMenuItem>
-                          </div>
-                        )}
-                      </div>
-                    )}
+                      )}
+                    </div>
 
                     {/* Topic & Status Filter & Collapse All Row */}
                     <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pt-1">
@@ -2328,7 +3335,7 @@ export default function ClassesPage() {
                                     <MdMenuItem
                                       key={tp.id}
                                       onClick={() => {
-                                        setSelectedTopicFilter(tp.id);
+                                        setSelectedTopicFilter(tp.id); updateUrl({ topic: tp.id === 'ALL' ? null : tp.id });
                                         setShowTopicFilterMenu(false);
                                       }}
                                     >
@@ -2501,8 +3508,15 @@ export default function ClassesPage() {
                             </h2>
                           </div>
                           <MdList className="divide-y divide-[var(--app-border)]">
-                            {unassignedActivities.map((act) =>
-                              renderActivityCard(act.item, act.type)
+                            {unassignedActivities.map((act, idx) =>
+                              renderActivityCard(
+                                act.item,
+                                act.type,
+                                idx,
+                                unassignedActivities.length,
+                                () => moveActivity('UNASSIGNED', unassignedActivities, idx, idx - 1),
+                                () => moveActivity('UNASSIGNED', unassignedActivities, idx, idx + 1)
+                              )
                             )}
                           </MdList>
                         </div>
@@ -2511,7 +3525,7 @@ export default function ClassesPage() {
                       {/* 2. Topics List (MD3 Specification) */}
                       {displayedTopics.map((tp) => {
                         const rawActs = filteredActivities.filter((act) => act.topicId === tp.id);
-                        const topicActs = getOrderedActivities(rawActs);
+                        const topicActs = getOrderedActivities(rawActs, tp.id);
                         const count = topicActs.length;
                         const isCollapsed = Boolean(collapsedTopics[tp.id]);
 
@@ -2603,8 +3617,15 @@ export default function ClassesPage() {
                                 </div>
                               ) : (
                                 <MdList className="divide-y divide-[var(--app-border)]">
-                                  {topicActs.map((act) =>
-                                    renderActivityCard(act.item, act.type)
+                                  {topicActs.map((act, idx) =>
+                                    renderActivityCard(
+                                      act.item,
+                                      act.type,
+                                      idx,
+                                      topicActs.length,
+                                      () => moveActivity(tp.id, topicActs, idx, idx - 1),
+                                      () => moveActivity(tp.id, topicActs, idx, idx + 1)
+                                    )
                                   )}
                                 </MdList>
                               )
@@ -2811,30 +3832,69 @@ export default function ClassesPage() {
               {/* TAB 3: GRADE SYNC TEST RUNNER */}
               {activeTabIndex === 3 && (
                 <div className="space-y-6">
-                  {/* Select Activity */}
-                  <div>
+                  {/* Select Activity (MD3 Filled Select) */}
+                  <div className="w-full max-w-xl">
                     {coursework.length === 0 ? (
-                      <div className="p-4 bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)] rounded-2xl md-typescale-body-small text-[var(--app-text-secondary)]">
-                        {t.noGradableWorkNotice}
+                      <div className="p-4 bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)] rounded-2xl md-typescale-body-small text-[var(--app-text-secondary)] flex items-center space-x-2">
+                        <span className="material-symbols-outlined text-lg">info</span>
+                        <span>{t.noGradableWorkNotice}</span>
                       </div>
                     ) : (
-                      <md-outlined-select
+                      <MdFilledSelect
                         label={t.selectWorkToGradeLabel}
                         value={selectedWorkForGrading?.id || ''}
                         onChange={(e: any) => {
-                          const found = coursework.find((w) => w.id === e.target.value);
-                          if (found) selectWorkForGrading(selectedCourse.id, found);
+                          const selectedId = e.target.value;
+                          const found = coursework.find((w) => w.id === selectedId);
+                          if (found && selectedCourse) {
+                            handleSelectWorkForGrading(found);
+                          }
                         }}
-                        style={{ minWidth: '320px', maxWidth: '100%' }}
+                        style={{ width: '100%' }}
                       >
-                        {coursework.map((w) => (
-                          <md-select-option key={w.id} value={w.id}>
-                            <div slot="headline">{w.title} ({w.maxPoints && w.maxPoints > 0 ? `${w.maxPoints} pts` : t.ungraded})</div>
-                          </md-select-option>
-                        ))}
-                      </md-outlined-select>
+                        <span className="material-symbols-outlined" slot="leading-icon">
+                          assignment
+                        </span>
+                        {coursework.map((w) => {
+                          const catName = courseworkSettings[w.id]?.gradeCategoryName || w.gradeCategory?.name || (w.gradeCategoryId && selectedCourse?.gradebookSettings?.gradeCategories?.find((c: any) => c.id === w.gradeCategoryId)?.name) || null;
+                          return (
+                            <MdSelectOption
+                              key={w.id}
+                              value={w.id}
+                              selected={selectedWorkForGrading?.id === w.id}
+                            >
+                              <div slot="headline">
+                                {w.title} ({w.maxPoints && w.maxPoints > 0 ? `${w.maxPoints} pts` : t.ungraded})
+                              </div>
+                              <div slot="supporting-text">
+                                {catName && `${catName} • `}
+                                {w.dueDate ? `${t.due}: ${w.dueDate.day}/${w.dueDate.month}/${w.dueDate.year}` : (lang === 'vi' ? 'Không có hạn nộp' : 'No due date')}
+                              </div>
+                            </MdSelectOption>
+                          );
+                        })}
+                      </MdFilledSelect>
                     )}
                   </div>
+
+                  {/* Submissions Error Alert */}
+                  {submissionsError && (
+                    <div className="p-4 rounded-2xl border border-red-500/30 bg-red-500/10 flex items-start space-x-3 text-sm text-red-600 dark:text-red-400">
+                      <span className="material-symbols-outlined text-xl flex-shrink-0">error</span>
+                      <div className="flex-1 min-w-0">
+                        <div className="font-bold">{lang === 'vi' ? 'Không thể tải điểm / bài nộp' : 'Failed to load grades / submissions'}</div>
+                        <div className="text-xs mt-0.5">{submissionsError}</div>
+                      </div>
+                      {selectedCourse && selectedWorkForGrading && (
+                        <MdOutlinedButton
+                          onClick={() => selectWorkForGrading(selectedCourse.id, selectedWorkForGrading)}
+                        >
+                          <span className="material-symbols-outlined text-sm" slot="icon">refresh</span>
+                          {lang === 'vi' ? 'Thử lại' : 'Retry'}
+                        </MdOutlinedButton>
+                      )}
+                    </div>
+                  )}
 
                   {/* Sync Result Alert */}
                   {lastSyncResult && (
@@ -2865,6 +3925,10 @@ export default function ClassesPage() {
                           <h4 className="text-sm font-bold">{selectedWorkForGrading.title}</h4>
                           <p className="text-xs text-[var(--app-text-secondary)]">
                             {t.pointsLabel}: {selectedWorkForGrading.maxPoints && selectedWorkForGrading.maxPoints > 0 ? `${selectedWorkForGrading.maxPoints} pts` : t.ungraded}
+                            {(() => {
+                              const cat = courseworkSettings[selectedWorkForGrading.id]?.gradeCategoryName || selectedWorkForGrading.gradeCategory?.name || (selectedWorkForGrading.gradeCategoryId && selectedCourse?.gradebookSettings?.gradeCategories?.find((c: any) => c.id === selectedWorkForGrading.gradeCategoryId)?.name) || null;
+                              return cat ? ` • ${cat}` : '';
+                            })()}
                           </p>
                         </div>
                         <MdOutlinedButton
@@ -3022,6 +4086,18 @@ export default function ClassesPage() {
                       )}
                     </div>
                   )}
+
+                  {!selectedWorkForGrading && coursework.length > 0 && (
+                    <div className="p-8 text-center bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--app-border)]">
+                      <span className="material-symbols-outlined text-4xl text-[var(--app-primary)] mb-2 block">assignment</span>
+                      <p className="md-typescale-title-small font-bold text-[var(--app-text-primary)] mb-1">
+                        {lang === 'vi' ? 'Vui lòng chọn một hoạt động' : 'Please select an activity'}
+                      </p>
+                      <p className="md-typescale-body-small text-[var(--app-text-secondary)]">
+                        {lang === 'vi' ? 'Chọn một bài tập ở danh sách trên để xem danh sách học sinh và đồng bộ điểm số.' : 'Choose an assignment from the list above to view students and sync grades.'}
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -3126,16 +4202,30 @@ export default function ClassesPage() {
                             </div>
 
                             <div className="space-y-1 mt-1 overflow-hidden">
-                              {dayEvents.slice(0, 2).map((ev) => (
-                                <div
-                                  key={ev.id}
-                                  className={`text-[10px] truncate px-1.5 py-0.5 rounded font-medium shadow-2xs ${isLightColor(activeCourseColor) ? 'text-black' : 'text-white'}`}
-                                  style={{ backgroundColor: activeCourseColor }}
-                                  title={ev.title}
-                                >
-                                  {ev.title}
-                                </div>
-                              ))}
+                              {dayEvents.slice(0, 2).map((ev) => {
+                                const isCw = ev.type === 'coursework';
+                                const isSess = ev.type === 'session';
+                                const bg = isCw
+                                  ? activeCourseColor
+                                  : (isSess ? (ev.status === 'CANCELLED' ? '#ef4444' : '#0284c7') : '#059669');
+                                const isLight = isLightColor(bg);
+
+                                return (
+                                  <div
+                                    key={ev.id}
+                                    className={`text-[10px] truncate px-1.5 py-0.5 rounded font-medium shadow-2xs flex items-center space-x-1 ${
+                                      isLight ? 'text-black' : 'text-white'
+                                    }`}
+                                    style={{ backgroundColor: bg }}
+                                    title={`${ev.time ? `[${ev.time}] ` : ''}${ev.title}`}
+                                  >
+                                    <span className="material-symbols-outlined text-[10px] shrink-0">
+                                      {isCw ? 'assignment' : (isSess ? 'school' : 'event')}
+                                    </span>
+                                    <span className="truncate">{ev.title}</span>
+                                  </div>
+                                );
+                              })}
                               {dayEvents.length > 2 && (
                                 <div className="text-[9px] text-[var(--app-text-secondary)] font-bold px-1">
                                   +{dayEvents.length - 2} more
@@ -3155,51 +4245,93 @@ export default function ClassesPage() {
                         <span className="material-symbols-outlined text-lg" style={{ color: activeCourseColor }}>event_available</span>
                         <span>
                           {selectedCalDay
-                            ? `${t.eventsOnDay} (${selectedCalDay.day}/${selectedCalDay.month}/${selectedCalDay.year})`
-                            : t.upcomingDueDates}
+                            ? `${lang === 'vi' ? 'Sự kiện & Hạn nộp' : 'Events & Deadlines'} (${selectedCalDay.day}/${selectedCalDay.month}/${selectedCalDay.year})`
+                            : (lang === 'vi' ? 'Sự kiện & Hạn nộp sắp tới' : 'Upcoming Events & Deadlines')}
                         </span>
                       </h4>
                       {selectedCalDay && (
                         <MdTextButton onClick={() => setSelectedCalDay(null)}>
-                          {t.allClasses}
+                          {lang === 'vi' ? 'Tất cả sự kiện' : 'All events'}
                         </MdTextButton>
                       )}
                     </div>
 
                     {(() => {
-                      const items = selectedCalDay
+                      const items: any[] = selectedCalDay
                         ? assignmentsByDate[`${selectedCalDay.year}-${selectedCalDay.month}-${selectedCalDay.day}`] || []
-                        : coursework.filter((w) => w.dueDate);
+                        : Object.values(assignmentsByDate).flat();
 
                       if (items.length === 0) {
                         return (
                           <p className="text-xs text-[var(--app-text-secondary)] py-4 text-center">
-                            {selectedCalDay ? t.noEventsOnDay : t.noUpcomingDueDates}
+                            {selectedCalDay ? (lang === 'vi' ? 'Không có sự kiện hay hạn nộp nào trong ngày này' : 'No events or deadlines on this day') : (lang === 'vi' ? 'Không có hạn nộp hoặc buổi học nào sắp tới' : 'No upcoming deadlines or sessions')}
                           </p>
                         );
                       }
 
                       return (
                         <div className="space-y-2">
-                          {items.map((work) => (
-                            <div
-                              key={work.id}
-                              onClick={() => {
-                                selectWorkForGrading(selectedCourse.id, work);
-                                setActiveTabIndex(3);
-                              }}
-                              className="p-3 rounded-xl border border-[var(--app-border)] hover:border-[var(--md-sys-color-outline)] cursor-pointer flex items-center justify-between transition-colors bg-[var(--app-card-bg)]"
-                            >
-                              <div className="min-w-0 flex-1">
-                                <h5 className="font-bold text-sm truncate">{work.title}</h5>
-                                <p className="text-xs text-[var(--app-text-secondary)] mt-0.5">
-                                  {t.due}: {work.dueDate?.day}/{work.dueDate?.month}/{work.dueDate?.year}
-                                  {work.dueTime?.hours !== undefined && ` • ${work.dueTime.hours}:${String(work.dueTime.minutes || 0).padStart(2, '0')}`}
-                                </p>
+                          {items.map((ev) => {
+                            const isCw = ev.type === 'coursework';
+                            const isSess = ev.type === 'session';
+
+                            return (
+                              <div
+                                key={ev.id}
+                                onClick={() => {
+                                  if (isCw && ev.work) {
+                                    handleGradeWork(ev.work);
+                                  } else if (ev.calendarEvent?.htmlLink) {
+                                    window.open(ev.calendarEvent.htmlLink, '_blank');
+                                  }
+                                }}
+                                className={`p-3 rounded-xl border border-[var(--app-border)] hover:border-[var(--md-sys-color-outline)] flex items-center justify-between transition-colors bg-[var(--app-card-bg)] ${
+                                  isCw ? 'cursor-pointer' : ''
+                                }`}
+                              >
+                                <div className="flex items-center space-x-3 min-w-0 flex-1">
+                                  <div
+                                    className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+                                    style={{
+                                      backgroundColor: isCw ? `${activeCourseColor}20` : (isSess ? '#0284c720' : '#05966920'),
+                                      color: isCw ? activeCourseColor : (isSess ? '#0284c7' : '#059669'),
+                                    }}
+                                  >
+                                    <span className="material-symbols-outlined text-lg">
+                                      {isCw ? 'assignment' : (isSess ? 'school' : 'event')}
+                                    </span>
+                                  </div>
+
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center space-x-2">
+                                      <h5 className="font-bold text-sm text-[var(--app-text-primary)] truncate">
+                                        {ev.title}
+                                      </h5>
+                                      {isSess && ev.status && (
+                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                          ev.status === 'COMPLETED' ? 'bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300' :
+                                          ev.status === 'CANCELLED' ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300' :
+                                          'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
+                                        }`}>
+                                          {ev.status}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="text-xs text-[var(--app-text-secondary)] mt-0.5">
+                                      {isCw ? `${t.due}: ` : (isSess ? `${lang === 'vi' ? 'Giờ học: ' : 'Time: '}` : `${lang === 'vi' ? 'Sự kiện: ' : 'Event: '}`)}
+                                      {ev.time || (lang === 'vi' ? 'Cả ngày' : 'All day')}
+                                    </p>
+                                  </div>
+                                </div>
+
+                                {isCw && (
+                                  <span className="material-symbols-outlined text-lg text-[var(--app-text-secondary)] shrink-0 ml-2">
+                                    arrow_forward
+                                  </span>
+                                )}
                               </div>
-                              <span className="material-symbols-outlined text-lg text-[var(--app-text-secondary)]">arrow_forward</span>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       );
                     })()}
@@ -3209,46 +4341,37 @@ export default function ClassesPage() {
 
               {/* TAB 5: DRIVE */}
               {activeTabIndex === 5 && (
-                <div className="space-y-6 max-w-4xl mx-auto">
-                  <div className="p-6 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div>
-                      <h3 className="text-lg font-bold flex items-center space-x-2">
-                        <span className="material-symbols-outlined text-xl text-[var(--app-primary)]">folder_shared</span>
-                        <span>{t.driveTitle}</span>
-                      </h3>
-                      <p className="text-xs text-[var(--app-text-secondary)] mt-1">
-                        {t.driveSubtitle}
-                      </p>
-                      <p className="text-xs font-mono text-[var(--app-text-secondary)] mt-1">
-                        Folder ID: {selectedCourse.teacherFolder?.id || '—'}
-                      </p>
-                    </div>
-                    {selectedCourse.teacherFolder?.alternateLink && (
-                      <MdFilledButton
-                        href={selectedCourse.teacherFolder.alternateLink}
-                        target="_blank"
-                      >
-                        <span className="material-symbols-outlined" slot="icon">cloud_download</span>
-                        {t.openInGoogleDrive}
-                      </MdFilledButton>
-                    )}
-                  </div>
-
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-sm font-bold text-[var(--app-text-secondary)] uppercase tracking-wider">
+                <div className="space-y-6 max-w-5xl mx-auto">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--app-border)]">
+                    <div className="flex items-center space-x-2">
+                      <span className="material-symbols-outlined text-2xl text-[var(--app-primary)]">folder_shared</span>
+                      <h3 className="md-typescale-title-medium font-bold text-[var(--app-text-primary)]">
                         {t.driveFoldersHeading} ({driveFiles.length})
-                      </h4>
+                      </h3>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      {selectedCourse.teacherFolder?.alternateLink && (
+                        <MdFilledButton
+                          href={selectedCourse.teacherFolder.alternateLink}
+                          target="_blank"
+                        >
+                          <span className="material-symbols-outlined" slot="icon">cloud_download</span>
+                          <span>{t.openInGoogleDrive}</span>
+                        </MdFilledButton>
+                      )}
                       {selectedCourse.teacherFolder?.id && (
                         <MdOutlinedButton
                           onClick={() => loadDriveFiles(selectedCourse.id, selectedCourse.teacherFolder!.id!)}
                           disabled={loadingDriveFiles}
                         >
                           <span className="material-symbols-outlined" slot="icon">refresh</span>
-                          {t.refreshCourses}
+                          <span>{t.refreshCourses}</span>
                         </MdOutlinedButton>
                       )}
                     </div>
+                  </div>
+
+                  <div className="space-y-3">
 
                     {loadingDriveFiles ? (
                       <div className="py-8 text-center"><MdCircularProgress indeterminate /></div>
@@ -3264,7 +4387,7 @@ export default function ClassesPage() {
                           const isFolder = file.mimeType === 'application/vnd.google-apps.folder';
                           const sizeStr = formatFileSize(file.size);
                           const dateStr = file.modifiedTime
-                            ? new Date(file.modifiedTime).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-US')
+                            ? formatDate(file.modifiedTime)
                             : '';
 
                           return (
@@ -3332,9 +4455,21 @@ export default function ClassesPage() {
 
                               {/* Card Footer */}
                               <div className="h-12 px-3.5 py-1.5 border-t border-[var(--app-border)] bg-[var(--md-sys-color-surface-container-low)] flex items-center justify-between">
-                                <span className="text-[11px] font-medium text-[var(--app-text-secondary)] truncate">
-                                  {isFolder ? (lang === 'vi' ? 'Thư mục Drive' : 'Drive Folder') : meta.label}
-                                </span>
+                                <div className="flex items-center space-x-1 min-w-0">
+                                  <MdIconButton
+                                    onClick={() => {
+                                      setRenameTargetFile({ id: file.id, name: file.name, isFolder });
+                                      setNewFileName(file.name);
+                                    }}
+                                    title={lang === 'vi' ? 'Đổi tên' : 'Rename'}
+                                    style={{ '--md-icon-button-icon-size': '18px', width: '32px', height: '32px' } as any}
+                                  >
+                                    <span className="material-symbols-outlined text-sm">edit</span>
+                                  </MdIconButton>
+                                  <span className="text-[11px] font-medium text-[var(--app-text-secondary)] truncate">
+                                    {isFolder ? (lang === 'vi' ? 'Thư mục' : 'Folder') : meta.label}
+                                  </span>
+                                </div>
                                 {file.webViewLink && (
                                   <MdOutlinedButton
                                     href={file.webViewLink}
@@ -3491,24 +4626,29 @@ export default function ClassesPage() {
                       <h5 className="text-xs font-bold uppercase tracking-wider text-[var(--app-text-secondary)]">
                         {t.inviteCodesHeading}
                       </h5>
+
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="p-4 rounded-2xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] flex items-center justify-between">
                           <div>
                             <span className="text-[11px] text-[var(--app-text-secondary)] block font-medium">{t.inviteCodeLabel}</span>
-                            <span className="font-mono text-base font-bold tracking-wider">{selectedCourse.enrollmentCode || '—'}</span>
+                            <span className="font-sans text-base font-bold tracking-wider text-[var(--app-text-primary)]">
+                              {selectedCourse.enrollmentCode || '—'}
+                            </span>
                           </div>
                           {selectedCourse.enrollmentCode && (
-                            <MdOutlinedButton onClick={() => handleCopyCode(selectedCourse.enrollmentCode!)}>
-                              <span className="material-symbols-outlined" slot="icon">{codeCopied ? 'check' : 'content_copy'}</span>
-                              {codeCopied ? 'Copied' : 'Copy'}
-                            </MdOutlinedButton>
+                            <MdIconButton
+                              onClick={() => setShowDisplayCodeModal(true)}
+                              title={lang === 'vi' ? 'Hiển thị mã lớp' : 'Display class code'}
+                            >
+                              <span className="material-symbols-outlined text-xl">crop_free</span>
+                            </MdIconButton>
                           )}
                         </div>
 
                         <div className="p-4 rounded-2xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] flex items-center justify-between">
                           <div className="min-w-0 flex-1 pr-2">
                             <span className="text-[11px] text-[var(--app-text-secondary)] block font-medium">{t.inviteLink}</span>
-                            <span className="text-xs truncate block font-mono text-[var(--app-text-secondary)]">
+                            <span className="text-xs truncate block font-sans text-[var(--app-text-secondary)]">
                               {selectedCourse.enrollmentCode ? `https://classroom.google.com/c/${selectedCourse.id}?cjc=${selectedCourse.enrollmentCode}` : '—'}
                             </span>
                           </div>
@@ -3531,41 +4671,41 @@ export default function ClassesPage() {
                       </h5>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                          <md-outlined-select
+                          <MdFilledSelect
                             label={t.streamPermissionsLabel}
                             value={streamPermissions}
                             onChange={(e: any) => setStreamPermissions(e.target.value)}
                             style={{ width: '100%' }}
                           >
-                            <md-select-option value="POST_AND_COMMENT">
+                            <MdSelectOption value="POST_AND_COMMENT">
                               <div slot="headline">{t.streamPermStudentsCanPost}</div>
-                            </md-select-option>
-                            <md-select-option value="COMMENT_ONLY">
+                            </MdSelectOption>
+                            <MdSelectOption value="COMMENT_ONLY">
                               <div slot="headline">{t.streamPermStudentsCanComment}</div>
-                            </md-select-option>
-                            <md-select-option value="TEACHER_ONLY">
+                            </MdSelectOption>
+                            <MdSelectOption value="TEACHER_ONLY">
                               <div slot="headline">{t.streamPermTeachersOnly}</div>
-                            </md-select-option>
-                          </md-outlined-select>
+                            </MdSelectOption>
+                          </MdFilledSelect>
                         </div>
 
                         <div>
-                          <md-outlined-select
+                          <MdFilledSelect
                             label={t.classworkOnStreamLabel}
                             value={classworkOnStream}
                             onChange={(e: any) => setClassworkOnStream(e.target.value)}
                             style={{ width: '100%' }}
                           >
-                            <md-select-option value="CONDENSED">
+                            <MdSelectOption value="CONDENSED">
                               <div slot="headline">{t.classworkCondensed}</div>
-                            </md-select-option>
-                            <md-select-option value="DETAILED">
+                            </MdSelectOption>
+                            <MdSelectOption value="DETAILED">
                               <div slot="headline">{t.classworkDetailed}</div>
-                            </md-select-option>
-                            <md-select-option value="HIDE">
+                            </MdSelectOption>
+                            <MdSelectOption value="HIDE">
                               <div slot="headline">{t.classworkHide}</div>
-                            </md-select-option>
-                          </md-outlined-select>
+                            </MdSelectOption>
+                          </MdFilledSelect>
                         </div>
                       </div>
                     </div>
@@ -3745,7 +4885,7 @@ export default function ClassesPage() {
               {/* Reuse selection */}
               {createModalType === 'REUSE' && (
                 <div>
-                  <md-outlined-select
+                  <MdFilledSelect
                     label={t.reusePost}
                     onChange={(e: any) => {
                       const found = coursework.find((w) => w.id === e.target.value);
@@ -3758,15 +4898,15 @@ export default function ClassesPage() {
                     }}
                     style={{ width: '100%' }}
                   >
-                    <md-select-option value="">
+                    <MdSelectOption value="">
                       <div slot="headline">{lang === 'vi' ? '-- Chọn bài tập để sao chép --' : '-- Choose item to duplicate --'}</div>
-                    </md-select-option>
+                    </MdSelectOption>
                     {coursework.map((w) => (
-                      <md-select-option key={w.id} value={w.id}>
+                      <MdSelectOption key={w.id} value={w.id}>
                         <div slot="headline">{w.title}</div>
-                      </md-select-option>
+                      </MdSelectOption>
                     ))}
-                  </md-outlined-select>
+                  </MdFilledSelect>
                 </div>
               )}
 
@@ -3815,71 +4955,142 @@ export default function ClassesPage() {
                   )}
 
                   <div className={createModalType === 'MATERIAL' ? 'sm:col-span-2' : ''}>
-                    <md-outlined-select
+                    <MdFilledSelect
                       label={t.topicLabel}
                       value={formTopicId}
                       onChange={(e: any) => setFormTopicId(e.target.value)}
                       style={{ width: '100%' }}
                     >
-                      <md-select-option value="">
+                      <MdSelectOption value="">
                         <div slot="headline">{t.chooseTopicPlaceholder}</div>
-                      </md-select-option>
+                      </MdSelectOption>
                       {topics.map((tp) => (
-                        <md-select-option key={tp.id} value={tp.id}>
+                        <MdSelectOption key={tp.id} value={tp.id}>
                           <div slot="headline">{tp.name}</div>
-                        </md-select-option>
+                        </MdSelectOption>
                       ))}
-                    </md-outlined-select>
+                    </MdFilledSelect>
                   </div>
+
+                  {/* Grade Category Selection for Coursework (Assignments/Quizzes/Questions) */}
+                  {createModalType !== 'MATERIAL' && selectedCourse?.gradebookSettings?.gradeCategories && selectedCourse.gradebookSettings.gradeCategories.length > 0 && (
+                    <div className="sm:col-span-2">
+                      <MdFilledSelect
+                        label={lang === 'vi' ? 'Danh mục điểm' : 'Grade Category'}
+                        value={formGradeCategoryId}
+                        onChange={(e: any) => setFormGradeCategoryId(e.target.value)}
+                        style={{ width: '100%' }}
+                      >
+                        <span className="material-symbols-outlined" slot="leading-icon">grading</span>
+                        <MdSelectOption value="">
+                          <div slot="headline">{lang === 'vi' ? '— Không có danh mục điểm —' : '— No grade category —'}</div>
+                        </MdSelectOption>
+                        {selectedCourse.gradebookSettings.gradeCategories.map((cat: any) => {
+                          const weightPct = cat.weight ? (cat.weight > 100 ? cat.weight / 10000 : cat.weight) : null;
+                          return (
+                            <MdSelectOption key={cat.id || cat.name} value={cat.id || cat.name}>
+                              <div slot="headline">
+                                {cat.name} {weightPct ? `(${weightPct}%)` : ''}
+                              </div>
+                            </MdSelectOption>
+                          );
+                        })}
+                      </MdFilledSelect>
+                    </div>
+                  )}
                 </div>
               )}
 
               {/* MD3 Date & Time Pickers for Assignments and Questions */}
               {createModalType !== 'TOPIC' && createModalType !== 'MATERIAL' && (
                 <div className="p-3.5 rounded-2xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] space-y-3">
-                  <div className="flex items-center space-x-2 text-xs font-bold text-[var(--app-title)]">
-                    <span className="material-symbols-outlined text-base">schedule</span>
-                    <span>{lang === 'vi' ? 'Hạn nộp bài tập (MD3 Date & Time)' : 'Due Date & Time'}</span>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center space-x-2 text-xs font-bold text-[var(--app-title)]">
+                      <span className="material-symbols-outlined text-base">schedule</span>
+                      <span>{lang === 'vi' ? 'Hạn nộp bài tập' : 'Due Date & Time'}</span>
+                    </div>
+                    {formDueDate && (
+                      <MdTextButton
+                        type="button"
+                        onClick={() => {
+                          setFormDueDate(null);
+                          setFormDueTime(null);
+                        }}
+                      >
+                        <span className="material-symbols-outlined text-sm" slot="icon">delete_sweep</span>
+                        {lang === 'vi' ? 'Xoá hạn nộp' : 'Clear due'}
+                      </MdTextButton>
+                    )}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block md-typescale-label-small font-semibold text-[var(--app-text-secondary)] mb-1.5">
                         {lang === 'vi' ? 'Ngày hạn nộp' : 'Due Date'}
                       </label>
-                      <MdOutlinedButton
-                        onClick={() => {
-                          setDatePickerTarget('due');
-                          setShowDatePickerModal(true);
-                        }}
-                        className="w-full text-left justify-between"
-                      >
-                        <span className="truncate">
-                          {formDueDate
-                            ? `${formDueDate.day}/${formDueDate.month}/${formDueDate.year}`
-                            : (lang === 'vi' ? 'Không có hạn nộp' : 'No due date')}
-                        </span>
-                        <span className="material-symbols-outlined text-[var(--app-icon)]" slot="trailing-icon">calendar_month</span>
-                      </MdOutlinedButton>
+                      <div className="flex items-center space-x-1">
+                        <MdOutlinedButton
+                          type="button"
+                          onClick={() => {
+                            setDatePickerTarget('due');
+                            setShowDatePickerModal(true);
+                          }}
+                          className="flex-1 text-left justify-between"
+                        >
+                          <span className="truncate">
+                            {formDueDate
+                              ? formatDate(formDueDate)
+                              : (lang === 'vi' ? 'Không có hạn nộp' : 'No due date')}
+                          </span>
+                          <span className="material-symbols-outlined text-[var(--app-icon)]" slot="trailing-icon">calendar_month</span>
+                        </MdOutlinedButton>
+                        {formDueDate && (
+                          <MdIconButton
+                            type="button"
+                            onClick={() => {
+                              setFormDueDate(null);
+                              setFormDueTime(null);
+                            }}
+                            title={lang === 'vi' ? 'Xoá ngày hạn' : 'Clear date'}
+                          >
+                            <span className="material-symbols-outlined text-[var(--app-icon)] text-base">close</span>
+                          </MdIconButton>
+                        )}
+                      </div>
                     </div>
 
                     <div>
                       <label className="block md-typescale-label-small font-semibold text-[var(--app-text-secondary)] mb-1.5">
-                        {lang === 'vi' ? 'Giờ hạn nộp (Mặt số)' : 'Due Time (Clock Dial)'}
+                        {lang === 'vi' ? 'Giờ hạn nộp' : 'Due Time'}
                       </label>
-                      <MdOutlinedButton
-                        onClick={() => {
-                          setTimePickerTarget('due');
-                          setShowTimePickerModal(true);
-                        }}
-                        className="w-full text-left justify-between"
-                      >
-                        <span className="truncate">
-                          {formDueTime
-                            ? `${String(formDueTime.hours).padStart(2, '0')}:${String(formDueTime.minutes).padStart(2, '0')}`
-                            : (lang === 'vi' ? '23:59 (Mặc định)' : '23:59 (Default)')}
-                        </span>
-                        <span className="material-symbols-outlined text-[var(--app-icon)]" slot="trailing-icon">schedule</span>
-                      </MdOutlinedButton>
+                      <div className="flex items-center space-x-1">
+                        <MdOutlinedButton
+                          type="button"
+                          disabled={!formDueDate}
+                          onClick={() => {
+                            setTimePickerTarget('due');
+                            setShowTimePickerModal(true);
+                          }}
+                          className="flex-1 text-left justify-between"
+                        >
+                          <span className="truncate">
+                            {!formDueDate
+                              ? (lang === 'vi' ? 'Chọn ngày trước' : 'Pick date first')
+                              : formDueTime
+                              ? formatTime(formDueTime)
+                              : (lang === 'vi' ? 'Bỏ trống (Không đặt giờ)' : 'Empty (No time)')}
+                          </span>
+                          <span className="material-symbols-outlined text-[var(--app-icon)]" slot="trailing-icon">schedule</span>
+                        </MdOutlinedButton>
+                        {formDueDate && formDueTime && (
+                          <MdIconButton
+                            type="button"
+                            onClick={() => setFormDueTime(null)}
+                            title={lang === 'vi' ? 'Bỏ trống giờ hạn nộp' : 'Leave time empty'}
+                          >
+                            <span className="material-symbols-outlined text-[var(--app-icon)] text-base">close</span>
+                          </MdIconButton>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -4050,7 +5261,7 @@ export default function ClassesPage() {
                           >
                             <span className="truncate">
                               {formScheduledDate
-                                ? `${formScheduledDate.day}/${formScheduledDate.month}/${formScheduledDate.year}`
+                                ? formatDate(formScheduledDate)
                                 : (lang === 'vi' ? 'Chọn ngày' : 'Select date')}
                             </span>
                             <span className="material-symbols-outlined text-[var(--app-icon)]" slot="trailing-icon">calendar_month</span>
@@ -4070,7 +5281,7 @@ export default function ClassesPage() {
                           >
                             <span className="truncate">
                               {formScheduledTime
-                                ? `${String(formScheduledTime.hours).padStart(2, '0')}:${String(formScheduledTime.minutes).padStart(2, '0')}`
+                                ? formatTime(formScheduledTime)
                                 : '08:00'}
                             </span>
                             <span className="material-symbols-outlined text-[var(--app-icon)]" slot="trailing-icon">schedule</span>
@@ -4161,63 +5372,141 @@ export default function ClassesPage() {
                   )}
 
                   <div className={editingItem.type === 'material' ? 'sm:col-span-2' : ''}>
-                    <md-outlined-select
+                    <MdFilledSelect
                       label={t.topicLabel}
                       value={formTopicId}
                       onChange={(e: any) => setFormTopicId(e.target.value)}
                       style={{ width: '100%' }}
                     >
-                      <md-select-option value="">
+                      <MdSelectOption value="">
                         <div slot="headline">{t.chooseTopicPlaceholder}</div>
-                      </md-select-option>
+                      </MdSelectOption>
                       {topics.map((tp) => (
-                        <md-select-option key={tp.id} value={tp.id}>
+                        <MdSelectOption key={tp.id} value={tp.id}>
                           <div slot="headline">{tp.name}</div>
-                        </md-select-option>
+                        </MdSelectOption>
                       ))}
-                    </md-outlined-select>
+                    </MdFilledSelect>
                   </div>
 
-                  {editingItem.type !== 'material' && (
-                    <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block md-typescale-label-small font-semibold text-[var(--app-text-secondary)] mb-1.5">
-                          {lang === 'vi' ? 'Hạn nộp bài' : 'Due Date'}
-                        </label>
-                        <MdOutlinedButton
-                          onClick={() => {
-                            setDatePickerTarget('due');
-                            setShowDatePickerModal(true);
-                          }}
-                          className="w-full text-left justify-between"
-                        >
-                          <span className="truncate">
-                            {formDueDate
-                              ? `${formDueDate.day}/${formDueDate.month}/${formDueDate.year}`
-                              : (lang === 'vi' ? 'Không có hạn nộp' : 'No due date')}
-                          </span>
-                          <span className="material-symbols-outlined text-[var(--app-icon)]" slot="trailing-icon">calendar_month</span>
-                        </MdOutlinedButton>
-                      </div>
+                  {/* Grade Category Selection for Edit Modal */}
+                  {editingItem.type !== 'material' && selectedCourse?.gradebookSettings?.gradeCategories && selectedCourse.gradebookSettings.gradeCategories.length > 0 && (
+                    <div className="sm:col-span-2">
+                      <MdFilledSelect
+                        label={lang === 'vi' ? 'Danh mục điểm' : 'Grade Category'}
+                        value={formGradeCategoryId}
+                        onChange={(e: any) => setFormGradeCategoryId(e.target.value)}
+                        style={{ width: '100%' }}
+                      >
+                        <span className="material-symbols-outlined" slot="leading-icon">grading</span>
+                        <MdSelectOption value="">
+                          <div slot="headline">{lang === 'vi' ? '— Không có danh mục điểm —' : '— No grade category —'}</div>
+                        </MdSelectOption>
+                        {selectedCourse.gradebookSettings.gradeCategories.map((cat: any) => {
+                          const weightPct = cat.weight ? (cat.weight > 100 ? cat.weight / 10000 : cat.weight) : null;
+                          return (
+                            <MdSelectOption key={cat.id || cat.name} value={cat.id || cat.name}>
+                              <div slot="headline">
+                                {cat.name} {weightPct ? `(${weightPct}%)` : ''}
+                              </div>
+                            </MdSelectOption>
+                          );
+                        })}
+                      </MdFilledSelect>
+                    </div>
+                  )}
 
-                      <div>
-                        <label className="block md-typescale-label-small font-semibold text-[var(--app-text-secondary)] mb-1.5">
-                          {lang === 'vi' ? 'Giờ hạn nộp (Mặt số)' : 'Due Time (Clock Dial)'}
-                        </label>
-                        <MdOutlinedButton
-                          onClick={() => {
-                            setTimePickerTarget('due');
-                            setShowTimePickerModal(true);
-                          }}
-                          className="w-full text-left justify-between"
-                        >
-                          <span className="truncate">
-                            {formDueTime
-                              ? `${String(formDueTime.hours).padStart(2, '0')}:${String(formDueTime.minutes).padStart(2, '0')}`
-                              : (lang === 'vi' ? 'Mặc định (23:59)' : 'Default (23:59)')}
-                          </span>
-                          <span className="material-symbols-outlined text-[var(--app-icon)]" slot="trailing-icon">schedule</span>
-                        </MdOutlinedButton>
+                  {/* MD3 Date & Time Pickers for Edit Modal */}
+                  {editingItem.type !== 'material' && (
+                    <div className="sm:col-span-2 p-3.5 rounded-2xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center space-x-2 text-xs font-bold text-[var(--app-title)]">
+                          <span className="material-symbols-outlined text-base">schedule</span>
+                          <span>{lang === 'vi' ? 'Hạn nộp bài tập' : 'Due Date & Time'}</span>
+                        </div>
+                        {formDueDate && (
+                          <MdTextButton
+                            type="button"
+                            onClick={() => {
+                              setFormDueDate(null);
+                              setFormDueTime(null);
+                            }}
+                          >
+                            <span className="material-symbols-outlined text-sm" slot="icon">delete_sweep</span>
+                            {lang === 'vi' ? 'Xoá hạn nộp' : 'Clear due'}
+                          </MdTextButton>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block md-typescale-label-small font-semibold text-[var(--app-text-secondary)] mb-1.5">
+                            {lang === 'vi' ? 'Ngày hạn nộp' : 'Due Date'}
+                          </label>
+                          <div className="flex items-center space-x-1">
+                            <MdOutlinedButton
+                              type="button"
+                              onClick={() => {
+                                setDatePickerTarget('due');
+                                setShowDatePickerModal(true);
+                              }}
+                              className="flex-1 text-left justify-between"
+                            >
+                              <span className="truncate">
+                                {formDueDate
+                                  ? formatDate(formDueDate)
+                                  : (lang === 'vi' ? 'Không có hạn nộp' : 'No due date')}
+                              </span>
+                              <span className="material-symbols-outlined text-[var(--app-icon)]" slot="trailing-icon">calendar_month</span>
+                            </MdOutlinedButton>
+                            {formDueDate && (
+                              <MdIconButton
+                                type="button"
+                                onClick={() => {
+                                  setFormDueDate(null);
+                                  setFormDueTime(null);
+                                }}
+                                title={lang === 'vi' ? 'Xoá ngày hạn' : 'Clear date'}
+                              >
+                                <span className="material-symbols-outlined text-[var(--app-icon)] text-base">close</span>
+                              </MdIconButton>
+                            )}
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block md-typescale-label-small font-semibold text-[var(--app-text-secondary)] mb-1.5">
+                            {lang === 'vi' ? 'Giờ hạn nộp' : 'Due Time'}
+                          </label>
+                          <div className="flex items-center space-x-1">
+                            <MdOutlinedButton
+                              type="button"
+                              disabled={!formDueDate}
+                              onClick={() => {
+                                setTimePickerTarget('due');
+                                setShowTimePickerModal(true);
+                              }}
+                              className="flex-1 text-left justify-between"
+                            >
+                              <span className="truncate">
+                                {!formDueDate
+                                  ? (lang === 'vi' ? 'Chọn ngày trước' : 'Pick date first')
+                                  : formDueTime
+                                  ? formatTime(formDueTime)
+                                  : (lang === 'vi' ? 'Bỏ trống (Không đặt giờ)' : 'Empty (No time)')}
+                              </span>
+                              <span className="material-symbols-outlined text-[var(--app-icon)]" slot="trailing-icon">schedule</span>
+                            </MdOutlinedButton>
+                            {formDueDate && formDueTime && (
+                              <MdIconButton
+                                type="button"
+                                onClick={() => setFormDueTime(null)}
+                                title={lang === 'vi' ? 'Bỏ trống giờ hạn nộp' : 'Leave time empty'}
+                              >
+                                <span className="material-symbols-outlined text-[var(--app-icon)] text-base">close</span>
+                              </MdIconButton>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     </div>
                   )}
@@ -4491,48 +5780,353 @@ export default function ClassesPage() {
       </MdDialog>
 
       {/* MODAL 4: MD3 DATE PICKER */}
-      {showDatePickerModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <MdDatePicker
-            value={datePickerTarget === 'due' ? formDueDate : formScheduledDate}
-            onChange={(val) => {
-              if (datePickerTarget === 'due') {
-                setFormDueDate(val);
-              } else {
-                setFormScheduledDate(val);
-              }
-              setShowDatePickerModal(false);
-            }}
-            onClose={() => setShowDatePickerModal(false)}
-            title={datePickerTarget === 'due'
-              ? (lang === 'vi' ? 'Chọn ngày hạn nộp' : 'Select due date')
-              : (lang === 'vi' ? 'Chọn ngày lên lịch đăng' : 'Select scheduled date')}
-            lang={lang}
-          />
-        </div>
+      {showDatePickerModal && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 select-none"
+          style={{ zIndex: 200 }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowDatePickerModal(false);
+          }}
+        >
+          <div onClick={(e) => e.stopPropagation()}>
+            <MdDatePicker
+              value={datePickerTarget === 'due' ? formDueDate : formScheduledDate}
+              onChange={(val) => {
+                if (datePickerTarget === 'due') {
+                  setFormDueDate(val);
+                } else {
+                  setFormScheduledDate(val);
+                }
+                setShowDatePickerModal(false);
+              }}
+              onClose={() => setShowDatePickerModal(false)}
+              title={datePickerTarget === 'due'
+                ? (lang === 'vi' ? 'Chọn ngày hạn nộp' : 'Select due date')
+                : (lang === 'vi' ? 'Chọn ngày lên lịch đăng' : 'Select scheduled date')}
+              lang={lang}
+            />
+          </div>
+        </div>,
+        document.body
       )}
 
       {/* MODAL 5: MD3 TIME PICKER (DIAL) */}
-      {showTimePickerModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <MdTimePicker
-            value={timePickerTarget === 'due' ? formDueTime : formScheduledTime}
-            onChange={(val) => {
-              if (timePickerTarget === 'due') {
-                setFormDueTime(val);
-              } else {
-                setFormScheduledTime(val);
-              }
-              setShowTimePickerModal(false);
-            }}
-            onClose={() => setShowTimePickerModal(false)}
-            title={timePickerTarget === 'due'
-              ? (lang === 'vi' ? 'Chọn giờ hạn nộp' : 'Select due time')
-              : (lang === 'vi' ? 'Chọn giờ lên lịch đăng' : 'Select scheduled time')}
-            lang={lang}
-          />
+      {showTimePickerModal && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 select-none"
+          style={{ zIndex: 200 }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowTimePickerModal(false);
+          }}
+        >
+          <div onClick={(e) => e.stopPropagation()}>
+            <MdTimePicker
+              value={timePickerTarget === 'due' ? formDueTime : formScheduledTime}
+              onChange={(val) => {
+                if (timePickerTarget === 'due') {
+                  setFormDueTime(val);
+                } else {
+                  setFormScheduledTime(val);
+                }
+                setShowTimePickerModal(false);
+              }}
+              onClose={() => setShowTimePickerModal(false)}
+              title={timePickerTarget === 'due'
+                ? (lang === 'vi' ? 'Chọn giờ hạn nộp' : 'Select due time')
+                : (lang === 'vi' ? 'Chọn giờ lên lịch đăng' : 'Select scheduled time')}
+              lang={lang}
+            />
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* MODAL: CREATE ACTIVITY (2 GROUPS: Google Classroom & Vietnamese with Ryan) */}
+      <MdDialog
+        open={showCreateActivityDialog}
+        onClose={() => setShowCreateActivityDialog(false)}
+        className="w-full max-w-2xl"
+      >
+        <div slot="headline" className="flex items-center space-x-2 text-[var(--app-title)]">
+          <span className="material-symbols-outlined text-[var(--app-primary)]">add_circle</span>
+          <span className="font-bold">{lang === 'vi' ? 'Tạo hoạt động mới' : 'Create New Activity'}</span>
         </div>
+
+        <div slot="content" className="space-y-6 py-2">
+          {/* GROUP 1: GOOGLE CLASSROOM */}
+          <div className="space-y-3">
+            <div className="flex items-center space-x-2 pb-1 border-b border-[var(--app-border)]">
+              <span className="material-symbols-outlined text-lg text-emerald-600 dark:text-emerald-400">school</span>
+              <h4 className="md-typescale-title-small font-bold text-[var(--app-text-primary)]">
+                Google Classroom
+              </h4>
+            </div>
+
+            <MdList className="rounded-2xl border border-[var(--app-border)] overflow-hidden bg-[var(--app-card-bg)]">
+              <MdListItem
+                type="button"
+                onClick={() => {
+                  setShowCreateActivityDialog(false);
+                  openCreateModal('ASSIGNMENT');
+                }}
+              >
+                <div slot="start" className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined">assignment</span>
+                </div>
+                <div slot="headline" className="font-bold text-sm text-[var(--app-text-primary)]">{t.assignment}</div>
+                <div slot="supporting-text" className="text-xs text-[var(--app-text-secondary)]">{lang === 'vi' ? 'Giao bài tập chấm điểm' : 'Graded assignment'}</div>
+              </MdListItem>
+
+              <MdDivider />
+
+              <MdListItem
+                type="button"
+                onClick={() => {
+                  setShowCreateActivityDialog(false);
+                  openCreateModal('QUIZ');
+                }}
+              >
+                <div slot="start" className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined">quiz</span>
+                </div>
+                <div slot="headline" className="font-bold text-sm text-[var(--app-text-primary)]">{t.quizAssignment}</div>
+                <div slot="supporting-text" className="text-xs text-[var(--app-text-secondary)]">{lang === 'vi' ? 'Bài tập trắc nghiệm Google Form' : 'Google Form quiz'}</div>
+              </MdListItem>
+
+              <MdDivider />
+
+              <MdListItem
+                type="button"
+                onClick={() => {
+                  setShowCreateActivityDialog(false);
+                  openCreateModal('QUESTION');
+                }}
+              >
+                <div slot="start" className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined">help</span>
+                </div>
+                <div slot="headline" className="font-bold text-sm text-[var(--app-text-primary)]">{t.question}</div>
+                <div slot="supporting-text" className="text-xs text-[var(--app-text-secondary)]">{lang === 'vi' ? 'Đặt câu hỏi thảo luận' : 'Discussion question'}</div>
+              </MdListItem>
+
+              <MdDivider />
+
+              <MdListItem
+                type="button"
+                onClick={() => {
+                  setShowCreateActivityDialog(false);
+                  openCreateModal('MATERIAL');
+                }}
+              >
+                <div slot="start" className="w-10 h-10 rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined">bookmark</span>
+                </div>
+                <div slot="headline" className="font-bold text-sm text-[var(--app-text-primary)]">{t.material}</div>
+                <div slot="supporting-text" className="text-xs text-[var(--app-text-secondary)]">{lang === 'vi' ? 'Tài liệu học tập' : 'Study materials'}</div>
+              </MdListItem>
+
+              <MdDivider />
+
+              <MdListItem
+                type="button"
+                onClick={() => {
+                  setShowCreateActivityDialog(false);
+                  openCreateModal('REUSE');
+                }}
+              >
+                <div slot="start" className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined">repeat</span>
+                </div>
+                <div slot="headline" className="font-bold text-sm text-[var(--app-text-primary)]">{t.reusePost}</div>
+                <div slot="supporting-text" className="text-xs text-[var(--app-text-secondary)]">{lang === 'vi' ? 'Sử dụng lại bài đăng cũ' : 'Reuse previous post'}</div>
+              </MdListItem>
+
+              <MdDivider />
+
+              <MdListItem
+                type="button"
+                onClick={() => {
+                  setShowCreateActivityDialog(false);
+                  openCreateModal('TOPIC');
+                }}
+              >
+                <div slot="start" className="w-10 h-10 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined">topic</span>
+                </div>
+                <div slot="headline" className="font-bold text-sm text-[var(--app-text-primary)]">{t.topic}</div>
+                <div slot="supporting-text" className="text-xs text-[var(--app-text-secondary)]">{lang === 'vi' ? 'Tạo chủ đề phân loại' : 'Organize with topic'}</div>
+              </MdListItem>
+            </MdList>
+          </div>
+
+          {/* GROUP 2: VIETNAMESE WITH RYAN */}
+          <div className="space-y-3">
+            <div className="flex items-center space-x-2 pb-1 border-b border-[var(--app-border)]">
+              <span className="material-symbols-outlined text-lg text-[var(--app-primary)]">stars</span>
+              <h4 className="md-typescale-title-small font-bold text-[var(--app-title)]">
+                Vietnamese with Ryan
+              </h4>
+            </div>
+
+            <MdList className="rounded-2xl border-2 border-[var(--app-primary)]/40 overflow-hidden bg-[var(--app-card-bg)]">
+              <MdListItem
+                type="button"
+                onClick={handleCreateAttendanceActivity}
+              >
+                <div slot="start" className="w-12 h-12 rounded-2xl bg-red-100 dark:bg-red-950/60 text-[var(--app-primary)] flex items-center justify-center shrink-0 shadow-xs">
+                  <span className="material-symbols-outlined text-2xl">fact_check</span>
+                </div>
+                <div slot="headline" className="font-bold text-base text-[var(--app-title)] flex items-center space-x-2">
+                  <span>{lang === 'vi' ? 'Điểm danh' : 'Attendance'}</span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/10 text-[var(--app-primary)] border border-red-500/20">
+                    Module
+                  </span>
+                </div>
+                <div slot="supporting-text" className="text-xs text-[var(--app-text-secondary)]">
+                  {lang === 'vi'
+                    ? 'Theo dõi chuyên cần theo % số buổi học (thang 100), lịch học Google Calendar và quản lý học phí.'
+                    : 'Track % attendance on 100-pt scale, sync Google Calendar and manage tuition.'}
+                </div>
+                <span slot="end" className="material-symbols-outlined text-[var(--app-primary)]">
+                  arrow_forward
+                </span>
+              </MdListItem>
+            </MdList>
+          </div>
+        </div>
+
+        <div slot="actions" className="flex items-center space-x-2">
+          <MdTextButton onClick={() => setShowCreateActivityDialog(false)}>
+            {t.cancel}
+          </MdTextButton>
+        </div>
+      </MdDialog>
+
+      {/* MODAL: DISPLAY CLASS CODE (ENLARGED) */}
+      {showDisplayCodeModal && selectedCourse && (
+        <MdDialog
+          open={showDisplayCodeModal}
+          onClose={() => setShowDisplayCodeModal(false)}
+          zIndex={130}
+        >
+          <div slot="headline" className="flex items-center space-x-2 text-[var(--app-title)]">
+            <span className="material-symbols-outlined">crop_free</span>
+            <span className="md-typescale-title-large font-bold">
+              {lang === 'vi' ? 'Hiển thị mã lớp' : 'Display class code'}
+            </span>
+          </div>
+
+          <div slot="content" className="py-6 flex flex-col items-center justify-center text-center space-y-4">
+            <p className="text-sm font-semibold text-[var(--app-text-secondary)]">
+              {selectedCourse.name} {selectedCourse.section ? `• ${selectedCourse.section}` : ''}
+            </p>
+
+            <div className="p-6 sm:p-8 rounded-3xl bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)] shadow-inner w-full max-w-sm flex items-center justify-center">
+              <span className="font-sans font-bold text-4xl sm:text-5xl tracking-widest text-[var(--app-text-primary)] select-all">
+                {selectedCourse.enrollmentCode || '—'}
+              </span>
+            </div>
+
+            <p className="text-xs text-[var(--app-text-secondary)]">
+              {lang === 'vi' ? 'Học sinh nhập mã này tại Google Classroom để tham gia lớp' : 'Students enter this code in Google Classroom to join'}
+            </p>
+          </div>
+
+          <div slot="actions" className="flex items-center space-x-2">
+            <MdOutlinedButton
+              onClick={() => {
+                handleCopyInviteLink(`https://classroom.google.com/c/${selectedCourse.id}?cjc=${selectedCourse.enrollmentCode}`);
+              }}
+            >
+              <span className="material-symbols-outlined" slot="icon">link</span>
+              <span>{lang === 'vi' ? 'Sao chép liên kết' : 'Copy link'}</span>
+            </MdOutlinedButton>
+
+            <MdFilledButton
+              onClick={() => {
+                handleCopyCode(selectedCourse.enrollmentCode || '');
+              }}
+              style={{ backgroundColor: activeCourseColor, color: isLightColor(activeCourseColor) ? '#000000' : '#ffffff' }}
+            >
+              <span className="material-symbols-outlined" slot="icon">content_copy</span>
+              <span>{codeCopied ? (lang === 'vi' ? 'Đã chép' : 'Copied') : (lang === 'vi' ? 'Sao chép mã' : 'Copy code')}</span>
+            </MdFilledButton>
+
+            <MdTextButton onClick={() => setShowDisplayCodeModal(false)}>
+              {lang === 'vi' ? 'Đóng' : 'Close'}
+            </MdTextButton>
+          </div>
+        </MdDialog>
+      )}
+
+      {/* MODAL: RENAME DRIVE FILE/FOLDER */}
+      {renameTargetFile && (
+        <MdDialog
+          open={Boolean(renameTargetFile)}
+          onClose={() => setRenameTargetFile(null)}
+          zIndex={130}
+        >
+          <div slot="headline" className="flex items-center space-x-2 text-[var(--app-title)]">
+            <span className="material-symbols-outlined">edit</span>
+            <span>{renameTargetFile.isFolder ? (lang === 'vi' ? 'Đổi tên thư mục' : 'Rename folder') : (lang === 'vi' ? 'Đổi tên tệp' : 'Rename file')}</span>
+          </div>
+
+          <div slot="content" className="py-4">
+            <MdFilledTextField
+              label={lang === 'vi' ? 'Tên mới' : 'New name'}
+              value={newFileName}
+              onInput={(e: any) => setNewFileName(e.target.value)}
+              className="w-full"
+              autoFocus
+            />
+          </div>
+
+          <div slot="actions" className="flex items-center space-x-2">
+            <MdTextButton onClick={() => setRenameTargetFile(null)}>
+              {lang === 'vi' ? 'Hủy' : 'Cancel'}
+            </MdTextButton>
+            <MdFilledButton
+              onClick={handleRenameDriveFile}
+              disabled={isRenamingFile || !newFileName.trim() || newFileName.trim() === renameTargetFile.name}
+              style={{ backgroundColor: activeCourseColor, color: isLightColor(activeCourseColor) ? '#000000' : '#ffffff' }}
+            >
+              <span>{isRenamingFile ? (lang === 'vi' ? 'Đang đổi...' : 'Renaming...') : (lang === 'vi' ? 'Lưu' : 'Save')}</span>
+            </MdFilledButton>
+          </div>
+        </MdDialog>
+      )}
+
+      {/* ATTENDANCE WORKSPACE MODAL */}
+      {selectedCourse && (
+        <AttendanceWorkspaceModal
+          isOpen={showAttendanceWorkspace}
+          onClose={handleCloseAttendanceWorkspace}
+          courseId={selectedCourse.id}
+          courseTitle={selectedCourse.name}
+          courseSection={selectedCourse.section}
+          isStudent={isStudent}
+          initialTab={
+            searchParams.get('attendanceTab') !== null
+              ? Number(searchParams.get('attendanceTab'))
+              : undefined
+          }
+          initialSessionId={searchParams.get('session') || null}
+          onTabChange={(tab) => {
+            updateUrl({ attendance: 'true', attendanceTab: String(tab) });
+          }}
+          onSessionChange={(sessId) => {
+            updateUrl({ attendance: 'true', session: sessId });
+          }}
+        />
       )}
     </div>
+  );
+}
+
+export default function ClassesPage() {
+  return (
+    <Suspense fallback={<MdContainedLoading label="Đang tải lớp học..." fullPage />}>
+      <ClassesContent />
+    </Suspense>
   );
 }

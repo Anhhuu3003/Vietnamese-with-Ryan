@@ -58,7 +58,7 @@ export interface DatabaseStatus {
   tables: {
     users: boolean;
     teachers?: boolean;
-    template_courses?: boolean;
+    template_classes?: boolean;
     template_topics?: boolean;
     template_activities?: boolean;
   };

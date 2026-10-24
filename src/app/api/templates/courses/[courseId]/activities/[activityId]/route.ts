@@ -30,6 +30,7 @@ export async function PATCH(
     if (body.template_topic_id !== undefined) updateData.template_topic_id = body.template_topic_id || null;
     if (body.grade_category_name !== undefined) updateData.grade_category_name = body.grade_category_name;
     if (body.due_days_offset !== undefined) updateData.due_days_offset = Number(body.due_days_offset);
+    if (body.session_number !== undefined) updateData.session_number = Number(body.session_number);
     if (body.mod_type !== undefined) updateData.mod_type = body.mod_type;
     if (body.content_payload !== undefined) updateData.content_payload = body.content_payload;
     if (body.order_index !== undefined) updateData.order_index = Number(body.order_index);

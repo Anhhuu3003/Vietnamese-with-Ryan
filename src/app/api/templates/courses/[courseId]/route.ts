@@ -16,7 +16,7 @@ export async function GET(
 
     const { courseId } = params;
     const { data: template, error } = await supabase
-      .from('template_courses')
+      .from('template_classes')
       .select('*, created_by_user:users(id, name, email, avatar_url), template_topics(*), template_activities(*)')
       .eq('id', courseId)
       .single();
@@ -59,7 +59,7 @@ export async function PATCH(
     if (body.grade_categories !== undefined) updateData.grade_categories = body.grade_categories;
 
     const { data, error } = await supabase
-      .from('template_courses')
+      .from('template_classes')
       .update(updateData)
       .eq('id', courseId)
       .select('*, created_by_user:users(id, name, email, avatar_url), template_topics(*), template_activities(*)')
@@ -92,7 +92,7 @@ export async function DELETE(
 
     const { courseId } = params;
     const { error } = await supabase
-      .from('template_courses')
+      .from('template_classes')
       .delete()
       .eq('id', courseId);
 

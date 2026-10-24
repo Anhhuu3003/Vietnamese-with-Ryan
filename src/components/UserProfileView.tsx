@@ -11,6 +11,7 @@ import {
   MdDivider,
 } from '@/components/md3';
 import GoogleClassroomIcon from '@/components/GoogleClassroomIcon';
+import { formatDate } from '@/lib/date-format';
 
 export interface ProfileUserData {
   id?: string;
@@ -50,11 +51,8 @@ export default function UserProfileView({ user, courses = [], isOwner = false }:
     : (lang === 'vi' ? 'Học viên' : 'Student');
 
   const joinedYear = user.created_at
-    ? new Date(user.created_at).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-US', {
-        month: 'long',
-        year: 'numeric',
-      })
-    : (lang === 'vi' ? 'Năm 2026' : 'Year 2026');
+    ? formatDate(user.created_at)
+    : (lang === 'vi' ? '2026' : '2026');
 
   function handleShareProfile() {
     const shareUrl = `${window.location.origin}/profile/${user.google_id || user.id || ''}`;

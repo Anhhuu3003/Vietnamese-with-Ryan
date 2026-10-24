@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, Suspense } from 'react';
+import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
@@ -15,6 +16,8 @@ import {
   MdDivider,
   MdMenuItem,
   MdDialog,
+  MdFilledSelect,
+  MdSelectOption,
 } from '@/components/md3';
 import FullPageLoader from '@/components/FullPageLoader';
 import MdContainedLoading from '@/components/md3/MdContainedLoading';
@@ -37,6 +40,7 @@ interface TemplateActivity {
   max_points: number;
   grade_category_name?: string | null;
   due_days_offset: number;
+  session_number?: number;
   mod_type?: string | null;
   content_payload?: any;
   order_index: number;
@@ -81,8 +85,40 @@ const COLOR_PRESETS = [
   '#5f6368', // Slate Gray
 ];
 
-export default function TemplateClassesPage() {
+const TEMPLATE_TAB_INDEX_TO_NAME: Record<number, string> = {
+  0: 'stream',
+  1: 'classwork',
+  2: 'settings',
+};
+
+const TEMPLATE_TAB_NAME_TO_INDEX: Record<string, number> = {
+  stream: 0,
+  classwork: 1,
+  settings: 2,
+};
+
+function TemplateClassesContent() {
   const router = useRouter();
+  const params = useParams();
+  const searchParams = useSearchParams();
+
+  const routeTemplateId = (params?.id as string) || searchParams.get('id') || searchParams.get('templateId') || null;
+
+  const updateUrl = useCallback((updates: Record<string, string | null>) => {
+    if (typeof window === 'undefined') return;
+    const currentParams = new URLSearchParams(window.location.search);
+    Object.entries(updates).forEach(([key, val]) => {
+      if (val === null || val === undefined) {
+        currentParams.delete(key);
+      } else {
+        currentParams.set(key, val);
+      }
+    });
+    const basePath = routeTemplateId ? `/template-classes/${routeTemplateId}` : window.location.pathname;
+    const queryString = currentParams.toString();
+    const nextUrl = queryString ? `${basePath}?${queryString}` : basePath;
+    window.history.replaceState(null, '', nextUrl);
+  }, [routeTemplateId]);
   const {
     authStatus,
     loadingAuth,
@@ -112,6 +148,53 @@ export default function TemplateClassesPage() {
   const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
   const [expandedActivities, setExpandedActivities] = useState<Set<string>>(new Set());
 
+  // Sync template from URL route or query param
+  useEffect(() => {
+    if (routeTemplateId) {
+      if (selectedTemplate?.id !== routeTemplateId) {
+        const found = templateCourses.find((c) => c.id === routeTemplateId);
+        if (found) {
+          setSelectedTemplate(found);
+        } else if (!loadingTemplates) {
+          fetch(`/api/templates/courses/${routeTemplateId}`)
+            .then((res) => res.json())
+            .then((data) => {
+              if (data.template) setSelectedTemplate(data.template);
+            })
+            .catch((err) => console.warn('Failed to load template from route:', err));
+        }
+      }
+    } else if (!params?.id && selectedTemplate) {
+      setSelectedTemplate(null);
+    }
+  }, [routeTemplateId, templateCourses, loadingTemplates, selectedTemplate, params?.id]);
+
+  // Sync tab & filters from URL search params
+  useEffect(() => {
+    if (!selectedTemplate) return;
+
+    // Tab
+    const tabName = searchParams.get('tab');
+    if (tabName && TEMPLATE_TAB_NAME_TO_INDEX[tabName] !== undefined) {
+      const idx = TEMPLATE_TAB_NAME_TO_INDEX[tabName];
+      if (activeTabIndex !== idx) {
+        setActiveTabIndex(idx);
+      }
+    }
+
+    // Topic filter
+    const topicParam = searchParams.get('topic');
+    if (topicParam) {
+      setSelectedTopicFilter(topicParam);
+    }
+
+    // Type filter
+    const typeParam = searchParams.get('type');
+    if (typeParam) {
+      setSelectedTypeFilter(typeParam);
+    }
+  }, [searchParams, selectedTemplate]);
+
   // Create Template Course Modal State
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [tmplTitle, setTmplTitle] = useState('');
@@ -123,20 +206,24 @@ export default function TemplateClassesPage() {
   // Deploy Configuration Modal State
   const [deployModal, setDeployModal] = useState<{
     isOpen: boolean;
+    step: 'CUSTOMIZE' | 'ACCEPT_AND_CONFIG';
     template: TemplateCourse | null;
     name: string;
     section: string;
     level: string;
     room: string;
     description: string;
+    createdCourse: any | null;
   }>({
     isOpen: false,
+    step: 'CUSTOMIZE',
     template: null,
     name: '',
     section: '',
     level: 'A1',
     room: '',
     description: '',
+    createdCourse: null,
   });
   const [isDeploying, setIsDeploying] = useState(false);
 
@@ -162,8 +249,10 @@ export default function TemplateClassesPage() {
     title: string;
     description: string;
     maxPoints: number;
+    gradeCategoryName: string;
     templateTopicId: string | null;
     dueDaysOffset: number;
+    sessionNumber: number;
   }>({
     isOpen: false,
     isEdit: false,
@@ -172,8 +261,10 @@ export default function TemplateClassesPage() {
     title: '',
     description: '',
     maxPoints: 100,
+    gradeCategoryName: '',
     templateTopicId: null,
-    dueDaysOffset: 7,
+    dueDaysOffset: 1,
+    sessionNumber: 1,
   });
 
   // Settings Tab State
@@ -242,6 +333,7 @@ export default function TemplateClassesPage() {
     setSelectedTemplate(tmpl);
     setLoadingWorkspace(true);
     setActiveTabIndex(1); // Default to Classwork tab
+    router.push(`/template-classes/${tmpl.id}?tab=classwork`);
     try {
       const res = await fetch(`/api/templates/courses/${tmpl.id}`);
       const data = await res.json();
@@ -253,6 +345,27 @@ export default function TemplateClassesPage() {
     } finally {
       setLoadingWorkspace(false);
     }
+  }
+
+  function handleBackToTemplates() {
+    setSelectedTemplate(null);
+    router.push('/template-classes');
+  }
+
+  function handleTabChange(idx: number) {
+    setActiveTabIndex(idx);
+    const tabName = TEMPLATE_TAB_INDEX_TO_NAME[idx] || 'classwork';
+    updateUrl({ tab: tabName });
+  }
+
+  function handleTopicFilterChange(topicId: string) {
+    setSelectedTopicFilter(topicId);
+    updateUrl({ topic: topicId === 'ALL' ? null : topicId });
+  }
+
+  function handleTypeFilterChange(type: string) {
+    setSelectedTypeFilter(type);
+    updateUrl({ type: type === 'ALL' ? null : type });
   }
 
   // Refresh current template workspace details
@@ -319,7 +432,7 @@ export default function TemplateClassesPage() {
     }
   }
 
-  // SAVE SETTINGS
+  // SAVE SETTINGS - Optimistic UI
   async function handleSaveSettings(e?: React.FormEvent) {
     if (e) e.preventDefault();
     if (!selectedTemplate) return;
@@ -333,7 +446,25 @@ export default function TemplateClassesPage() {
       return;
     }
 
-    setIsSavingSettings(true);
+    const prevTemplate = selectedTemplate;
+    const prevList = [...templateCourses];
+
+    const optimisticUpdatedTemplate: TemplateCourse = {
+      ...selectedTemplate,
+      title: titleTrimmed,
+      section: settingsSection.trim() || null,
+      code: settingsCode.trim() || null,
+      description_heading: settingsHeading.trim() || null,
+      description: settingsDescription.trim() || null,
+      theme_color: settingsThemeColor,
+    };
+
+    // 1. OPTIMISTIC UPDATE: update local state immediately
+    setSelectedTemplate(optimisticUpdatedTemplate);
+    setTemplateCourses((prev) =>
+      prev.map((c) => (c.id === selectedTemplate.id ? optimisticUpdatedTemplate : c))
+    );
+
     try {
       const res = await fetch(`/api/templates/courses/${selectedTemplate.id}`, {
         method: 'PATCH',
@@ -350,22 +481,25 @@ export default function TemplateClassesPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to save settings');
 
-      setSelectedTemplate(data.template);
-      setTemplateCourses((prev) =>
-        prev.map((c) => (c.id === data.template.id ? data.template : c))
-      );
+      if (data.template) {
+        setSelectedTemplate(data.template);
+        setTemplateCourses((prev) =>
+          prev.map((c) => (c.id === data.template.id ? data.template : c))
+        );
+      }
       showSnackbar(
         lang === 'vi' ? 'Đã lưu cài đặt khóa học mẫu!' : 'Template settings saved!',
         'success'
       );
     } catch (err: any) {
+      // 2. ROLLBACK ON ERROR
+      setSelectedTemplate(prevTemplate);
+      setTemplateCourses(prevList);
       showSnackbar(err.message, 'error');
-    } finally {
-      setIsSavingSettings(false);
     }
   }
 
-  // DELETE TEMPLATE COURSE
+  // DELETE TEMPLATE COURSE - Optimistic UI
   function confirmDeleteTemplateCourse() {
     if (!selectedTemplate) return;
     setConfirmDialog({
@@ -376,8 +510,17 @@ export default function TemplateClassesPage() {
           ? `Bạn có chắc chắn muốn xóa khóa học mẫu "${selectedTemplate.title}"? Toàn bộ chủ đề và hoạt động sẽ bị xóa khỏi Supabase.`
           : `Are you sure you want to delete template course "${selectedTemplate.title}"? All topics and activities will be permanently removed.`,
       onConfirm: async () => {
+        const targetId = selectedTemplate.id;
+        const prevTemplate = selectedTemplate;
+        const prevList = [...templateCourses];
+
+        // 1. OPTIMISTIC UPDATE: clear selection, remove from list and close dialog immediately
+        setSelectedTemplate(null);
+        setTemplateCourses((prev) => prev.filter((c) => c.id !== targetId));
+        setConfirmDialog({ open: false, title: '', message: '', onConfirm: () => {} });
+
         try {
-          const res = await fetch(`/api/templates/courses/${selectedTemplate.id}`, {
+          const res = await fetch(`/api/templates/courses/${targetId}`, {
             method: 'DELETE',
           });
           if (!res.ok) {
@@ -388,9 +531,10 @@ export default function TemplateClassesPage() {
             lang === 'vi' ? 'Đã xóa khóa học mẫu thành công' : 'Template course deleted',
             'success'
           );
-          setSelectedTemplate(null);
-          loadTemplateCourses();
         } catch (err: any) {
+          // 2. ROLLBACK ON ERROR
+          setSelectedTemplate(prevTemplate);
+          setTemplateCourses(prevList);
           showSnackbar(err.message, 'error');
         }
       },
@@ -425,10 +569,45 @@ export default function TemplateClassesPage() {
       return;
     }
 
+    const prevTemplate = selectedTemplate;
+    const isEdit = topicModal.isEdit;
+    const targetTopicId = topicModal.topicId;
+    const tempId = `temp-tp-${Date.now()}`;
+
+    // 1. OPTIMISTIC UPDATE: update/create in selectedTemplate immediately and close modal
+    if (isEdit && targetTopicId) {
+      setSelectedTemplate((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          template_topics: (prev.template_topics || []).map((tp) =>
+            tp.id === targetTopicId ? { ...tp, name: nameTrimmed } : tp
+          ),
+        };
+      });
+    } else {
+      const optimisticTopic: TemplateTopic = {
+        id: tempId,
+        template_course_id: selectedTemplate.id,
+        name: nameTrimmed,
+        order_index: (selectedTemplate.template_topics?.length || 0) + 1,
+        created_at: new Date().toISOString(),
+      };
+      setSelectedTemplate((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          template_topics: [...(prev.template_topics || []), optimisticTopic],
+        };
+      });
+    }
+
+    setTopicModal((prev) => ({ ...prev, isOpen: false }));
+
     try {
-      if (topicModal.isEdit && topicModal.topicId) {
+      if (isEdit && targetTopicId) {
         const res = await fetch(
-          `/api/templates/courses/${selectedTemplate.id}/topics/${topicModal.topicId}`,
+          `/api/templates/courses/${selectedTemplate.id}/topics/${targetTopicId}`,
           {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
@@ -443,13 +622,24 @@ export default function TemplateClassesPage() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name: nameTrimmed }),
         });
-        if (!res.ok) throw new Error('Failed to create topic');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to create topic');
+        if (data.topic?.id) {
+          setSelectedTemplate((prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              template_topics: (prev.template_topics || []).map((tp) =>
+                tp.id === tempId ? { ...tp, id: data.topic.id } : tp
+              ),
+            };
+          });
+        }
         showSnackbar(lang === 'vi' ? 'Đã tạo chủ đề mới!' : 'Topic created!', 'success');
       }
-
-      setTopicModal((prev) => ({ ...prev, isOpen: false }));
-      refreshWorkspace(selectedTemplate.id);
     } catch (err: any) {
+      // 2. ROLLBACK ON ERROR
+      setSelectedTemplate(prevTemplate);
       showSnackbar(err.message, 'error');
     }
   }
@@ -464,6 +654,21 @@ export default function TemplateClassesPage() {
           ? `Bạn có chắc chắn muốn xóa chủ đề "${topic.name}"? Các hoạt động trong chủ đề này sẽ được chuyển sang mục Chưa phân loại.`
           : `Are you sure you want to delete topic "${topic.name}"? Activities inside will become unassigned.`,
       onConfirm: async () => {
+        const prevTemplate = selectedTemplate;
+
+        // 1. OPTIMISTIC UPDATE: remove topic and unassign activities immediately
+        setSelectedTemplate((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            template_topics: (prev.template_topics || []).filter((tp) => tp.id !== topic.id),
+            template_activities: (prev.template_activities || []).map((act) =>
+              act.template_topic_id === topic.id ? { ...act, template_topic_id: null } : act
+            ),
+          };
+        });
+        setConfirmDialog({ open: false, title: '', message: '', onConfirm: () => {} });
+
         try {
           const res = await fetch(
             `/api/templates/courses/${selectedTemplate.id}/topics/${topic.id}`,
@@ -471,8 +676,9 @@ export default function TemplateClassesPage() {
           );
           if (!res.ok) throw new Error('Failed to delete topic');
           showSnackbar(lang === 'vi' ? 'Đã xóa chủ đề' : 'Topic deleted', 'success');
-          refreshWorkspace(selectedTemplate.id);
         } catch (err: any) {
+          // 2. ROLLBACK ON ERROR
+          setSelectedTemplate(prevTemplate);
           showSnackbar(err.message, 'error');
         }
       },
@@ -489,12 +695,15 @@ export default function TemplateClassesPage() {
       title: '',
       description: '',
       maxPoints: workType === 'MATERIAL' ? 0 : 100,
+      gradeCategoryName: '',
       templateTopicId: defaultTopicId || (selectedTopicFilter !== 'ALL' && selectedTopicFilter !== 'NO_TOPIC' ? selectedTopicFilter : null),
-      dueDaysOffset: 7,
+      dueDaysOffset: 1,
+      sessionNumber: 1,
     });
   }
 
   function openEditActivityModal(act: TemplateActivity) {
+    const sNum = act.session_number ?? act.due_days_offset ?? 1;
     setActivityModal({
       isOpen: true,
       isEdit: true,
@@ -503,8 +712,10 @@ export default function TemplateClassesPage() {
       title: act.title,
       description: act.description || '',
       maxPoints: act.max_points || 0,
+      gradeCategoryName: act.grade_category_name || '',
       templateTopicId: act.template_topic_id || null,
-      dueDaysOffset: act.due_days_offset || 7,
+      dueDaysOffset: sNum,
+      sessionNumber: sNum,
     });
   }
 
@@ -520,10 +731,66 @@ export default function TemplateClassesPage() {
       return;
     }
 
+    const sNum = Math.max(1, activityModal.sessionNumber || activityModal.dueDaysOffset || 1);
+    const categoryName = activityModal.workType === 'MATERIAL' ? null : (activityModal.gradeCategoryName || null);
+    const prevTemplate = selectedTemplate;
+    const isEdit = activityModal.isEdit;
+    const targetActivityId = activityModal.activityId;
+    const tempId = `temp-act-${Date.now()}`;
+
+    // 1. OPTIMISTIC UPDATE: update/create activity immediately and close modal
+    if (isEdit && targetActivityId) {
+      setSelectedTemplate((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          template_activities: (prev.template_activities || []).map((act) =>
+            act.id === targetActivityId
+              ? {
+                  ...act,
+                  title: titleTrimmed,
+                  description: activityModal.description,
+                  work_type: activityModal.workType,
+                  max_points: activityModal.workType === 'MATERIAL' ? 0 : activityModal.maxPoints,
+                  grade_category_name: categoryName,
+                  template_topic_id: activityModal.templateTopicId || null,
+                  due_days_offset: sNum,
+                  session_number: sNum,
+                }
+              : act
+          ),
+        };
+      });
+    } else {
+      const optimisticActivity: TemplateActivity = {
+        id: tempId,
+        template_course_id: selectedTemplate.id,
+        title: titleTrimmed,
+        description: activityModal.description,
+        work_type: activityModal.workType,
+        max_points: activityModal.workType === 'MATERIAL' ? 0 : activityModal.maxPoints,
+        grade_category_name: categoryName,
+        template_topic_id: activityModal.templateTopicId || null,
+        due_days_offset: sNum,
+        session_number: sNum,
+        order_index: (selectedTemplate.template_activities?.length || 0) + 1,
+        created_at: new Date().toISOString(),
+      };
+      setSelectedTemplate((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          template_activities: [...(prev.template_activities || []), optimisticActivity],
+        };
+      });
+    }
+
+    setActivityModal((prev) => ({ ...prev, isOpen: false }));
+
     try {
-      if (activityModal.isEdit && activityModal.activityId) {
+      if (isEdit && targetActivityId) {
         const res = await fetch(
-          `/api/templates/courses/${selectedTemplate.id}/activities/${activityModal.activityId}`,
+          `/api/templates/courses/${selectedTemplate.id}/activities/${targetActivityId}`,
           {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
@@ -532,8 +799,10 @@ export default function TemplateClassesPage() {
               description: activityModal.description,
               work_type: activityModal.workType,
               max_points: activityModal.workType === 'MATERIAL' ? 0 : activityModal.maxPoints,
+              grade_category_name: categoryName,
               template_topic_id: activityModal.templateTopicId || null,
-              due_days_offset: activityModal.dueDaysOffset,
+              due_days_offset: sNum,
+              session_number: sNum,
             }),
           }
         );
@@ -550,18 +819,31 @@ export default function TemplateClassesPage() {
               description: activityModal.description,
               work_type: activityModal.workType,
               max_points: activityModal.workType === 'MATERIAL' ? 0 : activityModal.maxPoints,
+              grade_category_name: categoryName,
               template_topic_id: activityModal.templateTopicId || null,
-              due_days_offset: activityModal.dueDaysOffset,
+              due_days_offset: sNum,
+              session_number: sNum,
             }),
           }
         );
-        if (!res.ok) throw new Error('Failed to create activity');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to create activity');
+        if (data.activity?.id) {
+          setSelectedTemplate((prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              template_activities: (prev.template_activities || []).map((act) =>
+                act.id === tempId ? { ...act, id: data.activity.id } : act
+              ),
+            };
+          });
+        }
         showSnackbar(lang === 'vi' ? 'Đã tạo hoạt động mới!' : 'Activity created!', 'success');
       }
-
-      setActivityModal((prev) => ({ ...prev, isOpen: false }));
-      refreshWorkspace(selectedTemplate.id);
     } catch (err: any) {
+      // 2. ROLLBACK ON ERROR
+      setSelectedTemplate(prevTemplate);
       showSnackbar(err.message, 'error');
     }
   }
@@ -576,6 +858,18 @@ export default function TemplateClassesPage() {
           ? `Bạn có chắc chắn muốn xóa hoạt động "${act.title}" khỏi khóa học mẫu?`
           : `Are you sure you want to delete activity "${act.title}"?`,
       onConfirm: async () => {
+        const prevTemplate = selectedTemplate;
+
+        // 1. OPTIMISTIC UPDATE: remove activity immediately and close dialog
+        setSelectedTemplate((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            template_activities: (prev.template_activities || []).filter((a) => a.id !== act.id),
+          };
+        });
+        setConfirmDialog({ open: false, title: '', message: '', onConfirm: () => {} });
+
         try {
           const res = await fetch(
             `/api/templates/courses/${selectedTemplate.id}/activities/${act.id}`,
@@ -583,8 +877,9 @@ export default function TemplateClassesPage() {
           );
           if (!res.ok) throw new Error('Failed to delete activity');
           showSnackbar(lang === 'vi' ? 'Đã xóa hoạt động' : 'Activity deleted', 'success');
-          refreshWorkspace(selectedTemplate.id);
         } catch (err: any) {
+          // 2. ROLLBACK ON ERROR
+          setSelectedTemplate(prevTemplate);
           showSnackbar(err.message, 'error');
         }
       },
@@ -595,26 +890,32 @@ export default function TemplateClassesPage() {
   function openDeployModal(tmpl: TemplateCourse) {
     setDeployModal({
       isOpen: true,
+      step: 'CUSTOMIZE',
       template: tmpl,
       name: tmpl.title || '',
       section: tmpl.section || '',
       level: tmpl.code || 'A1',
       room: '',
       description: tmpl.description || '',
+      createdCourse: null,
     });
   }
 
-  async function handleConfirmDeploy() {
+  // Step 2: Start Deploy - creates course, then guides user to accept in Google Classroom
+  async function handleStartDeploy() {
     if (!deployModal.template) return;
     const templateId = deployModal.template.id;
+    const tmpl = deployModal.template;
+
     setIsDeploying(true);
     try {
       const res = await fetch('/api/templates/deploy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          step: 'CREATE_COURSE',
           templateId,
-          name: deployModal.name.trim() || deployModal.template.title,
+          name: deployModal.name.trim() || tmpl.title,
           section: deployModal.section.trim(),
           level: deployModal.level.trim(),
           room: deployModal.room.trim(),
@@ -624,16 +925,48 @@ export default function TemplateClassesPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to deploy template');
 
-      if (data.course?.id) {
-        if (deployModal.level) {
-          setCourseLevel(data.course.id, deployModal.level.trim());
-        }
-        setSelectedCourse(data.course);
+      if (data.course?.id && deployModal.level) {
+        setCourseLevel(data.course.id, deployModal.level.trim());
       }
+
+      // Step 3: Transition to ACCEPT_AND_CONFIG so user can accept the course on Google Classroom
+      setDeployModal((prev) => ({
+        ...prev,
+        step: 'ACCEPT_AND_CONFIG',
+        createdCourse: data.course,
+      }));
+      setIsDeploying(false);
+    } catch (err: any) {
+      showSnackbar(err.message, 'error');
+      setIsDeploying(false);
+    }
+  }
+
+  // Step 4: Create draft activities after grade categories step
+  async function handleCreateDraftActivities() {
+    if (!deployModal.template || !deployModal.createdCourse?.id) return;
+    const templateId = deployModal.template.id;
+    const courseId = deployModal.createdCourse.id;
+
+    setIsDeploying(true);
+    try {
+      const res = await fetch('/api/templates/deploy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          step: 'CREATE_ACTIVITIES',
+          templateId,
+          courseId,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to create activities');
+
+      setSelectedCourse(deployModal.createdCourse);
       showSnackbar(
         lang === 'vi'
-          ? 'Đã triển khai khóa học lên Google Classroom thành công!'
-          : 'Course deployed to Google Classroom successfully!',
+          ? 'Đã triển khai khóa học và tạo các hoạt động bản nháp thành công!'
+          : 'Course deployed and draft activities created successfully!',
         'success'
       );
       setDeployModal((prev) => ({ ...prev, isOpen: false }));
@@ -779,11 +1112,14 @@ export default function TemplateClassesPage() {
           </div>
 
           <div className="flex items-center space-x-2 shrink-0 ml-3">
-            {act.due_days_offset !== undefined && (
-              <span className="hidden sm:inline-flex text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)] border border-[var(--app-border)]">
-                {lang === 'vi' ? `Hạn: +${act.due_days_offset} ngày` : `Due: +${act.due_days_offset}d`}
+            {act.grade_category_name && (
+              <span className="hidden sm:inline-flex text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--app-primary)]/10 text-[var(--app-primary)] border border-[var(--app-primary)]/20">
+                {act.grade_category_name}
               </span>
             )}
+            <span className="hidden sm:inline-flex text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)] border border-[var(--app-border)]">
+              {lang === 'vi' ? `Buổi học #${act.session_number ?? act.due_days_offset ?? 1}` : `Session #${act.session_number ?? act.due_days_offset ?? 1}`}
+            </span>
             {!isMaterial && (
               <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-text-primary)]">
                 {act.max_points ? `${act.max_points} đ` : (lang === 'vi' ? 'Không chấm điểm' : 'Ungraded')}
@@ -843,9 +1179,15 @@ export default function TemplateClassesPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3 pt-2 text-xs text-[var(--app-text-secondary)] border-t border-[var(--app-border)]/50">
+              {act.grade_category_name && (
+                <div className="flex items-center space-x-1.5 text-[var(--app-primary)] font-medium">
+                  <span className="material-symbols-outlined text-sm">category</span>
+                  <span>{act.grade_category_name}</span>
+                </div>
+              )}
               <div className="flex items-center space-x-1.5">
-                <span className="material-symbols-outlined text-sm">schedule</span>
-                <span>{lang === 'vi' ? `Hạn nộp dự kiến: sau ${act.due_days_offset} ngày khi tạo lớp` : `Estimated due: +${act.due_days_offset} days`}</span>
+                <span className="material-symbols-outlined text-sm">event_repeat</span>
+                <span>{lang === 'vi' ? `Mở vào buổi học thứ ${act.session_number ?? act.due_days_offset ?? 1} (Điểm danh)` : `Opens on session #${act.session_number ?? act.due_days_offset ?? 1}`}</span>
               </div>
               {!isMaterial && (
                 <div className="flex items-center space-x-1.5">
@@ -1020,7 +1362,7 @@ export default function TemplateClassesPage() {
           <div slot="content" className="py-2 space-y-4 min-w-[280px] sm:min-w-[420px]">
             <form onSubmit={handleCreateTemplate} id="create-tmpl-form" className="space-y-4">
               <MdFilledTextField
-                label={lang === 'vi' ? 'Tên khóa học mẫu *' : 'Template course title *'}
+                label={lang === 'vi' ? 'Tên khóa học mẫu' : 'Template course title'}
                 value={tmplTitle}
                 onInput={(e: any) => setTmplTitle(e.target.value)}
                 className="w-full block"
@@ -1080,101 +1422,257 @@ export default function TemplateClassesPage() {
           </div>
         </MdDialog>
 
-        {/* MODAL 2: DEPLOY MODAL (DIRECT FROM LIST) */}
+        {/* MODAL 2: DEPLOY MODAL (DIRECT FROM LIST & WORKSPACE) */}
         <MdDialog
           open={deployModal.isOpen}
           onClose={() => {
-            if (!isDeploying) setDeployModal((prev) => ({ ...prev, isOpen: false }));
+            if (!isDeploying) {
+              if (deployModal.step === 'ACCEPT_AND_CONFIG') {
+                loadCourses();
+              }
+              setDeployModal((prev) => ({ ...prev, isOpen: false }));
+            }
           }}
         >
-          <div slot="headline" className="flex items-center space-x-2 text-[var(--app-title)]">
-            <span className="material-symbols-outlined text-[var(--app-primary)]">rocket_launch</span>
-            <span>{lang === 'vi' ? 'Triển khai lên Google Classroom' : 'Deploy to Google Classroom'}</span>
-          </div>
-
-          <div slot="content" className="py-2 space-y-4 min-w-[280px] sm:min-w-[420px]">
-            <p className="text-xs text-[var(--app-text-secondary)]">
-              {lang === 'vi'
-                ? 'Hệ thống sẽ tự động tạo một lớp học mới trên Google Classroom và dựng toàn bộ chủ đề, bài tập từ khóa học mẫu này.'
-                : 'This will automatically create a new Google Classroom course and instantiate all topics and activities.'}
-            </p>
-
-            <div className="space-y-4">
-              <MdFilledTextField
-                label={lang === 'vi' ? 'Tên lớp học *' : 'Course Name *'}
-                value={deployModal.name}
-                onInput={(e: any) => setDeployModal({ ...deployModal, name: e.target.value })}
-                className="w-full block"
-                required
-                disabled={isDeploying}
-              />
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <MdFilledTextField
-                  label={lang === 'vi' ? 'Phần / Ca học' : 'Section'}
-                  value={deployModal.section}
-                  onInput={(e: any) => setDeployModal({ ...deployModal, section: e.target.value })}
-                  className="w-full block"
-                  disabled={isDeploying}
-                />
-                <MdFilledTextField
-                  label={lang === 'vi' ? 'Phòng học' : 'Room'}
-                  value={deployModal.room}
-                  onInput={(e: any) => setDeployModal({ ...deployModal, room: e.target.value })}
-                  className="w-full block"
-                  disabled={isDeploying}
-                />
+          {deployModal.step === 'CUSTOMIZE' ? (
+            <>
+              <div slot="headline" className="flex items-center space-x-2 text-[var(--app-title)]">
+                <span className="material-symbols-outlined text-[var(--app-primary)]">rocket_launch</span>
+                <span>{lang === 'vi' ? 'Triển khai lên Google Classroom' : 'Deploy to Google Classroom'}</span>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-[var(--app-text-secondary)] mb-2">
-                  {lang === 'vi' ? 'Trình độ khóa học (Đề cương)' : 'Course Level'}
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {DEPLOY_LEVEL_PRESETS.map((lvl) => (
-                    <button
-                      type="button"
-                      key={lvl}
-                      onClick={() => setDeployModal({ ...deployModal, level: lvl })}
-                      className={`px-3 py-1 rounded-full text-xs font-semibold transition-all border ${
-                        deployModal.level === lvl
-                          ? 'bg-[var(--app-primary)] text-[var(--md-sys-color-on-primary)] border-[var(--app-primary)]'
-                          : 'bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-primary)] border-[var(--app-border)] hover:bg-[var(--md-sys-color-surface-container-high)]'
-                      }`}
-                    >
-                      {lvl}
-                    </button>
-                  ))}
+              <div slot="content" className="py-2 space-y-4 min-w-[280px] sm:min-w-[420px]">
+                <p className="text-xs text-[var(--app-text-secondary)]">
+                  {lang === 'vi'
+                    ? 'Hệ thống sẽ tự động tạo một lớp học mới trên Google Classroom và dựng toàn bộ chủ đề, bài tập dưới dạng bản nháp.'
+                    : 'This will create a new Google Classroom course and instantiate topics and activities as drafts.'}
+                </p>
+
+                <div className="space-y-4">
+                  <MdFilledTextField
+                    label={lang === 'vi' ? 'Tên lớp học' : 'Course Name'}
+                    value={deployModal.name}
+                    onInput={(e: any) => setDeployModal({ ...deployModal, name: e.target.value })}
+                    className="w-full block"
+                    required
+                    disabled={isDeploying}
+                  />
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <MdFilledTextField
+                      label={lang === 'vi' ? 'Phần / Ca học' : 'Section'}
+                      value={deployModal.section}
+                      onInput={(e: any) => setDeployModal({ ...deployModal, section: e.target.value })}
+                      className="w-full block"
+                      disabled={isDeploying}
+                    />
+                    <MdFilledTextField
+                      label={lang === 'vi' ? 'Phòng học' : 'Room'}
+                      value={deployModal.room}
+                      onInput={(e: any) => setDeployModal({ ...deployModal, room: e.target.value })}
+                      className="w-full block"
+                      disabled={isDeploying}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--app-text-secondary)] mb-2">
+                      {lang === 'vi' ? 'Trình độ khóa học (Đề cương)' : 'Course Level'}
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {DEPLOY_LEVEL_PRESETS.map((lvl) => (
+                        <button
+                          type="button"
+                          key={lvl}
+                          onClick={() => setDeployModal({ ...deployModal, level: lvl })}
+                          className={`px-3 py-1 rounded-full text-xs font-semibold transition-all border ${
+                            deployModal.level === lvl
+                              ? 'bg-[var(--app-primary)] text-[var(--md-sys-color-on-primary)] border-[var(--app-primary)]'
+                              : 'bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-primary)] border-[var(--app-border)] hover:bg-[var(--md-sys-color-surface-container-high)]'
+                          }`}
+                        >
+                          {lvl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <MdFilledTextField
+                    label={lang === 'vi' ? 'Mô tả khóa học' : 'Course Description'}
+                    value={deployModal.description}
+                    onInput={(e: any) => setDeployModal({ ...deployModal, description: e.target.value })}
+                    className="w-full block"
+                    type="textarea"
+                    rows={2}
+                    disabled={isDeploying}
+                  />
                 </div>
               </div>
-            </div>
-          </div>
 
-          <div slot="actions" className="flex items-center space-x-2">
-            <MdTextButton
-              onClick={() => setDeployModal((prev) => ({ ...prev, isOpen: false }))}
-              disabled={isDeploying}
-            >
-              {t.cancel}
-            </MdTextButton>
-            <MdFilledButton
-              onClick={handleConfirmDeploy}
-              disabled={isDeploying || !deployModal.name.trim()}
-              style={{ backgroundColor: '#ab2124', color: '#ffffff' }}
-            >
-              {isDeploying ? (
-                <>
-                  <MdCircularProgress indeterminate className="w-4 h-4 mr-2" />
-                  {lang === 'vi' ? 'Đang tạo lớp...' : 'Deploying...'}
-                </>
-              ) : (
-                <>
-                  <span className="material-symbols-outlined" slot="icon">rocket_launch</span>
-                  {lang === 'vi' ? 'Triển khai ngay' : 'Deploy Course'}
-                </>
-              )}
-            </MdFilledButton>
-          </div>
+              <div slot="actions" className="flex items-center space-x-2">
+                <MdTextButton
+                  onClick={() => setDeployModal((prev) => ({ ...prev, isOpen: false }))}
+                  disabled={isDeploying}
+                >
+                  {t.cancel}
+                </MdTextButton>
+                <MdFilledButton
+                  onClick={handleStartDeploy}
+                  disabled={isDeploying || !deployModal.name.trim()}
+                  style={{ backgroundColor: '#ab2124', color: '#ffffff' }}
+                >
+                  {isDeploying ? (
+                    <>
+                      <MdCircularProgress indeterminate className="w-4 h-4 mr-2" />
+                      {lang === 'vi' ? 'Đang tạo lớp...' : 'Deploying...'}
+                    </>
+                  ) : (
+                    <>
+                      <span className="material-symbols-outlined" slot="icon">rocket_launch</span>
+                      {lang === 'vi' ? 'Tạo khóa học' : 'Create Course'}
+                    </>
+                  )}
+                </MdFilledButton>
+              </div>
+            </>
+          ) : (
+            <>
+              <div slot="headline" className="flex items-center space-x-2 text-[var(--app-title)]">
+                <span className="material-symbols-outlined text-[var(--app-primary)]">task_alt</span>
+                <span>{lang === 'vi' ? 'Đã tạo lớp học thành công' : 'Course Created Successfully'}</span>
+              </div>
+
+              <div slot="content" className="py-2 space-y-4 min-w-[280px] sm:min-w-[500px]">
+                {/* Course created info banner */}
+                <div className="p-3.5 rounded-xl bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)]">
+                  <div className="flex items-center space-x-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400 mb-1">
+                    <span className="material-symbols-outlined text-sm">check_circle</span>
+                    <span>{lang === 'vi' ? 'Khóa học đã được tạo trên Google Classroom' : 'Course created in Google Classroom'}</span>
+                  </div>
+                  <p className="text-sm font-bold text-[var(--app-text-primary)]">
+                    {deployModal.createdCourse?.name || deployModal.name}
+                    {deployModal.createdCourse?.section ? ` - ${deployModal.createdCourse.section}` : (deployModal.section ? ` - ${deployModal.section}` : '')}
+                  </p>
+                </div>
+
+                {/* Section 1: Accept course in Google Classroom */}
+                <div className="p-3.5 rounded-xl border border-[var(--app-border)] bg-[var(--app-card-bg)] space-y-2.5">
+                  <div className="flex items-start space-x-2.5">
+                    <span className="material-symbols-outlined text-[var(--app-primary)] text-xl shrink-0 mt-0.5">how_to_reg</span>
+                    <div>
+                      <h4 className="text-xs font-bold text-[var(--app-text-primary)]">
+                        {lang === 'vi' ? '1. Chấp nhận (Accept) lớp học trên Google Classroom' : '1. Accept Course in Google Classroom'}
+                      </h4>
+                      <p className="text-xs text-[var(--app-text-secondary)] mt-1 leading-relaxed">
+                        {lang === 'vi'
+                          ? 'Với tài khoản Google cá nhân (@gmail.com), Google Classroom mặc định tạo lớp ở trạng thái Nháp. Bạn cần mở Google Classroom và nhấn nút "Chấp nhận" (Accept) trên thẻ lớp học để kích hoạt.'
+                          : 'For personal Google accounts, the course is created in Provisioned/Draft state. Please open Google Classroom and click "Accept" to activate it.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="pt-1">
+                    <MdFilledButton
+                      onClick={() => {
+                        const link = deployModal.createdCourse?.alternateLink || `https://classroom.google.com/c/${deployModal.createdCourse?.id}`;
+                        window.open(link, '_blank');
+                      }}
+                      className="w-full"
+                      style={{ backgroundColor: '#ab2124', color: '#ffffff' }}
+                    >
+                      <span className="material-symbols-outlined text-sm" slot="icon">open_in_new</span>
+                      <span>{lang === 'vi' ? 'Mở Google Classroom để Chấp nhận (Accept)' : 'Open Google Classroom to Accept'}</span>
+                    </MdFilledButton>
+                  </div>
+                </div>
+
+                {/* Section 2: Grade categories (if any) */}
+                {(deployModal.template?.grade_categories || []).length > 0 && (
+                  <div className="p-3.5 rounded-xl border border-[var(--app-border)] bg-[var(--app-card-bg)] space-y-2.5">
+                    <div className="flex items-start space-x-2.5">
+                      <span className="material-symbols-outlined text-[var(--app-primary)] text-xl shrink-0 mt-0.5">category</span>
+                      <div>
+                        <h4 className="text-xs font-bold text-[var(--app-text-primary)]">
+                          {lang === 'vi' ? '2. Cấu hình Danh mục điểm (Tuỳ chọn)' : '2. Configure Grade Categories (Optional)'}
+                        </h4>
+                        <p className="text-xs text-[var(--app-text-secondary)] mt-1 leading-relaxed">
+                          {lang === 'vi'
+                            ? 'Google Classroom API không hỗ trợ tự động tạo Danh mục điểm. Bạn có thể cấu hình các danh mục điểm sau trong phần Cài đặt lớp học:'
+                            : 'Google Classroom API cannot auto-create grade categories. You can configure the following categories in Settings:'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Grade Categories Table */}
+                    <div className="overflow-hidden rounded-xl border border-[var(--app-border)]">
+                      <table className="w-full text-xs text-left">
+                        <thead className="bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-text-secondary)] font-semibold border-b border-[var(--app-border)]">
+                          <tr>
+                            <th className="px-3.5 py-2">{lang === 'vi' ? 'Tên danh mục điểm' : 'Category Name'}</th>
+                            <th className="px-3.5 py-2 text-right">{lang === 'vi' ? 'Trọng số (%)' : 'Weight (%)'}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[var(--app-border)]">
+                          {(deployModal.template?.grade_categories || []).map((cat, idx) => (
+                            <tr key={idx} className="hover:bg-[var(--md-sys-color-surface-container)]/50 transition-colors">
+                              <td className="px-3.5 py-1.5 font-medium text-[var(--app-text-primary)]">{cat.name}</td>
+                              <td className="px-3.5 py-1.5 text-right font-semibold text-[var(--app-primary)]">
+                                {cat.weight ? `${cat.weight}%` : '—'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="pt-1">
+                      <MdOutlinedButton
+                        onClick={() => {
+                          if (deployModal.createdCourse?.id) {
+                            window.open(`https://classroom.google.com/c/${deployModal.createdCourse.id}/settings`, '_blank');
+                          }
+                        }}
+                        className="w-full"
+                      >
+                        <span className="material-symbols-outlined text-sm" slot="icon">open_in_new</span>
+                        <span>{lang === 'vi' ? 'Mở Cài đặt lớp học (Grade Categories)' : 'Open Course Settings'}</span>
+                      </MdOutlinedButton>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div slot="actions" className="flex items-center space-x-2">
+                <MdTextButton
+                  onClick={() => {
+                    setDeployModal((prev) => ({ ...prev, isOpen: false }));
+                    loadCourses();
+                    router.push('/classes');
+                  }}
+                  disabled={isDeploying}
+                >
+                  {lang === 'vi' ? 'Để sau' : 'Later'}
+                </MdTextButton>
+                <MdFilledButton
+                  onClick={handleCreateDraftActivities}
+                  disabled={isDeploying}
+                  style={{ backgroundColor: '#ab2124', color: '#ffffff' }}
+                >
+                  {isDeploying ? (
+                    <>
+                      <MdCircularProgress indeterminate className="w-4 h-4 mr-2" />
+                      {lang === 'vi' ? 'Đang tạo bài tập...' : 'Creating activities...'}
+                    </>
+                  ) : (
+                    <>
+                      <span className="material-symbols-outlined" slot="icon">arrow_forward</span>
+                      {lang === 'vi' ? 'Tiếp tục: Tạo hoạt động (Bản nháp)' : 'Continue: Create Activities (Draft)'}
+                    </>
+                  )}
+                </MdFilledButton>
+              </div>
+            </>
+          )}
         </MdDialog>
       </div>
     );
@@ -1188,7 +1686,7 @@ export default function TemplateClassesPage() {
       {/* Top Workspace Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[var(--app-border)] mb-6">
         <div className="flex items-center space-x-3 min-w-0">
-          <MdIconButton onClick={() => setSelectedTemplate(null)} title={lang === 'vi' ? 'Quay lại danh sách' : 'Back to list'}>
+          <MdIconButton onClick={handleBackToTemplates} title={lang === 'vi' ? 'Quay lại danh sách' : 'Back to list'}>
             <span className="material-symbols-outlined">arrow_back</span>
           </MdIconButton>
           <div className="min-w-0">
@@ -1262,7 +1760,7 @@ export default function TemplateClassesPage() {
             <div className="flex space-x-2">
               <button
                 type="button"
-                onClick={() => setActiveTabIndex(1)}
+                onClick={() => handleTabChange(1)}
                 className={`flex items-center space-x-2 px-5 py-3 border-b-2 font-semibold text-sm transition-colors ${
                   activeTabIndex === 1
                     ? 'border-[var(--app-primary)] text-[var(--app-primary)]'
@@ -1275,7 +1773,7 @@ export default function TemplateClassesPage() {
 
               <button
                 type="button"
-                onClick={() => setActiveTabIndex(0)}
+                onClick={() => handleTabChange(0)}
                 className={`flex items-center space-x-2 px-5 py-3 border-b-2 font-semibold text-sm transition-colors ${
                   activeTabIndex === 0
                     ? 'border-[var(--app-primary)] text-[var(--app-primary)]'
@@ -1288,7 +1786,7 @@ export default function TemplateClassesPage() {
 
               <button
                 type="button"
-                onClick={() => setActiveTabIndex(2)}
+                onClick={() => handleTabChange(2)}
                 className={`flex items-center space-x-2 px-5 py-3 border-b-2 font-semibold text-sm transition-colors ${
                   activeTabIndex === 2
                     ? 'border-[var(--app-primary)] text-[var(--app-primary)]'
@@ -1405,7 +1903,7 @@ export default function TemplateClassesPage() {
                         >
                           <MdMenuItem
                             onClick={() => {
-                              setSelectedTopicFilter('ALL');
+                              handleTopicFilterChange('ALL');
                               setShowTopicFilterMenu(false);
                             }}
                           >
@@ -1416,7 +1914,7 @@ export default function TemplateClassesPage() {
                           {unassignedActivities.length > 0 && (
                             <MdMenuItem
                               onClick={() => {
-                                setSelectedTopicFilter('NO_TOPIC');
+                                handleTopicFilterChange('NO_TOPIC');
                                 setShowTopicFilterMenu(false);
                               }}
                             >
@@ -1432,7 +1930,7 @@ export default function TemplateClassesPage() {
                               <MdMenuItem
                                 key={tp.id}
                                 onClick={() => {
-                                  setSelectedTopicFilter(tp.id);
+                                  handleTopicFilterChange(tp.id);
                                   setShowTopicFilterMenu(false);
                                 }}
                               >
@@ -1474,19 +1972,19 @@ export default function TemplateClassesPage() {
                           className="absolute right-0 mt-2 w-48 bg-[var(--app-card-bg)] rounded-2xl md-elevation-3 border border-[var(--app-border)] py-1.5 z-50 shadow-xl"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <MdMenuItem onClick={() => { setSelectedTypeFilter('ALL'); setShowTypeFilterMenu(false); }}>
+                          <MdMenuItem onClick={() => { handleTypeFilterChange('ALL'); setShowTypeFilterMenu(false); }}>
                             <div slot="headline" className="text-xs">{lang === 'vi' ? 'Tất cả loại' : 'All types'}</div>
                           </MdMenuItem>
-                          <MdMenuItem onClick={() => { setSelectedTypeFilter('ASSIGNMENT'); setShowTypeFilterMenu(false); }}>
+                          <MdMenuItem onClick={() => { handleTypeFilterChange('ASSIGNMENT'); setShowTypeFilterMenu(false); }}>
                             <div slot="headline" className="text-xs">{t.assignment}</div>
                           </MdMenuItem>
-                          <MdMenuItem onClick={() => { setSelectedTypeFilter('QUIZ'); setShowTypeFilterMenu(false); }}>
+                          <MdMenuItem onClick={() => { handleTypeFilterChange('QUIZ'); setShowTypeFilterMenu(false); }}>
                             <div slot="headline" className="text-xs">{t.quizAssignment}</div>
                           </MdMenuItem>
-                          <MdMenuItem onClick={() => { setSelectedTypeFilter('QUESTION'); setShowTypeFilterMenu(false); }}>
+                          <MdMenuItem onClick={() => { handleTypeFilterChange('QUESTION'); setShowTypeFilterMenu(false); }}>
                             <div slot="headline" className="text-xs">{t.question}</div>
                           </MdMenuItem>
-                          <MdMenuItem onClick={() => { setSelectedTypeFilter('MATERIAL'); setShowTypeFilterMenu(false); }}>
+                          <MdMenuItem onClick={() => { handleTypeFilterChange('MATERIAL'); setShowTypeFilterMenu(false); }}>
                             <div slot="headline" className="text-xs">{t.material}</div>
                           </MdMenuItem>
                         </div>
@@ -1768,7 +2266,7 @@ export default function TemplateClassesPage() {
 
                   <form onSubmit={handleSaveSettings} className="space-y-4">
                     <MdFilledTextField
-                      label={lang === 'vi' ? 'Tên khóa học mẫu *' : 'Title *'}
+                      label={lang === 'vi' ? 'Tên khóa học mẫu' : 'Title'}
                       value={settingsTitle}
                       onInput={(e: any) => setSettingsTitle(e.target.value)}
                       className="w-full block"
@@ -1905,7 +2403,7 @@ export default function TemplateClassesPage() {
         <div slot="content" className="py-2 space-y-4 min-w-[280px] sm:min-w-[400px]">
           <form onSubmit={handleSaveTopic} id="topic-form">
             <MdFilledTextField
-              label={lang === 'vi' ? 'Tên chủ đề *' : 'Topic Name *'}
+              label={lang === 'vi' ? 'Tên chủ đề' : 'Topic Name'}
               value={topicModal.name}
               onInput={(e: any) => setTopicModal({ ...topicModal, name: e.target.value })}
               className="w-full block"
@@ -1991,7 +2489,7 @@ export default function TemplateClassesPage() {
             )}
 
             <MdFilledTextField
-              label={lang === 'vi' ? 'Tiêu đề hoạt động *' : 'Activity Title *'}
+              label={lang === 'vi' ? 'Tiêu đề hoạt động' : 'Activity Title'}
               value={activityModal.title}
               onInput={(e: any) => setActivityModal({ ...activityModal, title: e.target.value })}
               className="w-full block"
@@ -1999,24 +2497,53 @@ export default function TemplateClassesPage() {
               autoFocus
             />
 
-            {/* Topic Assignment Dropdown */}
+            {/* Topic Assignment Dropdown (MD3 Filled Select) */}
             {topics.length > 0 && (
               <div>
-                <label className="block text-xs font-semibold text-[var(--app-text-secondary)] mb-1">
-                  {lang === 'vi' ? 'Chủ đề' : 'Topic'}
-                </label>
-                <select
+                <MdFilledSelect
+                  label={lang === 'vi' ? 'Chủ đề' : 'Topic'}
                   value={activityModal.templateTopicId || ''}
-                  onChange={(e) => setActivityModal({ ...activityModal, templateTopicId: e.target.value || null })}
-                  className="w-full p-3 rounded-xl border border-[var(--app-border)] bg-[var(--app-card-bg)] text-sm text-[var(--app-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--app-primary)]"
+                  onChange={(e: any) => setActivityModal({ ...activityModal, templateTopicId: e.target.value || null })}
+                  style={{ width: '100%' }}
                 >
-                  <option value="">{lang === 'vi' ? '— Không phân loại (Không có chủ đề) —' : '— Unassigned —'}</option>
+                  <span className="material-symbols-outlined" slot="leading-icon">
+                    topic
+                  </span>
+                  <MdSelectOption value="">
+                    <div slot="headline">{lang === 'vi' ? '— Không phân loại (Không có chủ đề) —' : '— Unassigned —'}</div>
+                  </MdSelectOption>
                   {topics.map((tp) => (
-                    <option key={tp.id} value={tp.id}>
-                      {tp.name}
-                    </option>
+                    <MdSelectOption key={tp.id} value={tp.id} selected={activityModal.templateTopicId === tp.id}>
+                      <div slot="headline">{tp.name}</div>
+                    </MdSelectOption>
                   ))}
-                </select>
+                </MdFilledSelect>
+              </div>
+            )}
+
+            {/* Grade Category Dropdown */}
+            {activityModal.workType !== 'MATERIAL' && (selectedTemplate?.grade_categories?.length ?? 0) > 0 && (
+              <div>
+                <MdFilledSelect
+                  label={lang === 'vi' ? 'Danh mục điểm' : 'Grade Category'}
+                  value={activityModal.gradeCategoryName || ''}
+                  onChange={(e: any) => setActivityModal({ ...activityModal, gradeCategoryName: e.target.value || '' })}
+                  style={{ width: '100%' }}
+                >
+                  <span className="material-symbols-outlined" slot="leading-icon">
+                    category
+                  </span>
+                  <MdSelectOption value="">
+                    <div slot="headline">{lang === 'vi' ? '— Không phân loại (Không có danh mục) —' : '— No category —'}</div>
+                  </MdSelectOption>
+                  {selectedTemplate?.grade_categories?.map((cat) => (
+                    <MdSelectOption key={cat.name} value={cat.name} selected={activityModal.gradeCategoryName === cat.name}>
+                      <div slot="headline">
+                        {cat.name} {cat.weight ? `(${cat.weight}%)` : ''}
+                      </div>
+                    </MdSelectOption>
+                  ))}
+                </MdFilledSelect>
               </div>
             )}
 
@@ -2032,10 +2559,14 @@ export default function TemplateClassesPage() {
                 />
               )}
               <MdFilledTextField
-                label={lang === 'vi' ? 'Hạn nộp (+ngày sau tạo lớp)' : 'Due (+days after creation)'}
+                label={lang === 'vi' ? 'Mở vào buổi học thứ mấy (Buổi N)' : 'Publish on Session # (Session N)'}
                 type="number"
-                value={String(activityModal.dueDaysOffset)}
-                onInput={(e: any) => setActivityModal({ ...activityModal, dueDaysOffset: Number(e.target.value) || 7 })}
+                min="1"
+                value={String(activityModal.sessionNumber || activityModal.dueDaysOffset || 1)}
+                onInput={(e: any) => {
+                  const val = Math.max(1, parseInt(e.target.value, 10) || 1);
+                  setActivityModal({ ...activityModal, sessionNumber: val, dueDaysOffset: val });
+                }}
                 className="w-full block"
               />
             </div>
@@ -2100,5 +2631,13 @@ export default function TemplateClassesPage() {
         )}
       </MdDialog>
     </div>
+  );
+}
+
+export default function TemplateClassesPage() {
+  return (
+    <Suspense fallback={<MdContainedLoading label="Đang tải lớp học mẫu..." fullPage />}>
+      <TemplateClassesContent />
+    </Suspense>
   );
 }

@@ -230,16 +230,20 @@ export default function Sidebar() {
         <div className="flex md:flex-col lg:hidden items-center justify-center py-1">
           {/* User Avatar */}
           {!loadingAuth && authStatus.authenticated && authStatus.user && (
-            <Link href="/profile" title={authStatus.user.name} className="block no-underline">
+            <Link
+              href="/profile"
+              title={authStatus.user.name}
+              className="w-9 h-9 rounded-full overflow-hidden shrink-0 aspect-square block no-underline ring-2 ring-[var(--app-primary)]/30"
+            >
               {authStatus.user.picture ? (
                 <img
                   src={authStatus.user.picture}
                   alt={authStatus.user.name}
-                  className="w-9 h-9 rounded-full object-cover ring-2 ring-[var(--app-primary)]/30"
+                  className="w-full h-full object-cover aspect-square rounded-full shrink-0 block"
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <div className="w-9 h-9 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center font-bold text-xs shadow-xs">
+                <div className="w-full h-full rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center font-bold text-xs shadow-xs">
                   {authStatus.user.name.charAt(0)}
                 </div>
               )}
@@ -259,11 +263,11 @@ export default function Sidebar() {
                       <img
                         src={authStatus.user.picture}
                         alt={authStatus.user.name}
-                        className="w-8 h-8 rounded-full object-cover ring-1 ring-[var(--app-border)] flex-shrink-0"
+                        className="w-8 h-8 rounded-full object-cover aspect-square shrink-0 ring-1 ring-[var(--app-border)]"
                         referrerPolicy="no-referrer"
                       />
                     ) : (
-                      <div className="w-8 h-8 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center font-bold text-xs flex-shrink-0">
+                      <div className="w-8 h-8 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center font-bold text-xs shrink-0 aspect-square">
                         {authStatus.user.name.charAt(0)}
                       </div>
                     )}

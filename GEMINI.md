@@ -53,8 +53,6 @@ Color roles are synchronized across the entire project. **Chỉ được dùng 4
   - Buttons with yellow background: Labels & icons **MUST be Black** (`#000000`).
 - **Dynamic Contrast Rule**:
   - Any dynamic course background (banner, badge, pill) must be evaluated with `isLightColor(hexColor)`. If light (e.g. Yellow `#ffc000`), text and icons must be Black (`#000000`); if dark (e.g. Red `#ab2124`), text and icons must be White (`#ffffff`).
-- **Course Colors (`course_colors` Table)**:
-  - Managed dynamically via Supabase database table `course_colors`. Teachers can pick from database presets or add custom colors.
 
 ---
 
@@ -151,4 +149,35 @@ All layout margins, paddings, and gaps follow the 4px / 8px incremental grid:
   - Overlapping Avatar / Badge: 48px circle (`w-12 h-12 rounded-full absolute right-4 -bottom-6 ring-4 ring-[var(--app-card-bg)] shadow-md`).
   - Card Body: `p-5 pt-8 flex-1 flex flex-col justify-between overflow-hidden`.
   - Card Footer: Fixed `h-14 px-4 py-2 border-t border-[var(--app-border)] bg-[var(--md-sys-color-surface-container-low)] flex items-center justify-between`.
+
+---
+
+## 9. Supabase Database Naming Conventions & Extension Modules
+- **Class Naming Convention**:
+  - Dù Google Classroom API sử dụng `course` và `courseWork`, **toàn bộ tên bảng trong Supabase liên quan đến lớp học bắt buộc phải sử dụng tiền tố hoặc danh từ `class_`** (hoặc `classes`) cho đồng bộ với định danh trên web app (`/classes`, Lớp học).
+  - Không đặt tên bảng có tiền tố `course_` (ví dụ: dùng `class_attendance_sessions`, `class_extension_activities`, `class_attendance_records`, `class_student_tuition`).
+  - Cột định danh liên kết với lớp học Google Classroom ưu tiên dùng `class_id` (hoặc chấp nhận `course_id` ở các bảng lịch sử nếu cần thiết để tương thích ngược).
+  - Cột định danh liên kết với hoạt động Google Classroom CourseWork là `course_work_id`.
+- **Bảng Quản Lý Hoạt Động Module Mở Rộng (`class_extension_activities`)**:
+  - Bảng `class_extension_activities` là registry trung tâm lưu trữ tất cả các hoạt động thuộc các module tự phát triển (như Điểm danh / Attendance, Bài kiểm tra, v.v.).
+  - Bảng này bắt buộc có trường `course_work_id` để map 1-1 với Assignment/CourseWork trên Google Classroom, cùng trường `module_type` (ví dụ `'ATTENDANCE'`).
+  - **Cơ chế Edit & Open Interception**: Khi người dùng xem hoặc nhấn "Chỉnh sửa" (Edit) bất kỳ hoạt động nào trong luồng Classwork (kể cả trên Google Classroom nó chỉ là một Assignment thông thường), hệ thống phải đối chiếu qua `class_extension_activities`. Nếu hoạt động thuộc module mở rộng, hệ thống phải mở workspace/modal của module tương ứng (ví dụ: mở Attendance Workspace) thay vì mở dialog chỉnh sửa Assignment mặc định.
+
+---
+
+## 10. Optimistic UI Updates & Instant Responsiveness (UX Architecture)
+Tất cả các hành động tương tác của người dùng trên toàn bộ giao diện (chuyển trạng thái, thêm mới, sửa, xoá, bật/tắt switch, duyệt yêu cầu) **BẮT BUỘC tuân thủ nguyên lý Phản ứng tức thì (Optimistic UI Updates)**:
+1. **Cập nhật giao diện ngay lập tức (Zero-Latency Feedback)**:
+   - Khi người dùng nhấn nút hoặc thay đổi trạng thái (ví dụ: đổi trạng thái buổi học, thêm hoạt động mới, xoá buổi học, duyệt đơn nghỉ phép, bật/tắt tính học phí):
+     - Giao diện phải cập nhật state cục bộ (React state) **NGAY LẬP TỨC**, đóng modal / cập nhật badge / thêm hoặc ẩn dòng tương ứng mà không phải chờ API hoặc database phản hồi.
+2. **Đồng bộ nền (Background Synchronization)**:
+   - Request API gọi đến Supabase hoặc Google Classroom / Google Calendar được thực thi ngầm ở background.
+3. **Xử lý Thành công & Thông báo (Success Notification)**:
+   - Khi request hoàn tất thành công, hiển thị thông báo nhẹ qua `showSnackbar(message, 'success')`.
+4. **Cơ chế Khôi phục trạng thái khi lỗi (Rollback on Error)**:
+   - Luôn lưu lại bản sao lưu trạng thái trước đó (`previousState`).
+   - Nếu API thất bại hoặc gặp lỗi mạng: hệ thống phải **tự động hoàn tác (rollback)** state giao diện về đúng giá trị cũ trước đó và lập tức hiển thị thông báo lỗi qua `showSnackbar(errorMessage, 'error')`.
+5. **Tuyệt đối không dùng Loading toàn màn hình làm nghẽn tương tác người dùng** đối với các thao tác chuyển trạng thái, xoá hay thêm nhanh.
+
+
 

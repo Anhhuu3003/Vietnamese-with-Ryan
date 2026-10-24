@@ -168,16 +168,16 @@ export default function AdminPage() {
                     </span>
                   </div>
 
-                  {/* template_courses table */}
+                  {/* template_classes table */}
                   <div className="p-3.5 rounded-2xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] flex items-center justify-between">
                     <div className="flex items-center space-x-3">
                       <span className="material-symbols-outlined text-[var(--app-primary)] text-lg">
                         auto_stories
                       </span>
                       <div>
-                        <p className="text-sm font-bold text-[var(--app-text-primary)]">template_courses</p>
+                        <p className="text-sm font-bold text-[var(--app-text-primary)]">template_classes</p>
                         <p className="text-[11px] text-[var(--app-text-secondary)]">
-                          {lang === 'vi' ? 'Khóa học mẫu' : 'Template Courses'}
+                          {lang === 'vi' ? 'Lớp học mẫu' : 'Template Classes'}
                         </p>
                       </div>
                     </div>

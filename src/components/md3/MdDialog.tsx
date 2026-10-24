@@ -9,6 +9,7 @@ export interface MdDialogProps {
   children?: React.ReactNode;
   className?: string;
   maxWidth?: string;
+  zIndex?: number;
 }
 
 export default function MdDialog({
@@ -17,6 +18,7 @@ export default function MdDialog({
   children,
   className = '',
   maxWidth = 'max-w-lg',
+  zIndex = 100,
 }: MdDialogProps) {
   const [mounted, setMounted] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -103,11 +105,12 @@ export default function MdDialog({
 
   const dialogElement = (
     <div
-      className={`fixed inset-0 z-[100] flex items-center justify-center p-4 select-none transition-opacity duration-200 ${
+      className={`fixed inset-0 flex items-center justify-center p-4 select-none transition-opacity duration-200 ${
         isActive
           ? 'bg-black/60 backdrop-blur-xs opacity-100 pointer-events-auto'
           : 'bg-black/0 opacity-0 pointer-events-none'
       }`}
+      style={{ zIndex }}
       onClick={(e) => {
         if (e.target === e.currentTarget && onClose) {
           onClose();
