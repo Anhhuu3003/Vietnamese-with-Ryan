@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
     // 1. Fetch template course with topics & activities
     const { data: template, error: tmplError } = await supabase
       .from('template_courses')
-      .select('*, template_topics(*, template_activities(*))')
+      .select('*, template_topics(*), template_activities(*)')
       .eq('id', templateId)
       .single();
 
@@ -56,42 +56,46 @@ export async function POST(req: NextRequest) {
     const topicMap: { [templateTopicId: string]: string } = {};
 
     // 3. Create topics in Google Classroom
-    if (template.template_topics && template.template_topics.length > 0) {
-      for (const t of template.template_topics) {
-        try {
-          const createdTopic = await createTopic(auth, createdCourse.id, t.title);
+    const topics = template.template_topics || [];
+    topics.sort((a: any, b: any) => (a.order_index ?? 0) - (b.order_index ?? 0));
+    for (const t of topics) {
+      try {
+        const topicName = t.name || t.title;
+        if (topicName) {
+          const createdTopic = await createTopic(auth, createdCourse.id, topicName);
           topicMap[t.id] = createdTopic.id;
-        } catch (e) {
-          console.warn('Failed to create topic during deployment:', t.title, e);
         }
+      } catch (e) {
+        console.warn('Failed to create topic during deployment:', t.name || t.title, e);
       }
+    }
 
-      // 4. Create activities inside topics
-      for (const t of template.template_topics) {
-        const classroomTopicId = topicMap[t.id];
-        if (t.template_activities && t.template_activities.length > 0) {
-          for (const act of t.template_activities) {
-            try {
-              if (act.type === 'material') {
-                await createMaterialItem(auth, createdCourse.id, {
-                  title: act.title,
-                  description: act.description || undefined,
-                  topicId: classroomTopicId,
-                });
-              } else {
-                await createCourseWorkItem(auth, createdCourse.id, {
-                  title: act.title,
-                  description: act.description || undefined,
-                  maxPoints: act.max_points !== undefined && act.max_points !== null ? Number(act.max_points) : 100,
-                  workType: act.type === 'question' ? 'SHORT_ANSWER_QUESTION' : 'ASSIGNMENT',
-                  topicId: classroomTopicId,
-                });
-              }
-            } catch (actErr) {
-              console.warn('Failed to create activity during deployment:', act.title, actErr);
-            }
-          }
+    // 4. Create activities in Google Classroom
+    const activities = template.template_activities || [];
+    activities.sort((a: any, b: any) => (a.order_index ?? 0) - (b.order_index ?? 0));
+    for (const act of activities) {
+      try {
+        const classroomTopicId = act.template_topic_id ? topicMap[act.template_topic_id] : undefined;
+        const isMaterial = act.work_type === 'MATERIAL' || act.type === 'material';
+        const isQuestion = act.work_type === 'QUESTION' || act.type === 'question';
+
+        if (isMaterial) {
+          await createMaterialItem(auth, createdCourse.id, {
+            title: act.title,
+            description: act.description || undefined,
+            topicId: classroomTopicId,
+          });
+        } else {
+          await createCourseWorkItem(auth, createdCourse.id, {
+            title: act.title,
+            description: act.description || undefined,
+            maxPoints: act.max_points !== undefined && act.max_points !== null ? Number(act.max_points) : 100,
+            workType: isQuestion ? 'SHORT_ANSWER_QUESTION' : 'ASSIGNMENT',
+            topicId: classroomTopicId,
+          });
         }
+      } catch (actErr) {
+        console.warn('Failed to create activity during deployment:', act.title, actErr);
       }
     }
 

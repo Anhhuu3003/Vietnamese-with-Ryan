@@ -1,209 +1,239 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
-import { useApp } from '@/context/AppContext';
-import {
-  MdFilledButton,
-  MdOutlinedButton,
-  MdCircularProgress,
-} from '@/components/md3';
-import MdContainedLoading from '@/components/md3/MdContainedLoading';
+import React, { useState, useRef, useEffect } from 'react';
+import { useApp, ThemeMode } from '@/context/AppContext';
+import { Language } from '@/lib/i18n';
+import { MdMenuItem, MdDivider } from '@/components/md3';
 
 export default function SettingsPage() {
-  const { authStatus, loadingAuth, lang, t } = useApp();
+  const { lang, setLang, t, themeMode, setThemeMode } = useApp();
 
-  const [dbStatus, setDbStatus] = useState<any>(null);
-  const [loadingDbStatus, setLoadingDbStatus] = useState(false);
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
 
+  const langRef = useRef<HTMLDivElement>(null);
+  const themeRef = useRef<HTMLDivElement>(null);
+
+  // Close menus when clicking outside
   useEffect(() => {
-    fetchDbStatus();
+    function handleClickOutside(event: MouseEvent) {
+      if (langRef.current && !langRef.current.contains(event.target as Node)) {
+        setLangMenuOpen(false);
+      }
+      if (themeRef.current && !themeRef.current.contains(event.target as Node)) {
+        setThemeMenuOpen(false);
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
   }, []);
 
-  async function fetchDbStatus() {
-    setLoadingDbStatus(true);
-    try {
-      const res = await fetch('/api/supabase/status');
-      const data = await res.json();
-      setDbStatus(data);
-    } catch (err) {
-      console.warn('Failed to load db status:', err);
-    } finally {
-      setLoadingDbStatus(false);
-    }
-  }
+  const languageOptions: { key: Language; label: string; icon: string }[] = [
+    { key: 'vi', label: 'Tiếng Việt', icon: 'translate' },
+    { key: 'en', label: 'English', icon: 'language' },
+  ];
 
-  if (loadingAuth) {
-    return <MdContainedLoading label={lang === 'vi' ? 'Đang tải thông tin...' : 'Loading...'} />;
-  }
+  const themeOptions: { key: ThemeMode; label: string; icon: string }[] = [
+    { key: 'system', label: t.themeSystem, icon: 'devices' },
+    { key: 'light', label: t.themeLight, icon: 'light_mode' },
+    { key: 'dark', label: t.themeDark, icon: 'dark_mode' },
+  ];
 
-  if (!authStatus.authenticated) {
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center p-6 text-center max-w-md mx-auto">
-        <div className="w-16 h-16 rounded-full bg-[var(--md-sys-color-primary-container)] flex items-center justify-center text-[var(--app-primary)] mb-4">
-          <span className="material-symbols-outlined text-3xl">lock</span>
-        </div>
-        <h2 className="text-xl font-bold mb-2">{t.signInWithGoogle}</h2>
-        <p className="text-sm text-[var(--app-text-secondary)] mb-6">
-          {lang === 'vi'
-            ? 'Vui lòng đăng nhập bằng tài khoản Google để truy cập Cài đặt hệ thống.'
-            : 'Please sign in with your Google account to access System Settings.'}
-        </p>
-        <Link href="/api/auth/google" className="no-underline">
-          <MdFilledButton>
-            <span className="material-symbols-outlined" slot="icon">login</span>
-            <span>{t.signInWithGoogle}</span>
-          </MdFilledButton>
-        </Link>
-      </div>
-    );
-  }
+  const currentLangLabel = languageOptions.find((o) => o.key === lang)?.label || 'Tiếng Việt';
+  const currentLangIcon = languageOptions.find((o) => o.key === lang)?.icon || 'translate';
+
+  const currentThemeLabel = themeOptions.find((o) => o.key === themeMode)?.label || t.themeSystem;
+  const currentThemeIcon = themeOptions.find((o) => o.key === themeMode)?.icon || 'devices';
 
   return (
     <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex-1 flex flex-col">
       {/* Unified Page Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[var(--app-border)] mb-6 sm:mb-8">
-        <div className="space-y-1">
-          <div className="flex items-center space-x-2.5">
-            <span className="material-symbols-outlined text-2xl sm:text-3xl text-[var(--app-primary)]">settings</span>
-            <h1 className="md-typescale-headline-small sm:md-typescale-headline-medium font-bold text-[var(--app-title)]">
-              {t.menuSettings}
-            </h1>
-          </div>
-        </div>
-        <div className="flex items-center space-x-3">
-          <MdOutlinedButton onClick={fetchDbStatus} disabled={loadingDbStatus}>
-            <span className="material-symbols-outlined" slot="icon">sync</span>
-            <span>{lang === 'vi' ? 'Kiểm tra lại' : 'Re-check'}</span>
-          </MdOutlinedButton>
+        <div className="flex items-center space-x-2.5">
+          <span className="material-symbols-outlined text-2xl sm:text-3xl text-[var(--app-primary)]">
+            settings
+          </span>
+          <h1 className="md-typescale-headline-small sm:md-typescale-headline-medium font-bold text-[var(--app-title)]">
+            {t.menuSettings}
+          </h1>
         </div>
       </div>
 
-      {/* Main Settings Content: Database & System */}
-      <div className="space-y-6 max-w-5xl">
-        <div className="p-6 rounded-3xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-xs space-y-6">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[var(--app-border)]">
-            <div>
-              <h3 className="font-bold text-base text-[var(--app-title)]">
-                {lang === 'vi' ? 'Trạng thái kết nối Supabase' : 'Supabase Connection Status'}
-              </h3>
-              <p className="text-xs text-[var(--app-text-secondary)] mt-0.5">
-                {lang === 'vi'
-                  ? 'Kiểm tra trạng thái các bảng dữ liệu: users, template_courses, v.v.'
-                  : 'Check live status of database tables: users, template_courses, etc.'}
-              </p>
+      {/* Main Settings Card */}
+      <div className="max-w-2xl">
+        <div className="p-6 sm:p-8 rounded-3xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-xs space-y-8">
+          {/* Section 1: Ngôn ngữ (Language) */}
+          <div className="space-y-3">
+            <label className="block md-typescale-title-medium font-bold text-[var(--app-title)]">
+              {t.languageLabel}
+            </label>
+
+            <div className="relative" ref={langRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  setLangMenuOpen((prev) => !prev);
+                  setThemeMenuOpen(false);
+                }}
+                className="w-full h-14 px-4 rounded-2xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] flex items-center justify-between cursor-pointer transition-colors text-left"
+                aria-haspopup="listbox"
+                aria-expanded={langMenuOpen}
+              >
+                <div className="flex items-center space-x-3 min-w-0">
+                  <span className="material-symbols-outlined text-xl text-[var(--app-primary)] flex-shrink-0">
+                    {currentLangIcon}
+                  </span>
+                  <span className="md-typescale-body-large font-medium text-[var(--app-text-primary)] truncate">
+                    {currentLangLabel}
+                  </span>
+                </div>
+                <span
+                  className={`material-symbols-outlined text-xl text-[var(--app-text-secondary)] flex-shrink-0 transition-transform duration-200 ${
+                    langMenuOpen ? 'rotate-180' : ''
+                  }`}
+                >
+                  arrow_drop_down
+                </span>
+              </button>
+
+              {/* Language Dropdown Menu */}
+              {langMenuOpen && (
+                <div
+                  className="absolute left-0 right-0 top-full mt-2 bg-[var(--app-card-bg)] rounded-2xl md-elevation-3 border border-[var(--app-border)] py-1.5 z-50 overflow-hidden shadow-xl"
+                  role="listbox"
+                >
+                  {languageOptions.map((opt) => {
+                    const isSelected = opt.key === lang;
+                    return (
+                      <MdMenuItem
+                        key={opt.key}
+                        onClick={() => {
+                          setLang(opt.key);
+                          setLangMenuOpen(false);
+                        }}
+                      >
+                        <span
+                          className={`material-symbols-outlined text-xl ${
+                            isSelected ? 'text-[var(--app-primary)]' : 'text-[var(--app-text-secondary)]'
+                          }`}
+                          slot="start"
+                        >
+                          {opt.icon}
+                        </span>
+                        <div
+                          slot="headline"
+                          className={`md-typescale-body-large ${
+                            isSelected
+                              ? 'font-bold text-[var(--app-primary)]'
+                              : 'font-medium text-[var(--app-text-primary)]'
+                          }`}
+                        >
+                          {opt.label}
+                        </div>
+                        {isSelected && (
+                          <span
+                            className="material-symbols-outlined text-xl text-[var(--app-primary)]"
+                            slot="end"
+                          >
+                            check
+                          </span>
+                        )}
+                      </MdMenuItem>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 
-          {loadingDbStatus ? (
-            <div className="py-8 flex justify-center">
-              <MdCircularProgress indeterminate />
-            </div>
-          ) : dbStatus ? (
-            <div className="space-y-4">
-              <div className="flex items-center space-x-2">
+          <MdDivider />
+
+          {/* Section 2: Giao diện (Theme / Appearance) */}
+          <div className="space-y-3">
+            <label className="block md-typescale-title-medium font-bold text-[var(--app-title)]">
+              {t.themeModeLabel}
+            </label>
+
+            <div className="relative" ref={themeRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  setThemeMenuOpen((prev) => !prev);
+                  setLangMenuOpen(false);
+                }}
+                className="w-full h-14 px-4 rounded-2xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] flex items-center justify-between cursor-pointer transition-colors text-left"
+                aria-haspopup="listbox"
+                aria-expanded={themeMenuOpen}
+              >
+                <div className="flex items-center space-x-3 min-w-0">
+                  <span className="material-symbols-outlined text-xl text-[var(--app-primary)] flex-shrink-0">
+                    {currentThemeIcon}
+                  </span>
+                  <span className="md-typescale-body-large font-medium text-[var(--app-text-primary)] truncate">
+                    {currentThemeLabel}
+                  </span>
+                </div>
                 <span
-                  className={`material-symbols-outlined text-xl ${
-                    dbStatus.connected ? 'text-emerald-500' : 'text-red-500'
+                  className={`material-symbols-outlined text-xl text-[var(--app-text-secondary)] flex-shrink-0 transition-transform duration-200 ${
+                    themeMenuOpen ? 'rotate-180' : ''
                   }`}
                 >
-                  {dbStatus.connected ? 'check_circle' : 'cancel'}
+                  arrow_drop_down
                 </span>
-                <span className="font-bold text-sm">
-                  {dbStatus.connected
-                    ? lang === 'vi' ? 'Đã kết nối thành công với Supabase' : 'Successfully connected to Supabase'
-                    : lang === 'vi' ? 'Chưa kết nối được với Supabase' : 'Unable to connect to Supabase'}
-                </span>
-              </div>
+              </button>
 
-              {dbStatus.url && (
-                <p className="text-xs font-mono text-[var(--app-text-secondary)] truncate">
-                  Endpoint: {dbStatus.url}
-                </p>
-              )}
-
-              {/* Tables Grid */}
-              <div className="pt-2">
-                <h4 className="font-bold text-xs tracking-wider text-[var(--app-text-secondary)] mb-3">
-                  {lang === 'vi' ? 'Danh sách các bảng hệ thống' : 'Database Tables'}
-                </h4>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {/* users table */}
-                  <div className="p-3.5 rounded-2xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] flex items-center justify-between">
-                    <div className="flex items-center space-x-3">
-                      <span className="material-symbols-outlined text-emerald-500 text-lg">
-                        table_chart
-                      </span>
-                      <div>
-                        <p className="text-sm font-bold">users</p>
-                        <p className="text-[11px] text-[var(--app-text-secondary)]">
-                          {lang === 'vi' ? 'Người dùng & Giáo viên' : 'Users & Teachers'}
-                        </p>
-                      </div>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                      {lang === 'vi' ? 'Đã sẵn sàng' : 'Ready'}
-                    </span>
-                  </div>
-
-                  {/* template_courses table */}
-                  <div className="p-3.5 rounded-2xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] flex items-center justify-between">
-                    <div className="flex items-center space-x-3">
-                      <span className="material-symbols-outlined text-emerald-500 text-lg">
-                        auto_stories
-                      </span>
-                      <div>
-                        <p className="text-sm font-bold">template_courses</p>
-                        <p className="text-[11px] text-[var(--app-text-secondary)]">
-                          {lang === 'vi' ? 'Khóa học mẫu' : 'Template Courses'}
-                        </p>
-                      </div>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                      {lang === 'vi' ? 'Đã sẵn sàng' : 'Ready'}
-                    </span>
-                  </div>
-
-                  {/* template_topics table */}
-                  <div className="p-3.5 rounded-2xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] flex items-center justify-between">
-                    <div className="flex items-center space-x-3">
-                      <span className="material-symbols-outlined text-emerald-500 text-lg">
-                        topic
-                      </span>
-                      <div>
-                        <p className="text-sm font-bold">template_topics</p>
-                        <p className="text-[11px] text-[var(--app-text-secondary)]">
-                          {lang === 'vi' ? 'Chủ đề mẫu' : 'Template Topics'}
-                        </p>
-                      </div>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                      {lang === 'vi' ? 'Đã sẵn sàng' : 'Ready'}
-                    </span>
-                  </div>
-
-                  {/* template_activities table */}
-                  <div className="p-3.5 rounded-2xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] flex items-center justify-between">
-                    <div className="flex items-center space-x-3">
-                      <span className="material-symbols-outlined text-emerald-500 text-lg">
-                        assignment
-                      </span>
-                      <div>
-                        <p className="text-sm font-bold">template_activities</p>
-                        <p className="text-[11px] text-[var(--app-text-secondary)]">
-                          {lang === 'vi' ? 'Hoạt động & Bài tập mẫu' : 'Template Activities'}
-                        </p>
-                      </div>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                      {lang === 'vi' ? 'Đã sẵn sàng' : 'Ready'}
-                    </span>
-                  </div>
+              {/* Theme Dropdown Menu */}
+              {themeMenuOpen && (
+                <div
+                  className="absolute left-0 right-0 top-full mt-2 bg-[var(--app-card-bg)] rounded-2xl md-elevation-3 border border-[var(--app-border)] py-1.5 z-50 overflow-hidden shadow-xl"
+                  role="listbox"
+                >
+                  {themeOptions.map((opt) => {
+                    const isSelected = opt.key === themeMode;
+                    return (
+                      <MdMenuItem
+                        key={opt.key}
+                        onClick={() => {
+                          setThemeMode(opt.key);
+                          setThemeMenuOpen(false);
+                        }}
+                      >
+                        <span
+                          className={`material-symbols-outlined text-xl ${
+                            isSelected ? 'text-[var(--app-primary)]' : 'text-[var(--app-text-secondary)]'
+                          }`}
+                          slot="start"
+                        >
+                          {opt.icon}
+                        </span>
+                        <div
+                          slot="headline"
+                          className={`md-typescale-body-large ${
+                            isSelected
+                              ? 'font-bold text-[var(--app-primary)]'
+                              : 'font-medium text-[var(--app-text-primary)]'
+                          }`}
+                        >
+                          {opt.label}
+                        </div>
+                        {isSelected && (
+                          <span
+                            className="material-symbols-outlined text-xl text-[var(--app-primary)]"
+                            slot="end"
+                          >
+                            check
+                          </span>
+                        )}
+                      </MdMenuItem>
+                    );
+                  })}
                 </div>
-              </div>
+              )}
             </div>
-          ) : null}
+          </div>
         </div>
       </div>
     </div>

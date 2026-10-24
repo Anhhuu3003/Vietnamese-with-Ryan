@@ -1,31 +1,29 @@
 'use client';
 
 import React from 'react';
-import { MdCircularProgress } from '@/components/md3';
+import FullPageLoader from '@/components/FullPageLoader';
 
 interface ContainedLoadingProps {
   label?: string;
   sublabel?: string;
   className?: string;
+  fullPage?: boolean;
 }
 
 export default function MdContainedLoading({
   label = 'Đang tải dữ liệu...',
   sublabel,
   className = '',
+  fullPage = false,
 }: ContainedLoadingProps) {
+  if (fullPage) {
+    return <FullPageLoader label={label} sublabel={sublabel} fullPage={true} />;
+  }
+
   return (
     <div className={`flex items-center justify-center py-12 px-4 ${className}`}>
-      <div className="bg-[var(--app-card-bg)] border border-[var(--app-border)] rounded-3xl p-6 sm:p-8 shadow-md flex flex-col items-center justify-center text-center space-y-4 max-w-xs w-full transition-all duration-300">
-        <div className="w-12 h-12 flex items-center justify-center">
-          <MdCircularProgress indeterminate />
-        </div>
-        <div className="space-y-1">
-          <p className="text-sm font-bold text-[var(--app-title)]">{label}</p>
-          {sublabel && (
-            <p className="text-xs text-[var(--app-text-secondary)]">{sublabel}</p>
-          )}
-        </div>
+      <div className="bg-[var(--app-card-bg)] border border-[var(--app-border)] rounded-3xl p-6 sm:p-8 shadow-md flex flex-col items-center justify-center text-center max-w-sm w-full transition-all duration-300">
+        <FullPageLoader label={label} sublabel={sublabel} fullPage={false} />
       </div>
     </div>
   );

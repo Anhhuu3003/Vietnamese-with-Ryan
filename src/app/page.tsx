@@ -4,7 +4,8 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
-import { MdFilledButton, MdCircularProgress } from '@/components/md3';
+import { MdFilledButton } from '@/components/md3';
+import FullPageLoader from '@/components/FullPageLoader';
 import ClassesPage from './classes/page';
 
 export default function HomePage() {
@@ -18,12 +19,10 @@ export default function HomePage() {
     }
   }, [authStatus.authenticated, router]);
 
-  // When authenticated, show a clean spinner while redirecting to /classes
+  // When authenticated, show the book loader while redirecting to /classes
   if (authStatus.authenticated) {
     return (
-      <div className="flex-1 flex items-center justify-center py-20">
-        <div className="w-8 h-8 rounded-full border-3 border-[var(--app-primary)] border-t-transparent animate-spin" />
-      </div>
+      <FullPageLoader label={lang === 'vi' ? 'Đang chuyển đến Lớp học...' : 'Redirecting to Classes...'} />
     );
   }
 

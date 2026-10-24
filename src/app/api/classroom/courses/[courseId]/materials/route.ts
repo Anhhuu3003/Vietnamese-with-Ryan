@@ -44,7 +44,7 @@ export async function POST(
 
     const { courseId } = params;
     const body = await req.json();
-    const { title, description, topicId, link } = body;
+    const { title, description, topicId, link, state, scheduledTime } = body;
 
     if (!title || !title.trim()) {
       return NextResponse.json({ error: 'Tiêu đề tài liệu không được để trống' }, { status: 400 });
@@ -56,6 +56,8 @@ export async function POST(
       description: description || '',
       topicId: topicId || undefined,
       link: link || undefined,
+      state: state || undefined,
+      scheduledTime: scheduledTime || undefined,
     });
 
     return NextResponse.json({ success: true, material: created });

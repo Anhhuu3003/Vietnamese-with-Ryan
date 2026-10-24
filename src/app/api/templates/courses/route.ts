@@ -13,7 +13,7 @@ export async function GET() {
 
     const { data: templates, error } = await supabase
       .from('template_courses')
-      .select('*, created_by_user:users(id, name, email, avatar_url), template_topics(*, template_activities(*))')
+      .select('*, created_by_user:users(id, name, email, avatar_url), template_topics(*), template_activities(*)')
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -21,7 +21,7 @@ export async function GET() {
       // Fallback query if relation join has any issue
       const fallback = await supabase
         .from('template_courses')
-        .select('*, template_topics(*, template_activities(*))')
+        .select('*, template_topics(*), template_activities(*)')
         .order('created_at', { ascending: false });
       return NextResponse.json({ templates: fallback.data || [] });
     }

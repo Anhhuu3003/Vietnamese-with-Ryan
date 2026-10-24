@@ -141,6 +141,18 @@ export default function ClassesPage() {
   const [teachers, setTeachers] = useState<ClassroomTeacher[]>([]);
   const [loadingTeachers, setLoadingTeachers] = useState(false);
 
+  // Invitations (Teachers & Students)
+  const [inviteModalRole, setInviteModalRole] = useState<'TEACHER' | 'STUDENT' | null>(null);
+  const [lastInviteRole, setLastInviteRole] = useState<'TEACHER' | 'STUDENT'>('TEACHER');
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [isInviting, setIsInviting] = useState(false);
+
+  useEffect(() => {
+    if (inviteModalRole) setLastInviteRole(inviteModalRole);
+  }, [inviteModalRole]);
+
+  const activeInviteRole = inviteModalRole || lastInviteRole;
+
   const [announcements, setAnnouncements] = useState<ClassroomAnnouncement[]>([]);
   const [loadingAnnouncements, setLoadingAnnouncements] = useState(false);
   const [announcementText, setAnnouncementText] = useState('');
@@ -210,6 +222,18 @@ export default function ClassesPage() {
     message: string;
     onConfirm: () => void;
   } | null>(null);
+  const [lastConfirmDialog, setLastConfirmDialog] = useState<{
+    open: boolean;
+    title: string;
+    message: string;
+    onConfirm: () => void;
+  } | null>(null);
+
+  useEffect(() => {
+    if (confirmDialog) setLastConfirmDialog(confirmDialog);
+  }, [confirmDialog]);
+
+  const activeConfirm = confirmDialog || lastConfirmDialog;
 
   // Modals State
   const [createModalType, setCreateModalType] = useState<ActivityType | null>(null);
@@ -229,8 +253,15 @@ export default function ClassesPage() {
   const [formLink, setFormLink] = useState('');
   const [formDueDate, setFormDueDate] = useState<DatePickerValue | null>(null);
   const [formDueTime, setFormDueTime] = useState<TimePickerValue | null>(null);
+  const [formState, setFormState] = useState<'PUBLISHED' | 'DRAFT' | 'SCHEDULED'>('PUBLISHED');
+  const [formScheduledDate, setFormScheduledDate] = useState<DatePickerValue | null>(null);
+  const [formScheduledTime, setFormScheduledTime] = useState<TimePickerValue | null>(null);
+  const [datePickerTarget, setDatePickerTarget] = useState<'due' | 'schedule'>('due');
+  const [timePickerTarget, setTimePickerTarget] = useState<'due' | 'schedule'>('due');
   const [showDatePickerModal, setShowDatePickerModal] = useState(false);
   const [showTimePickerModal, setShowTimePickerModal] = useState(false);
+  const [selectedStatusFilter, setSelectedStatusFilter] = useState<'ALL' | 'PUBLISHED' | 'DRAFT' | 'SCHEDULED'>('ALL');
+  const [showStatusFilterMenu, setShowStatusFilterMenu] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -320,7 +351,8 @@ export default function ClassesPage() {
       const loadedCoursework: ClassroomCourseWork[] = data.coursework || [];
       setCoursework(loadedCoursework);
       if (loadedCoursework.length > 0 && !selectedWorkForGrading) {
-        selectWorkForGrading(courseId, loadedCoursework[0]);
+        const gradableWork = loadedCoursework.find((w) => w.state === 'PUBLISHED') || loadedCoursework[0];
+        selectWorkForGrading(courseId, gradableWork);
       }
     } catch (err: any) {
       console.warn('Failed to load coursework:', err);
@@ -689,6 +721,68 @@ export default function ClassesPage() {
     setTimeout(() => setCodeCopied(false), 2500);
   }
 
+  async function handleSendInvitation(e?: React.FormEvent) {
+    if (e) e.preventDefault();
+    if (!selectedCourse?.id || !inviteModalRole) return;
+
+    const emailTrimmed = inviteEmail.trim();
+    if (!emailTrimmed || !emailTrimmed.includes('@')) {
+      showSnackbar(t.inviteEmailRequired, 'error');
+      return;
+    }
+
+    setIsInviting(true);
+    try {
+      const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/invitations`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: emailTrimmed,
+          role: inviteModalRole,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to send invitation');
+      }
+
+      showSnackbar(
+        inviteModalRole === 'TEACHER' ? t.inviteTeacherSuccess : t.inviteStudentSuccess,
+        'success'
+      );
+      setInviteEmail('');
+      setInviteModalRole(null);
+
+      if (inviteModalRole === 'TEACHER') {
+        loadTeachers(selectedCourse.id);
+      } else {
+        loadStudents(selectedCourse.id);
+      }
+    } catch (err: any) {
+      showSnackbar(err.message || 'Error sending invitation', 'error');
+    } finally {
+      setIsInviting(false);
+    }
+  }
+
+  // Helper to convert date and time to ISO string for Google Classroom scheduledTime
+  function getScheduledTimeISO(
+    dateObj: DatePickerValue | null,
+    timeObj: TimePickerValue | null
+  ): string | undefined {
+    if (!dateObj) return undefined;
+    const d = new Date(
+      dateObj.year,
+      dateObj.month - 1,
+      dateObj.day,
+      timeObj?.hours ?? 8,
+      timeObj?.minutes ?? 0,
+      0
+    );
+    return d.toISOString();
+  }
+
   // 14. Modals and CRUD
   function openCreateModal(type: ActivityType) {
     setShowCreateMenu(false);
@@ -702,11 +796,26 @@ export default function ClassesPage() {
     setFormLink('');
     setFormDueDate(null);
     setFormDueTime(null);
+    setFormState('PUBLISHED');
+    setFormScheduledDate(null);
+    setFormScheduledTime(null);
   }
 
   async function handleCreateSubmit(e?: React.FormEvent | React.MouseEvent) {
     if (e) e.preventDefault();
     if (!selectedCourse) return;
+
+    if (formState === 'SCHEDULED' && createModalType !== 'TOPIC') {
+      if (!formScheduledDate) {
+        showSnackbar(t.scheduledTimeRequired || (lang === 'vi' ? 'Vui lòng chọn ngày lên lịch đăng' : 'Please select a scheduled date'), 'warning');
+        return;
+      }
+      const iso = getScheduledTimeISO(formScheduledDate, formScheduledTime);
+      if (!iso || new Date(iso).getTime() <= Date.now()) {
+        showSnackbar(t.scheduledTimeRequired || (lang === 'vi' ? 'Thời gian lên lịch phải ở tương lai' : 'Scheduled time must be in the future'), 'warning');
+        return;
+      }
+    }
 
     setIsSubmitting(true);
     try {
@@ -721,6 +830,7 @@ export default function ClassesPage() {
         await loadTopics(selectedCourse.id);
         showSnackbar(lang === 'vi' ? 'Đã tạo chủ đề thành công' : 'Topic created successfully', 'success');
       } else if (createModalType === 'MATERIAL') {
+        const scheduledTime = formState === 'SCHEDULED' ? getScheduledTimeISO(formScheduledDate, formScheduledTime) : undefined;
         const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/materials`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -729,14 +839,17 @@ export default function ClassesPage() {
             description: formDescription,
             topicId: formTopicId || undefined,
             link: formLink || undefined,
+            state: formState,
+            scheduledTime,
           }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.details || data.error || 'Failed to create material');
         await loadMaterials(selectedCourse.id);
-        showSnackbar(lang === 'vi' ? 'Đã đăng tài liệu thành công' : 'Material posted successfully', 'success');
+        showSnackbar(lang === 'vi' ? 'Đã lưu tài liệu thành công' : 'Material saved successfully', 'success');
       } else {
         const workType = createModalType === 'QUESTION' ? formQuestionType : 'ASSIGNMENT';
+        const scheduledTime = formState === 'SCHEDULED' ? getScheduledTimeISO(formScheduledDate, formScheduledTime) : undefined;
         const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/coursework`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -750,12 +863,14 @@ export default function ClassesPage() {
             link: formLink || undefined,
             dueDate: formDueDate ? { year: formDueDate.year, month: formDueDate.month, day: formDueDate.day } : undefined,
             dueTime: formDueTime ? { hours: formDueTime.hours, minutes: formDueTime.minutes } : undefined,
+            state: formState,
+            scheduledTime,
           }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.details || data.error || 'Failed to create activity');
         await loadCoursework(selectedCourse.id);
-        showSnackbar(lang === 'vi' ? 'Đã tạo hoạt động thành công' : 'Activity created successfully', 'success');
+        showSnackbar(lang === 'vi' ? 'Đã lưu hoạt động thành công' : 'Activity saved successfully', 'success');
       }
 
       setCreateModalType(null);
@@ -772,11 +887,23 @@ export default function ClassesPage() {
       setFormTitle(item.name);
       setFormDueDate(null);
       setFormDueTime(null);
+      setFormState('PUBLISHED');
+      setFormScheduledDate(null);
+      setFormScheduledTime(null);
     } else {
       setFormTitle(item.title);
       setFormDescription(item.description || '');
       setFormMaxPoints(item.maxPoints && item.maxPoints > 0 ? item.maxPoints : 0);
       setFormTopicId(item.topicId || '');
+      setFormState(item.state === 'SCHEDULED' ? 'SCHEDULED' : item.state === 'DRAFT' ? 'DRAFT' : 'PUBLISHED');
+      if (item.scheduledTime) {
+        const d = new Date(item.scheduledTime);
+        setFormScheduledDate({ year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() });
+        setFormScheduledTime({ hours: d.getHours(), minutes: d.getMinutes() });
+      } else {
+        setFormScheduledDate(null);
+        setFormScheduledTime(null);
+      }
       if (type === 'coursework') {
         setFormDueDate(item.dueDate || null);
         setFormDueTime(item.dueTime ? { hours: item.dueTime.hours ?? 23, minutes: item.dueTime.minutes ?? 59 } : null);
@@ -791,6 +918,18 @@ export default function ClassesPage() {
     if (e) e.preventDefault();
     if (!selectedCourse || !editingItem) return;
 
+    if (formState === 'SCHEDULED' && editingItem.type !== 'topic') {
+      if (!formScheduledDate) {
+        showSnackbar(t.scheduledTimeRequired || (lang === 'vi' ? 'Vui lòng chọn ngày lên lịch đăng' : 'Please select a scheduled date'), 'warning');
+        return;
+      }
+      const iso = getScheduledTimeISO(formScheduledDate, formScheduledTime);
+      if (!iso || new Date(iso).getTime() <= Date.now()) {
+        showSnackbar(t.scheduledTimeRequired || (lang === 'vi' ? 'Thời gian lên lịch phải ở tương lai' : 'Scheduled time must be in the future'), 'warning');
+        return;
+      }
+    }
+
     setIsSubmitting(true);
     try {
       if (editingItem.type === 'topic') {
@@ -803,6 +942,7 @@ export default function ClassesPage() {
         if (!res.ok) throw new Error(data.details || data.error || 'Failed to update topic');
         await loadTopics(selectedCourse.id);
       } else if (editingItem.type === 'material') {
+        const scheduledTime = formState === 'SCHEDULED' ? getScheduledTimeISO(formScheduledDate, formScheduledTime) : null;
         const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/materials/${editingItem.id}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -810,12 +950,15 @@ export default function ClassesPage() {
             title: formTitle,
             description: formDescription,
             topicId: formTopicId || null,
+            state: formState,
+            scheduledTime,
           }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.details || data.error || 'Failed to update material');
         await loadMaterials(selectedCourse.id);
       } else {
+        const scheduledTime = formState === 'SCHEDULED' ? getScheduledTimeISO(formScheduledDate, formScheduledTime) : null;
         const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/coursework/${editingItem.id}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -826,6 +969,8 @@ export default function ClassesPage() {
             topicId: formTopicId || null,
             dueDate: formDueDate || undefined,
             dueTime: formDueDate ? (formDueTime || { hours: 23, minutes: 59 }) : undefined,
+            state: formState,
+            scheduledTime,
           }),
         });
         const data = await res.json();
@@ -835,6 +980,36 @@ export default function ClassesPage() {
 
       setEditingItem(null);
       showSnackbar(lang === 'vi' ? 'Đã cập nhật thay đổi thành công' : 'Updated successfully', 'success');
+    } catch (err: any) {
+      showSnackbar(err.message, 'error');
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handlePublishNow(type: 'coursework' | 'material', item: any) {
+    if (!selectedCourse) return;
+    setIsSubmitting(true);
+    try {
+      const endpoint = type === 'material'
+        ? `/api/classroom/courses/${selectedCourse.id}/materials/${item.id}`
+        : `/api/classroom/courses/${selectedCourse.id}/coursework/${item.id}`;
+      const res = await fetch(endpoint, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: item.title,
+          state: 'PUBLISHED',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.details || data.error || 'Failed to publish');
+      if (type === 'material') {
+        await loadMaterials(selectedCourse.id);
+      } else {
+        await loadCoursework(selectedCourse.id);
+      }
+      showSnackbar(lang === 'vi' ? 'Đã giao bài thành công' : 'Published successfully', 'success');
     } catch (err: any) {
       showSnackbar(err.message, 'error');
     } finally {
@@ -899,11 +1074,26 @@ export default function ClassesPage() {
     return [...works, ...mats];
   }, [coursework, materials]);
 
-  // Google Classroom exact order: newest creation/update first
+  const filteredActivities = useMemo(() => {
+    if (selectedStatusFilter === 'ALL') return allActivities;
+    return allActivities.filter((act) => (act.item as any).state === selectedStatusFilter);
+  }, [allActivities, selectedStatusFilter]);
+
+  const publishedCount = useMemo(() => allActivities.filter((a) => (a.item as any).state === 'PUBLISHED').length, [allActivities]);
+  const draftCount = useMemo(() => allActivities.filter((a) => (a.item as any).state === 'DRAFT').length, [allActivities]);
+  const scheduledCount = useMemo(() => allActivities.filter((a) => (a.item as any).state === 'SCHEDULED').length, [allActivities]);
+
+  // Google Classroom exact order: newest creation/update/scheduled first
   function getOrderedActivities(acts: UnifiedActivity[]): UnifiedActivity[] {
     return [...acts].sort((a, b) => {
-      const timeA = (a.creationTime || a.updateTime) ? new Date(a.creationTime || a.updateTime!).getTime() : 0;
-      const timeB = (b.creationTime || b.updateTime) ? new Date(b.creationTime || b.updateTime!).getTime() : 0;
+      const itemA = a.item as any;
+      const itemB = b.item as any;
+      const timeA = itemA.scheduledTime
+        ? new Date(itemA.scheduledTime).getTime()
+        : (a.updateTime || a.creationTime) ? new Date(a.updateTime || a.creationTime!).getTime() : 0;
+      const timeB = itemB.scheduledTime
+        ? new Date(itemB.scheduledTime).getTime()
+        : (b.updateTime || b.creationTime) ? new Date(b.updateTime || b.creationTime!).getTime() : 0;
       return timeB - timeA;
     });
   }
@@ -916,9 +1106,9 @@ export default function ClassesPage() {
   }, [topics, selectedTopicFilter]);
 
   const unassignedActivities = useMemo(() => {
-    const unassigned = allActivities.filter((act) => !act.topicId || !knownTopicIds.has(act.topicId));
+    const unassigned = filteredActivities.filter((act) => !act.topicId || !knownTopicIds.has(act.topicId));
     return getOrderedActivities(unassigned);
-  }, [allActivities, knownTopicIds]);
+  }, [filteredActivities, knownTopicIds]);
 
   const hasUnassignedItems = (selectedTopicFilter === 'ALL' || selectedTopicFilter === 'NO_TOPIC') &&
     unassignedActivities.length > 0;
@@ -959,6 +1149,38 @@ export default function ClassesPage() {
   }
 
   function formatClassroomDate(item: any): string {
+    // 1. Scheduled activity
+    if (item.state === 'SCHEDULED') {
+      if (item.scheduledTime) {
+        const d = new Date(item.scheduledTime);
+        const dateStr = d.toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-US', {
+          day: 'numeric',
+          month: 'short',
+        });
+        const timeStr = d.toLocaleTimeString(lang === 'vi' ? 'vi-VN' : 'en-US', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        });
+        return lang === 'vi' ? `Đã lên lịch: ${dateStr}, ${timeStr}` : `Scheduled: ${dateStr}, ${timeStr}`;
+      }
+      return lang === 'vi' ? 'Đã lên lịch' : 'Scheduled';
+    }
+
+    // 2. Draft activity
+    if (item.state === 'DRAFT') {
+      if (item.updateTime) {
+        const d = new Date(item.updateTime);
+        const dateStr = d.toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-US', {
+          day: 'numeric',
+          month: 'short',
+        });
+        return lang === 'vi' ? `Bản nháp (lưu ${dateStr})` : `Draft (saved ${dateStr})`;
+      }
+      return lang === 'vi' ? 'Bản nháp' : 'Draft';
+    }
+
+    // 3. Due date (coursework)
     if (item.dueDate) {
       const d = item.dueDate;
       const dateStr = `${d.day}/${d.month}/${d.year}`;
@@ -968,6 +1190,7 @@ export default function ClassesPage() {
       return lang === 'vi' ? `Hạn nộp: ${dateStr}${timeStr}` : `Due: ${dateStr}${timeStr}`;
     }
 
+    // 4. Posted or edited date
     const dateToFormat = item.updateTime || item.creationTime;
     if (!dateToFormat) return '';
 
@@ -1109,6 +1332,8 @@ export default function ClassesPage() {
     const isQuestion = item.workType === 'SHORT_ANSWER_QUESTION' || item.workType === 'MULTIPLE_CHOICE_QUESTION';
     const isQuiz = item.workType === 'ASSIGNMENT' && item.materials?.some((m: any) => m.form || m.link?.url?.includes('forms'));
     const isExpanded = Boolean(expandedActivityIds[item.id]);
+    const isDraft = item.state === 'DRAFT';
+    const isScheduled = item.state === 'SCHEDULED';
     const dateLabel = formatClassroomDate(item);
     const attachments = getAttachmentList(item);
     const isMenuOpen = openMenuKey === `act_${item.id}`;
@@ -1141,8 +1366,19 @@ export default function ClassesPage() {
                 <span className="material-symbols-outlined text-xl">{iconType}</span>
               </div>
               <div className="min-w-0 flex-1">
-                <h4 className="md-typescale-title-medium font-bold text-[var(--app-text-primary)] hover:text-[var(--app-primary)] transition-colors truncate">
-                  {item.title}
+                <h4 className="md-typescale-title-medium font-bold text-[var(--app-text-primary)] hover:text-[var(--app-primary)] transition-colors flex items-center flex-wrap gap-2 truncate">
+                  <span className="truncate">{item.title}</span>
+                  {isDraft && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-text-secondary)] border border-[var(--app-border)] shrink-0">
+                      {lang === 'vi' ? 'Bản nháp' : 'Draft'}
+                    </span>
+                  )}
+                  {isScheduled && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-[var(--app-primary)]/10 text-[var(--app-primary)] border border-[var(--app-primary)]/20 shrink-0">
+                      <span className="material-symbols-outlined text-[13px] mr-1">schedule</span>
+                      {lang === 'vi' ? 'Đã lên lịch' : 'Scheduled'}
+                    </span>
+                  )}
                 </h4>
                 <div className="flex items-center space-x-2 md-typescale-body-small text-[var(--app-text-secondary)] mt-0.5">
                   <span>{typeLabel}</span>
@@ -1188,6 +1424,17 @@ export default function ClassesPage() {
                       >
                         <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">edit</span>
                         <div slot="headline" className="md-typescale-label-large text-[var(--app-text-primary)]">{t.edit}</div>
+                      </MdMenuItem>
+                    )}
+                    {!isStudent && (item.state === 'DRAFT' || item.state === 'SCHEDULED') && (
+                      <MdMenuItem
+                        onClick={() => {
+                          setOpenMenuKey(null);
+                          handlePublishNow(type, item);
+                        }}
+                      >
+                        <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">send</span>
+                        <div slot="headline" className="md-typescale-label-large font-bold text-[var(--app-primary)]">{t.publishNowAction}</div>
                       </MdMenuItem>
                     )}
                     {!isStudent && (
@@ -1336,8 +1583,19 @@ export default function ClassesPage() {
           <span className="material-symbols-outlined text-xl">{iconType}</span>
         </div>
 
-        <div slot="headline" className="md-typescale-title-small font-semibold text-[var(--app-text-primary)] truncate">
-          {item.title}
+        <div slot="headline" className="md-typescale-title-small font-semibold text-[var(--app-text-primary)] flex items-center flex-wrap gap-2 truncate">
+          <span className="truncate">{item.title}</span>
+          {isDraft && (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-text-secondary)] border border-[var(--app-border)] shrink-0">
+              {lang === 'vi' ? 'Bản nháp' : 'Draft'}
+            </span>
+          )}
+          {isScheduled && (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--app-primary)]/10 text-[var(--app-primary)] border border-[var(--app-primary)]/20 shrink-0">
+              <span className="material-symbols-outlined text-[12px] mr-1">schedule</span>
+              {lang === 'vi' ? 'Đã lên lịch' : 'Scheduled'}
+            </span>
+          )}
         </div>
 
         <div slot="supporting-text" className="md-typescale-body-small text-[var(--app-text-secondary)] flex items-center space-x-2">
@@ -1382,6 +1640,17 @@ export default function ClassesPage() {
                   >
                     <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">edit</span>
                     <div slot="headline" className="md-typescale-label-large text-[var(--app-text-primary)]">{t.edit}</div>
+                  </MdMenuItem>
+                )}
+                {!isStudent && (item.state === 'DRAFT' || item.state === 'SCHEDULED') && (
+                  <MdMenuItem
+                    onClick={() => {
+                      setOpenMenuKey(null);
+                      handlePublishNow(type, item);
+                    }}
+                  >
+                    <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">send</span>
+                    <div slot="headline" className="md-typescale-label-large font-bold text-[var(--app-primary)]">{t.publishNowAction}</div>
                   </MdMenuItem>
                 )}
                 {!isStudent && (
@@ -1863,9 +2132,24 @@ export default function ClassesPage() {
                                     </div>
                                   )}
                                   <div>
-                                    <h4 className="font-bold text-sm">{authStatus.user?.name || 'Teacher'}</h4>
+                                    <div className="flex items-center space-x-2">
+                                      <h4 className="font-bold text-sm">{authStatus.user?.name || 'Teacher'}</h4>
+                                      {ann.state === 'DRAFT' && (
+                                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-text-secondary)] border border-[var(--app-border)]">
+                                          {lang === 'vi' ? 'Bản nháp' : 'Draft'}
+                                        </span>
+                                      )}
+                                      {ann.state === 'SCHEDULED' && (
+                                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--app-primary)]/10 text-[var(--app-primary)] border border-[var(--app-primary)]/20">
+                                          <span className="material-symbols-outlined text-[12px] mr-1">schedule</span>
+                                          {lang === 'vi' ? 'Đã lên lịch' : 'Scheduled'}
+                                        </span>
+                                      )}
+                                    </div>
                                     <p className="text-[11px] text-[var(--app-text-secondary)]">
-                                      {ann.creationTime ? new Date(ann.creationTime).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US') : ''}
+                                      {ann.state === 'SCHEDULED' && ann.scheduledTime
+                                        ? (lang === 'vi' ? `Lên lịch: ${new Date(ann.scheduledTime).toLocaleString('vi-VN')}` : `Scheduled: ${new Date(ann.scheduledTime).toLocaleString('en-US')}`)
+                                        : ann.creationTime ? new Date(ann.creationTime).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US') : ''}
                                     </p>
                                   </div>
                                 </div>
@@ -1990,92 +2274,192 @@ export default function ClassesPage() {
                       </div>
                     )}
 
-                    {/* Topic Filter & Collapse All Row */}
+                    {/* Topic & Status Filter & Collapse All Row */}
                     <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pt-1">
-                      {/* Topic Filter Dropdown (MD3 Compliant - NO raw <select>) */}
-                      <div className="relative inline-block w-full sm:w-auto">
-                        <label className="block md-typescale-label-small font-semibold text-[var(--app-text-secondary)] mb-1">
-                          {t.topicFilterLabel || (lang === 'vi' ? 'Lọc theo chủ đề' : 'Topic filter')}
-                        </label>
-                        <div className="relative">
-                          <MdOutlinedButton
-                            onClick={(e: any) => {
-                              e.stopPropagation();
-                              setShowTopicFilterMenu(!showTopicFilterMenu);
-                            }}
-                            className="w-full sm:w-auto min-w-[260px] text-left"
-                          >
-                            <span className="material-symbols-outlined" slot="icon">filter_list</span>
-                            <span className="truncate">
-                              {selectedTopicFilter === 'ALL'
-                                ? `${t.allTopics} (${totalActivitiesCount})`
-                                : selectedTopicFilter === 'NO_TOPIC'
-                                ? `${t.noTopic} (${unassignedActivities.length})`
-                                : `${topics.find((tp) => tp.id === selectedTopicFilter)?.name || ''} (${allActivities.filter((a) => a.topicId === selectedTopicFilter).length})`}
-                            </span>
-                            <span className="material-symbols-outlined ml-auto" slot="trailing-icon">arrow_drop_down</span>
-                          </MdOutlinedButton>
-
-                          {showTopicFilterMenu && (
-                            <div
-                              className="absolute left-0 top-full mt-1.5 w-72 max-h-80 overflow-y-auto rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] md-elevation-3 py-1.5 z-50 shadow-xl"
-                              onClick={(e) => e.stopPropagation()}
+                      <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+                        {/* Topic Filter Dropdown (MD3 Compliant - NO raw <select>) */}
+                        <div className="relative inline-block w-full sm:w-auto">
+                          <label className="block md-typescale-label-small font-semibold text-[var(--app-text-secondary)] mb-1">
+                            {t.topicFilterLabel || (lang === 'vi' ? 'Lọc theo chủ đề' : 'Topic filter')}
+                          </label>
+                          <div className="relative">
+                            <MdOutlinedButton
+                              onClick={(e: any) => {
+                                e.stopPropagation();
+                                setShowTopicFilterMenu(!showTopicFilterMenu);
+                                setShowStatusFilterMenu(false);
+                              }}
+                              className="w-full sm:w-auto min-w-[240px] text-left"
                             >
-                              <MdMenuItem
-                                onClick={() => {
-                                  setSelectedTopicFilter('ALL');
-                                  setShowTopicFilterMenu(false);
-                                }}
+                              <span className="material-symbols-outlined" slot="icon">filter_list</span>
+                              <span className="truncate">
+                                {selectedTopicFilter === 'ALL'
+                                  ? `${t.allTopics} (${totalActivitiesCount})`
+                                  : selectedTopicFilter === 'NO_TOPIC'
+                                  ? `${t.noTopic} (${unassignedActivities.length})`
+                                  : `${topics.find((tp) => tp.id === selectedTopicFilter)?.name || ''} (${filteredActivities.filter((a) => a.topicId === selectedTopicFilter).length})`}
+                              </span>
+                              <span className="material-symbols-outlined ml-auto" slot="trailing-icon">arrow_drop_down</span>
+                            </MdOutlinedButton>
+
+                            {showTopicFilterMenu && (
+                              <div
+                                className="absolute left-0 top-full mt-1.5 w-72 max-h-80 overflow-y-auto rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] md-elevation-3 py-1.5 z-50 shadow-xl"
+                                onClick={(e) => e.stopPropagation()}
                               >
-                                <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">
-                                  {selectedTopicFilter === 'ALL' ? 'check' : 'apps'}
-                                </span>
-                                <div slot="headline" className={`md-typescale-label-large ${selectedTopicFilter === 'ALL' ? 'font-bold text-[var(--app-primary)]' : 'text-[var(--app-text-primary)]'}`}>
-                                  {t.allTopics} ({totalActivitiesCount})
-                                </div>
-                              </MdMenuItem>
+                                <MdMenuItem
+                                  onClick={() => {
+                                    setSelectedTopicFilter('ALL');
+                                    setShowTopicFilterMenu(false);
+                                  }}
+                                >
+                                  <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">
+                                    {selectedTopicFilter === 'ALL' ? 'check' : 'apps'}
+                                  </span>
+                                  <div slot="headline" className={`md-typescale-label-large ${selectedTopicFilter === 'ALL' ? 'font-bold text-[var(--app-primary)]' : 'text-[var(--app-text-primary)]'}`}>
+                                    {t.allTopics} ({totalActivitiesCount})
+                                  </div>
+                                </MdMenuItem>
 
-                              {topics.map((tp) => {
-                                const count = allActivities.filter((a) => a.topicId === tp.id).length;
-                                const isSelected = selectedTopicFilter === tp.id;
-                                return (
-                                  <MdMenuItem
-                                    key={tp.id}
-                                    onClick={() => {
-                                      setSelectedTopicFilter(tp.id);
-                                      setShowTopicFilterMenu(false);
-                                    }}
-                                  >
-                                    <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">
-                                      {isSelected ? 'check' : 'topic'}
-                                    </span>
-                                    <div slot="headline" className={`md-typescale-label-large ${isSelected ? 'font-bold text-[var(--app-primary)]' : 'text-[var(--app-text-primary)]'}`}>
-                                      {tp.name} ({count})
-                                    </div>
-                                  </MdMenuItem>
-                                );
-                              })}
+                                {topics.map((tp) => {
+                                  const count = filteredActivities.filter((a) => a.topicId === tp.id).length;
+                                  const isSelected = selectedTopicFilter === tp.id;
+                                  return (
+                                    <MdMenuItem
+                                      key={tp.id}
+                                      onClick={() => {
+                                        setSelectedTopicFilter(tp.id);
+                                        setShowTopicFilterMenu(false);
+                                      }}
+                                    >
+                                      <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">
+                                        {isSelected ? 'check' : 'topic'}
+                                      </span>
+                                      <div slot="headline" className={`md-typescale-label-large ${isSelected ? 'font-bold text-[var(--app-primary)]' : 'text-[var(--app-text-primary)]'}`}>
+                                        {tp.name} ({count})
+                                      </div>
+                                    </MdMenuItem>
+                                  );
+                                })}
 
-                              {unassignedActivities.length > 0 && (
-                                <>
-                                  <MdDivider />
-                                  <MdMenuItem
-                                    onClick={() => {
-                                      setSelectedTopicFilter('NO_TOPIC');
-                                      setShowTopicFilterMenu(false);
-                                    }}
-                                  >
-                                    <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">
-                                      {selectedTopicFilter === 'NO_TOPIC' ? 'check' : 'folder_off'}
-                                    </span>
-                                    <div slot="headline" className={`md-typescale-label-large ${selectedTopicFilter === 'NO_TOPIC' ? 'font-bold text-[var(--app-primary)]' : 'text-[var(--app-text-primary)]'}`}>
-                                      {t.noTopic} ({unassignedActivities.length})
-                                    </div>
-                                  </MdMenuItem>
-                                </>
-                              )}
-                            </div>
-                          )}
+                                {unassignedActivities.length > 0 && (
+                                  <>
+                                    <MdDivider />
+                                    <MdMenuItem
+                                      onClick={() => {
+                                        setSelectedTopicFilter('NO_TOPIC');
+                                        setShowTopicFilterMenu(false);
+                                      }}
+                                    >
+                                      <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">
+                                        {selectedTopicFilter === 'NO_TOPIC' ? 'check' : 'folder_off'}
+                                      </span>
+                                      <div slot="headline" className={`md-typescale-label-large ${selectedTopicFilter === 'NO_TOPIC' ? 'font-bold text-[var(--app-primary)]' : 'text-[var(--app-text-primary)]'}`}>
+                                        {t.noTopic} ({unassignedActivities.length})
+                                      </div>
+                                    </MdMenuItem>
+                                  </>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Status Filter Dropdown */}
+                        <div className="relative inline-block w-full sm:w-auto">
+                          <label className="block md-typescale-label-small font-semibold text-[var(--app-text-secondary)] mb-1">
+                            {t.statusFilterLabel || (lang === 'vi' ? 'Lọc theo trạng thái' : 'Status filter')}
+                          </label>
+                          <div className="relative">
+                            <MdOutlinedButton
+                              onClick={(e: any) => {
+                                e.stopPropagation();
+                                setShowStatusFilterMenu(!showStatusFilterMenu);
+                                setShowTopicFilterMenu(false);
+                              }}
+                              className="w-full sm:w-auto min-w-[200px] text-left"
+                            >
+                              <span className="material-symbols-outlined" slot="icon">
+                                {selectedStatusFilter === 'ALL'
+                                  ? 'tune'
+                                  : selectedStatusFilter === 'PUBLISHED'
+                                  ? 'check_circle'
+                                  : selectedStatusFilter === 'DRAFT'
+                                  ? 'edit_document'
+                                  : 'schedule'}
+                              </span>
+                              <span className="truncate">
+                                {selectedStatusFilter === 'ALL'
+                                  ? `${t.allStatuses} (${totalActivitiesCount})`
+                                  : selectedStatusFilter === 'PUBLISHED'
+                                  ? `${t.statusPublished} (${publishedCount})`
+                                  : selectedStatusFilter === 'DRAFT'
+                                  ? `${t.statusDraft} (${draftCount})`
+                                  : `${t.statusScheduled} (${scheduledCount})`}
+                              </span>
+                              <span className="material-symbols-outlined ml-auto" slot="trailing-icon">arrow_drop_down</span>
+                            </MdOutlinedButton>
+
+                            {showStatusFilterMenu && (
+                              <div
+                                className="absolute left-0 top-full mt-1.5 w-64 rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] md-elevation-3 py-1.5 z-50 shadow-xl"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <MdMenuItem
+                                  onClick={() => {
+                                    setSelectedStatusFilter('ALL');
+                                    setShowStatusFilterMenu(false);
+                                  }}
+                                >
+                                  <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">
+                                    {selectedStatusFilter === 'ALL' ? 'check' : 'apps'}
+                                  </span>
+                                  <div slot="headline" className={`md-typescale-label-large ${selectedStatusFilter === 'ALL' ? 'font-bold text-[var(--app-primary)]' : 'text-[var(--app-text-primary)]'}`}>
+                                    {t.allStatuses} ({totalActivitiesCount})
+                                  </div>
+                                </MdMenuItem>
+                                <MdMenuItem
+                                  onClick={() => {
+                                    setSelectedStatusFilter('PUBLISHED');
+                                    setShowStatusFilterMenu(false);
+                                  }}
+                                >
+                                  <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">
+                                    {selectedStatusFilter === 'PUBLISHED' ? 'check' : 'check_circle'}
+                                  </span>
+                                  <div slot="headline" className={`md-typescale-label-large ${selectedStatusFilter === 'PUBLISHED' ? 'font-bold text-[var(--app-primary)]' : 'text-[var(--app-text-primary)]'}`}>
+                                    {t.statusPublished} ({publishedCount})
+                                  </div>
+                                </MdMenuItem>
+                                <MdMenuItem
+                                  onClick={() => {
+                                    setSelectedStatusFilter('DRAFT');
+                                    setShowStatusFilterMenu(false);
+                                  }}
+                                >
+                                  <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">
+                                    {selectedStatusFilter === 'DRAFT' ? 'check' : 'edit_document'}
+                                  </span>
+                                  <div slot="headline" className={`md-typescale-label-large ${selectedStatusFilter === 'DRAFT' ? 'font-bold text-[var(--app-primary)]' : 'text-[var(--app-text-primary)]'}`}>
+                                    {t.statusDraft} ({draftCount})
+                                  </div>
+                                </MdMenuItem>
+                                <MdMenuItem
+                                  onClick={() => {
+                                    setSelectedStatusFilter('SCHEDULED');
+                                    setShowStatusFilterMenu(false);
+                                  }}
+                                >
+                                  <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">
+                                    {selectedStatusFilter === 'SCHEDULED' ? 'check' : 'schedule'}
+                                  </span>
+                                  <div slot="headline" className={`md-typescale-label-large ${selectedStatusFilter === 'SCHEDULED' ? 'font-bold text-[var(--app-primary)]' : 'text-[var(--app-text-primary)]'}`}>
+                                    {t.statusScheduled} ({scheduledCount})
+                                  </div>
+                                </MdMenuItem>
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </div>
 
@@ -2126,7 +2510,7 @@ export default function ClassesPage() {
 
                       {/* 2. Topics List (MD3 Specification) */}
                       {displayedTopics.map((tp) => {
-                        const rawActs = allActivities.filter((act) => act.topicId === tp.id);
+                        const rawActs = filteredActivities.filter((act) => act.topicId === tp.id);
                         const topicActs = getOrderedActivities(rawActs);
                         const count = topicActs.length;
                         const isCollapsed = Boolean(collapsedTopics[tp.id]);
@@ -2257,9 +2641,22 @@ export default function ClassesPage() {
                       <h3 className="text-xl sm:text-2xl font-bold" style={{ color: activeCourseColor }}>
                         {t.teachersTitle}
                       </h3>
-                      <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)]">
-                        {teachers.length}
-                      </span>
+                      <div className="flex items-center space-x-2">
+                        <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)]">
+                          {teachers.length}
+                        </span>
+                        {!isStudent && (
+                          <MdIconButton
+                            onClick={() => {
+                              setInviteModalRole('TEACHER');
+                              setInviteEmail('');
+                            }}
+                            title={t.inviteTeachers}
+                          >
+                            <span className="material-symbols-outlined" style={{ color: activeCourseColor }}>person_add</span>
+                          </MdIconButton>
+                        )}
+                      </div>
                     </div>
                     {loadingTeachers ? (
                       <MdContainedLoading label={t.loadingData} sublabel={t.teachersTitle} />
@@ -2349,9 +2746,22 @@ export default function ClassesPage() {
                       <h3 className="text-xl sm:text-2xl font-bold" style={{ color: activeCourseColor }}>
                         {t.studentsTitle}
                       </h3>
-                      <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)]">
-                        {students.length} {t.studentsEnrolled}
-                      </span>
+                      <div className="flex items-center space-x-2">
+                        <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)]">
+                          {students.length} {t.studentsEnrolled}
+                        </span>
+                        {!isStudent && (
+                          <MdIconButton
+                            onClick={() => {
+                              setInviteModalRole('STUDENT');
+                              setInviteEmail('');
+                            }}
+                            title={t.inviteStudents}
+                          >
+                            <span className="material-symbols-outlined" style={{ color: activeCourseColor }}>person_add</span>
+                          </MdIconButton>
+                        )}
+                      </div>
                     </div>
                     {loadingStudents ? (
                       <MdContainedLoading label={t.loadingData} sublabel={t.studentsTitle} />
@@ -3437,7 +3847,10 @@ export default function ClassesPage() {
                         {lang === 'vi' ? 'Ngày hạn nộp' : 'Due Date'}
                       </label>
                       <MdOutlinedButton
-                        onClick={() => setShowDatePickerModal(true)}
+                        onClick={() => {
+                          setDatePickerTarget('due');
+                          setShowDatePickerModal(true);
+                        }}
                         className="w-full text-left justify-between"
                       >
                         <span className="truncate">
@@ -3454,7 +3867,10 @@ export default function ClassesPage() {
                         {lang === 'vi' ? 'Giờ hạn nộp (Mặt số)' : 'Due Time (Clock Dial)'}
                       </label>
                       <MdOutlinedButton
-                        onClick={() => setShowTimePickerModal(true)}
+                        onClick={() => {
+                          setTimePickerTarget('due');
+                          setShowTimePickerModal(true);
+                        }}
                         className="w-full text-left justify-between"
                       >
                         <span className="truncate">
@@ -3555,6 +3971,117 @@ export default function ClassesPage() {
                 </div>
               )}
 
+              {/* Status Selector (Published / Draft / Scheduled) */}
+              {createModalType !== 'TOPIC' && (
+                <div className="space-y-3 pt-2 border-t border-[var(--app-border)]">
+                  <div>
+                    <label className="block md-typescale-label-small font-semibold text-[var(--app-text-secondary)] mb-1.5">
+                      {t.activityStateLabel || (lang === 'vi' ? 'Trạng thái hoạt động' : 'Status')}
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setFormState('PUBLISHED')}
+                        className={`p-2.5 rounded-2xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1 ${
+                          formState === 'PUBLISHED'
+                            ? 'bg-[var(--md-sys-color-primary-container)] border-[var(--app-primary)] text-[var(--app-primary)] font-bold shadow-xs'
+                            : 'border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-primary)] hover:bg-[var(--md-sys-color-surface-container-high)] font-medium'
+                        }`}
+                      >
+                        <span className="material-symbols-outlined text-xl">send</span>
+                        <span className="md-typescale-label-medium truncate max-w-full">{t.statusPublished}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setFormState('DRAFT')}
+                        className={`p-2.5 rounded-2xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1 ${
+                          formState === 'DRAFT'
+                            ? 'bg-[var(--md-sys-color-primary-container)] border-[var(--app-primary)] text-[var(--app-primary)] font-bold shadow-xs'
+                            : 'border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-primary)] hover:bg-[var(--md-sys-color-surface-container-high)] font-medium'
+                        }`}
+                      >
+                        <span className="material-symbols-outlined text-xl">edit_document</span>
+                        <span className="md-typescale-label-medium truncate max-w-full">{t.statusDraft}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormState('SCHEDULED');
+                          if (!formScheduledDate) {
+                            const tomorrow = new Date();
+                            tomorrow.setDate(tomorrow.getDate() + 1);
+                            setFormScheduledDate({ year: tomorrow.getFullYear(), month: tomorrow.getMonth() + 1, day: tomorrow.getDate() });
+                          }
+                          if (!formScheduledTime) {
+                            setFormScheduledTime({ hours: 8, minutes: 0 });
+                          }
+                        }}
+                        className={`p-2.5 rounded-2xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1 ${
+                          formState === 'SCHEDULED'
+                            ? 'bg-[var(--md-sys-color-primary-container)] border-[var(--app-primary)] text-[var(--app-primary)] font-bold shadow-xs'
+                            : 'border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-primary)] hover:bg-[var(--md-sys-color-surface-container-high)] font-medium'
+                        }`}
+                      >
+                        <span className="material-symbols-outlined text-xl">schedule</span>
+                        <span className="md-typescale-label-medium truncate max-w-full">{t.statusScheduled}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {formState === 'SCHEDULED' && (
+                    <div className="p-3.5 rounded-2xl border border-[var(--app-primary)]/30 bg-[var(--app-primary)]/5 space-y-3">
+                      <div className="flex items-center space-x-2 text-xs font-bold text-[var(--app-primary)]">
+                        <span className="material-symbols-outlined text-base">schedule</span>
+                        <span>{t.scheduleDateLabel}</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block md-typescale-label-small font-semibold text-[var(--app-text-secondary)] mb-1.5">
+                            {t.scheduleDateLabel}
+                          </label>
+                          <MdOutlinedButton
+                            onClick={() => {
+                              setDatePickerTarget('schedule');
+                              setShowDatePickerModal(true);
+                            }}
+                            className="w-full text-left justify-between"
+                          >
+                            <span className="truncate">
+                              {formScheduledDate
+                                ? `${formScheduledDate.day}/${formScheduledDate.month}/${formScheduledDate.year}`
+                                : (lang === 'vi' ? 'Chọn ngày' : 'Select date')}
+                            </span>
+                            <span className="material-symbols-outlined text-[var(--app-icon)]" slot="trailing-icon">calendar_month</span>
+                          </MdOutlinedButton>
+                        </div>
+
+                        <div>
+                          <label className="block md-typescale-label-small font-semibold text-[var(--app-text-secondary)] mb-1.5">
+                            {t.scheduleTimeLabel}
+                          </label>
+                          <MdOutlinedButton
+                            onClick={() => {
+                              setTimePickerTarget('schedule');
+                              setShowTimePickerModal(true);
+                            }}
+                            className="w-full text-left justify-between"
+                          >
+                            <span className="truncate">
+                              {formScheduledTime
+                                ? `${String(formScheduledTime.hours).padStart(2, '0')}:${String(formScheduledTime.minutes).padStart(2, '0')}`
+                                : '08:00'}
+                            </span>
+                            <span className="material-symbols-outlined text-[var(--app-icon)]" slot="trailing-icon">schedule</span>
+                          </MdOutlinedButton>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Buttons */}
               <div className="flex items-center justify-end space-x-3 pt-4 border-t border-[var(--app-border)]">
                 <MdTextButton type="button" onClick={() => setCreateModalType(null)}>
@@ -3565,7 +4092,13 @@ export default function ClassesPage() {
                   onClick={handleCreateSubmit}
                   disabled={isSubmitting}
                 >
-                  {isSubmitting ? t.creating : t.createNow}
+                  {isSubmitting
+                    ? t.creating
+                    : formState === 'DRAFT'
+                    ? (lang === 'vi' ? 'Lưu bản nháp' : 'Save draft')
+                    : formState === 'SCHEDULED'
+                    ? (lang === 'vi' ? 'Lên lịch' : 'Schedule')
+                    : (lang === 'vi' ? 'Giao bài ngay' : 'Assign now')}
                 </MdFilledButton>
               </div>
             </form>
@@ -3652,7 +4185,10 @@ export default function ClassesPage() {
                           {lang === 'vi' ? 'Hạn nộp bài' : 'Due Date'}
                         </label>
                         <MdOutlinedButton
-                          onClick={() => setShowDatePickerModal(true)}
+                          onClick={() => {
+                            setDatePickerTarget('due');
+                            setShowDatePickerModal(true);
+                          }}
                           className="w-full text-left justify-between"
                         >
                           <span className="truncate">
@@ -3669,7 +4205,10 @@ export default function ClassesPage() {
                           {lang === 'vi' ? 'Giờ hạn nộp (Mặt số)' : 'Due Time (Clock Dial)'}
                         </label>
                         <MdOutlinedButton
-                          onClick={() => setShowTimePickerModal(true)}
+                          onClick={() => {
+                            setTimePickerTarget('due');
+                            setShowTimePickerModal(true);
+                          }}
                           className="w-full text-left justify-between"
                         >
                           <span className="truncate">
@@ -3679,6 +4218,117 @@ export default function ClassesPage() {
                           </span>
                           <span className="material-symbols-outlined text-[var(--app-icon)]" slot="trailing-icon">schedule</span>
                         </MdOutlinedButton>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Status Selector for Edit Modal */}
+              {editingItem.type !== 'topic' && (
+                <div className="space-y-3 pt-2 border-t border-[var(--app-border)]">
+                  <div>
+                    <label className="block md-typescale-label-small font-semibold text-[var(--app-text-secondary)] mb-1.5">
+                      {t.activityStateLabel || (lang === 'vi' ? 'Trạng thái hoạt động' : 'Status')}
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setFormState('PUBLISHED')}
+                        className={`p-2.5 rounded-2xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1 ${
+                          formState === 'PUBLISHED'
+                            ? 'bg-[var(--md-sys-color-primary-container)] border-[var(--app-primary)] text-[var(--app-primary)] font-bold shadow-xs'
+                            : 'border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-primary)] hover:bg-[var(--md-sys-color-surface-container-high)] font-medium'
+                        }`}
+                      >
+                        <span className="material-symbols-outlined text-xl">send</span>
+                        <span className="md-typescale-label-medium truncate max-w-full">{t.statusPublished}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setFormState('DRAFT')}
+                        className={`p-2.5 rounded-2xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1 ${
+                          formState === 'DRAFT'
+                            ? 'bg-[var(--md-sys-color-primary-container)] border-[var(--app-primary)] text-[var(--app-primary)] font-bold shadow-xs'
+                            : 'border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-primary)] hover:bg-[var(--md-sys-color-surface-container-high)] font-medium'
+                        }`}
+                      >
+                        <span className="material-symbols-outlined text-xl">edit_document</span>
+                        <span className="md-typescale-label-medium truncate max-w-full">{t.statusDraft}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormState('SCHEDULED');
+                          if (!formScheduledDate) {
+                            const tomorrow = new Date();
+                            tomorrow.setDate(tomorrow.getDate() + 1);
+                            setFormScheduledDate({ year: tomorrow.getFullYear(), month: tomorrow.getMonth() + 1, day: tomorrow.getDate() });
+                          }
+                          if (!formScheduledTime) {
+                            setFormScheduledTime({ hours: 8, minutes: 0 });
+                          }
+                        }}
+                        className={`p-2.5 rounded-2xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1 ${
+                          formState === 'SCHEDULED'
+                            ? 'bg-[var(--md-sys-color-primary-container)] border-[var(--app-primary)] text-[var(--app-primary)] font-bold shadow-xs'
+                            : 'border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-primary)] hover:bg-[var(--md-sys-color-surface-container-high)] font-medium'
+                        }`}
+                      >
+                        <span className="material-symbols-outlined text-xl">schedule</span>
+                        <span className="md-typescale-label-medium truncate max-w-full">{t.statusScheduled}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {formState === 'SCHEDULED' && (
+                    <div className="p-3.5 rounded-2xl border border-[var(--app-primary)]/30 bg-[var(--app-primary)]/5 space-y-3">
+                      <div className="flex items-center space-x-2 text-xs font-bold text-[var(--app-primary)]">
+                        <span className="material-symbols-outlined text-base">schedule</span>
+                        <span>{t.scheduleDateLabel}</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block md-typescale-label-small font-semibold text-[var(--app-text-secondary)] mb-1.5">
+                            {t.scheduleDateLabel}
+                          </label>
+                          <MdOutlinedButton
+                            onClick={() => {
+                              setDatePickerTarget('schedule');
+                              setShowDatePickerModal(true);
+                            }}
+                            className="w-full text-left justify-between"
+                          >
+                            <span className="truncate">
+                              {formScheduledDate
+                                ? `${formScheduledDate.day}/${formScheduledDate.month}/${formScheduledDate.year}`
+                                : (lang === 'vi' ? 'Chọn ngày' : 'Select date')}
+                            </span>
+                            <span className="material-symbols-outlined text-[var(--app-icon)]" slot="trailing-icon">calendar_month</span>
+                          </MdOutlinedButton>
+                        </div>
+
+                        <div>
+                          <label className="block md-typescale-label-small font-semibold text-[var(--app-text-secondary)] mb-1.5">
+                            {t.scheduleTimeLabel}
+                          </label>
+                          <MdOutlinedButton
+                            onClick={() => {
+                              setTimePickerTarget('schedule');
+                              setShowTimePickerModal(true);
+                            }}
+                            className="w-full text-left justify-between"
+                          >
+                            <span className="truncate">
+                              {formScheduledTime
+                                ? `${String(formScheduledTime.hours).padStart(2, '0')}:${String(formScheduledTime.minutes).padStart(2, '0')}`
+                                : '08:00'}
+                            </span>
+                            <span className="material-symbols-outlined text-[var(--app-icon)]" slot="trailing-icon">schedule</span>
+                          </MdOutlinedButton>
+                        </div>
                       </div>
                     </div>
                   )}
@@ -3703,48 +4353,160 @@ export default function ClassesPage() {
       )}
 
       {/* MD3 CONFIRMATION DIALOG */}
-      {confirmDialog && confirmDialog.open && (
-        <MdDialog
-          open={confirmDialog.open}
-          onClose={() => setConfirmDialog(null)}
-        >
-          <div slot="headline" className="flex items-center space-x-2 text-[var(--app-title)]">
-            <span className="material-symbols-outlined text-red-500">warning</span>
-            <span>{confirmDialog.title}</span>
-          </div>
-          <div slot="content" className="text-sm text-[var(--app-text-primary)] py-2">
-            {confirmDialog.message}
-          </div>
-          <div slot="actions" className="flex items-center space-x-2">
-            <MdTextButton onClick={() => setConfirmDialog(null)}>
-              {t.cancel}
-            </MdTextButton>
-            <MdFilledButton
-              onClick={() => {
-                const action = confirmDialog.onConfirm;
-                setConfirmDialog(null);
-                action();
-              }}
-              style={{ backgroundColor: '#ab2124', color: '#ffffff' }}
+      <MdDialog
+        open={Boolean(confirmDialog && confirmDialog.open)}
+        onClose={() => setConfirmDialog(null)}
+      >
+        {activeConfirm && (
+          <>
+            <div slot="headline" className="flex items-center space-x-2 text-[var(--app-title)]">
+              <span className="material-symbols-outlined text-red-500">warning</span>
+              <span>{activeConfirm.title}</span>
+            </div>
+            <div slot="content" className="text-sm text-[var(--app-text-primary)] py-2">
+              {activeConfirm.message}
+            </div>
+            <div slot="actions" className="flex items-center space-x-2">
+              <MdTextButton onClick={() => setConfirmDialog(null)}>
+                {t.cancel}
+              </MdTextButton>
+              <MdFilledButton
+                onClick={() => {
+                  const action = activeConfirm.onConfirm;
+                  setConfirmDialog(null);
+                  action();
+                }}
+                style={{ backgroundColor: '#ab2124', color: '#ffffff' }}
+              >
+                <span className="material-symbols-outlined" slot="icon">delete</span>
+                {t.delete}
+              </MdFilledButton>
+            </div>
+          </>
+        )}
+      </MdDialog>
+
+      {/* MD3 INVITE DIALOG (TEACHER & STUDENT) */}
+      <MdDialog
+        open={Boolean(inviteModalRole)}
+        onClose={() => {
+          if (!isInviting) {
+            setInviteModalRole(null);
+            setInviteEmail('');
+          }
+        }}
+      >
+        <div slot="headline" className="flex items-center space-x-2 text-[var(--app-title)]">
+          <span className="material-symbols-outlined text-[var(--app-primary)]">
+            {activeInviteRole === 'TEACHER' ? 'person_add' : 'group_add'}
+          </span>
+          <span>
+            {activeInviteRole === 'TEACHER' ? t.inviteTeacherDialogTitle : t.inviteStudentDialogTitle}
+          </span>
+        </div>
+
+        <div slot="content" className="py-2 space-y-4 min-w-[280px] sm:min-w-[420px]">
+          {/* Context info for teacher / student */}
+          <p className="text-xs text-[var(--app-text-secondary)]">
+            {activeInviteRole === 'TEACHER' ? t.inviteTeacherDesc : t.inviteStudentDesc}
+          </p>
+
+          {/* Student: Show invite link with copy button */}
+          {activeInviteRole === 'STUDENT' && selectedCourse?.enrollmentCode && (
+            <div className="p-3.5 rounded-2xl bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)] space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-[var(--app-title)]">
+                  {t.inviteLink}
+                </span>
+                <MdTextButton
+                  onClick={() => {
+                    const link = `https://classroom.google.com/c/${selectedCourse.id}?cjc=${selectedCourse.enrollmentCode}`;
+                    handleCopyInviteLink(link);
+                    showSnackbar(t.inviteLinkCopied, 'success');
+                  }}
+                >
+                  <span className="material-symbols-outlined mr-1 text-sm" slot="icon">
+                    {linkCopied ? 'check' : 'content_copy'}
+                  </span>
+                  {linkCopied ? (lang === 'vi' ? 'Đã chép' : 'Copied') : t.copyInviteLink}
+                </MdTextButton>
+              </div>
+              <div className="p-2.5 rounded-xl bg-[var(--app-card-bg)] border border-[var(--app-border)] font-mono text-xs text-[var(--app-text-primary)] break-all select-all">
+                {`https://classroom.google.com/c/${selectedCourse.id}?cjc=${selectedCourse.enrollmentCode}`}
+              </div>
+            </div>
+          )}
+
+          {/* Email input field */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSendInvitation();
+            }}
+            id="invite-dialog-form"
+            className="space-y-3"
+          >
+            <MdFilledTextField
+              label={activeInviteRole === 'TEACHER' ? t.teacherEmailPlaceholder : t.studentEmailPlaceholder}
+              type="email"
+              value={inviteEmail}
+              onInput={(e: any) => setInviteEmail(e.target.value)}
+              className="w-full block"
+              disabled={isInviting}
+              required
             >
-              <span className="material-symbols-outlined" slot="icon">delete</span>
-              {t.delete}
-            </MdFilledButton>
-          </div>
-        </MdDialog>
-      )}
+              <span className="material-symbols-outlined" slot="leading-icon">mail</span>
+            </MdFilledTextField>
+          </form>
+        </div>
+
+        <div slot="actions" className="flex items-center space-x-2">
+          <MdTextButton
+            onClick={() => {
+              setInviteModalRole(null);
+              setInviteEmail('');
+            }}
+            disabled={isInviting}
+          >
+            {t.cancel}
+          </MdTextButton>
+          <MdFilledButton
+            onClick={handleSendInvitation}
+            disabled={isInviting || !inviteEmail.trim() || !inviteEmail.includes('@')}
+            style={{ backgroundColor: '#ab2124', color: '#ffffff' }}
+          >
+            {isInviting ? (
+              <>
+                <MdCircularProgress indeterminate className="w-4 h-4 mr-2" />
+                {t.inviting}
+              </>
+            ) : (
+              <>
+                <span className="material-symbols-outlined" slot="icon">send</span>
+                {t.inviteBtn}
+              </>
+            )}
+          </MdFilledButton>
+        </div>
+      </MdDialog>
 
       {/* MODAL 4: MD3 DATE PICKER */}
       {showDatePickerModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <MdDatePicker
-            value={formDueDate}
+            value={datePickerTarget === 'due' ? formDueDate : formScheduledDate}
             onChange={(val) => {
-              setFormDueDate(val);
+              if (datePickerTarget === 'due') {
+                setFormDueDate(val);
+              } else {
+                setFormScheduledDate(val);
+              }
               setShowDatePickerModal(false);
             }}
             onClose={() => setShowDatePickerModal(false)}
-            title={lang === 'vi' ? 'Chọn ngày hạn nộp' : 'Select due date'}
+            title={datePickerTarget === 'due'
+              ? (lang === 'vi' ? 'Chọn ngày hạn nộp' : 'Select due date')
+              : (lang === 'vi' ? 'Chọn ngày lên lịch đăng' : 'Select scheduled date')}
             lang={lang}
           />
         </div>
@@ -3754,13 +4516,19 @@ export default function ClassesPage() {
       {showTimePickerModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <MdTimePicker
-            value={formDueTime}
+            value={timePickerTarget === 'due' ? formDueTime : formScheduledTime}
             onChange={(val) => {
-              setFormDueTime(val);
+              if (timePickerTarget === 'due') {
+                setFormDueTime(val);
+              } else {
+                setFormScheduledTime(val);
+              }
               setShowTimePickerModal(false);
             }}
             onClose={() => setShowTimePickerModal(false)}
-            title={lang === 'vi' ? 'Chọn giờ hạn nộp' : 'Select due time'}
+            title={timePickerTarget === 'due'
+              ? (lang === 'vi' ? 'Chọn giờ hạn nộp' : 'Select due time')
+              : (lang === 'vi' ? 'Chọn giờ lên lịch đăng' : 'Select scheduled time')}
             lang={lang}
           />
         </div>

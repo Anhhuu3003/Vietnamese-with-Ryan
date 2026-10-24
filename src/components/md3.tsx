@@ -25,7 +25,7 @@ import { MdDivider as MdDividerEl } from '@material/web/divider/divider.js';
 import { MdTabs as MdTabsEl } from '@material/web/tabs/tabs.js';
 import { MdPrimaryTab as MdPrimaryTabEl } from '@material/web/tabs/primary-tab.js';
 import { MdSecondaryTab as MdSecondaryTabEl } from '@material/web/tabs/secondary-tab.js';
-import { MdDialog as MdDialogEl } from '@material/web/dialog/dialog.js';
+import MdDialog from './md3/MdDialog';
 
 import { MdList as MdListEl } from '@material/web/list/list.js';
 import { MdListItem as MdListItemEl } from '@material/web/list/list-item.js';
@@ -159,15 +159,7 @@ export const MdSecondaryTab = createComponent({
   react: React,
 });
 
-export const MdDialog = createComponent({
-  tagName: 'md-dialog',
-  elementClass: MdDialogEl,
-  react: React,
-  events: {
-    onClose: 'close',
-    onClosed: 'closed',
-  },
-});
+export { default as MdDialog } from './md3/MdDialog';
 
 export const MdList = createComponent({
   tagName: 'md-list',

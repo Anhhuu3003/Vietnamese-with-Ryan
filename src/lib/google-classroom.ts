@@ -45,6 +45,13 @@ export interface ClassroomStudent {
   photoUrl?: string | null;
 }
 
+export interface ClassroomInvitation {
+  id?: string | null;
+  userId?: string | null;
+  courseId?: string | null;
+  role?: string | null;
+}
+
 export interface ClassroomTopic {
   id: string;
   courseId: string;
@@ -59,7 +66,8 @@ export interface ClassroomCourseWork {
   description?: string | null;
   maxPoints?: number | null;
   workType?: string | null; // 'ASSIGNMENT' | 'SHORT_ANSWER_QUESTION' | 'MULTIPLE_CHOICE_QUESTION'
-  state?: string | null;
+  state?: string | null; // 'PUBLISHED' | 'DRAFT' | 'SCHEDULED' | 'DELETED'
+  scheduledTime?: string | null;
   topicId?: string | null;
   alternateLink?: string | null;
   creationTime?: string | null;
@@ -83,7 +91,8 @@ export interface ClassroomMaterial {
   title: string;
   description?: string | null;
   topicId?: string | null;
-  state?: string | null;
+  state?: string | null; // 'PUBLISHED' | 'DRAFT' | 'SCHEDULED' | 'DELETED'
+  scheduledTime?: string | null;
   alternateLink?: string | null;
   creationTime?: string | null;
   updateTime?: string | null;
@@ -394,6 +403,51 @@ export async function getCourseTeachers(
   }
 }
 
+export async function createCourseInvitation(
+  auth: OAuth2Client,
+  courseId: string,
+  role: 'TEACHER' | 'STUDENT',
+  email: string
+): Promise<ClassroomInvitation> {
+  const classroom = getClassroomClient(auth);
+  const response = await classroom.invitations.create({
+    requestBody: {
+      courseId,
+      role,
+      userId: email.trim(),
+    },
+  });
+
+  return {
+    id: response.data.id,
+    userId: response.data.userId,
+    courseId: response.data.courseId,
+    role: response.data.role,
+  };
+}
+
+export async function listCourseInvitations(
+  auth: OAuth2Client,
+  courseId: string
+): Promise<ClassroomInvitation[]> {
+  try {
+    const classroom = getClassroomClient(auth);
+    const response = await classroom.invitations.list({
+      courseId,
+    });
+    const items = response.data.invitations || [];
+    return items.map((inv) => ({
+      id: inv.id,
+      userId: inv.userId,
+      courseId: inv.courseId,
+      role: inv.role,
+    }));
+  } catch (err) {
+    console.warn('Failed to list invitations:', err);
+    return [];
+  }
+}
+
 // ==========================================
 // TOPICS (CHỦ ĐỀ)
 // ==========================================
@@ -489,31 +543,38 @@ export async function getCourseWorkList(
       pageSize: 100,
     });
   } catch (err: any) {
-    console.warn('Fallback courseWork list without states filter:', err?.message);
+    console.warn('Fallback courseWork list with PUBLISHED filter (e.g. for student):', err?.message);
     response = await classroom.courses.courseWork.list({
       courseId,
+      courseWorkStates: ['PUBLISHED'],
       pageSize: 100,
     });
   }
 
   const works = (response.data as any).courseWork || (response.data as any).courseWorks || [];
-  return works.map((w: any) => ({
-    id: w.id || '',
-    courseId,
-    title: w.title || 'Bài tập không tên',
-    description: w.description || null,
-    maxPoints: (w.maxPoints !== undefined && w.maxPoints !== null && Number(w.maxPoints) > 0) ? Number(w.maxPoints) : 0,
-    workType: w.workType || 'ASSIGNMENT',
-    state: w.state || 'PUBLISHED',
-    topicId: w.topicId || null,
-    alternateLink: w.alternateLink || null,
-    creationTime: w.creationTime || null,
-    updateTime: w.updateTime || null,
-    multipleChoiceQuestion: (w.multipleChoiceQuestion as any) || null,
-    materials: w.materials || [],
-    dueDate: w.dueDate || null,
-    dueTime: w.dueTime || null,
-  }));
+  return works.map((w: any) => {
+    const isScheduled = Boolean(w.scheduledTime) && (w.state === 'DRAFT' || w.state === 'SCHEDULED');
+    const resolvedState = isScheduled ? 'SCHEDULED' : (w.state || 'PUBLISHED');
+
+    return {
+      id: w.id || '',
+      courseId,
+      title: w.title || 'Bài tập không tên',
+      description: w.description || null,
+      maxPoints: (w.maxPoints !== undefined && w.maxPoints !== null && Number(w.maxPoints) > 0) ? Number(w.maxPoints) : 0,
+      workType: w.workType || 'ASSIGNMENT',
+      state: resolvedState,
+      scheduledTime: w.scheduledTime || null,
+      topicId: w.topicId || null,
+      alternateLink: w.alternateLink || null,
+      creationTime: w.creationTime || null,
+      updateTime: w.updateTime || null,
+      multipleChoiceQuestion: (w.multipleChoiceQuestion as any) || null,
+      materials: w.materials || [],
+      dueDate: w.dueDate || null,
+      dueTime: w.dueTime || null,
+    };
+  });
 }
 
 export async function createCourseWorkItem(
@@ -529,6 +590,8 @@ export async function createCourseWorkItem(
     link?: string;
     dueDate?: { year: number; month: number; day: number };
     dueTime?: { hours?: number; minutes?: number };
+    state?: 'PUBLISHED' | 'DRAFT' | 'SCHEDULED';
+    scheduledTime?: string;
   }
 ): Promise<ClassroomCourseWork> {
   const classroom = getClassroomClient(auth);
@@ -539,15 +602,20 @@ export async function createCourseWorkItem(
     materials.push({ link: { url: params.link.trim() } });
   }
 
+  const isScheduled = params.state === 'SCHEDULED' || Boolean(params.scheduledTime);
   const requestBody: any = {
     title: params.title.trim(),
     description: params.description || '',
     maxPoints: params.maxPoints ?? 100,
     workType,
-    state: 'PUBLISHED',
+    state: isScheduled ? 'DRAFT' : (params.state || 'PUBLISHED'),
     topicId: params.topicId || undefined,
     materials: materials.length > 0 ? materials : undefined,
   };
+
+  if (params.scheduledTime) {
+    requestBody.scheduledTime = params.scheduledTime;
+  }
 
   if (workType === 'MULTIPLE_CHOICE_QUESTION' && params.choices && params.choices.length > 0) {
     requestBody.multipleChoiceQuestion = {
@@ -575,6 +643,7 @@ export async function createCourseWorkItem(
   });
 
   const w = response.data;
+  const isCreatedScheduled = Boolean(w.scheduledTime) || isScheduled;
   return {
     id: w.id || '',
     courseId,
@@ -582,7 +651,8 @@ export async function createCourseWorkItem(
     description: w.description || null,
     maxPoints: (w.maxPoints !== undefined && w.maxPoints !== null && Number(w.maxPoints) > 0) ? Number(w.maxPoints) : 0,
     workType: w.workType || workType,
-    state: w.state || 'PUBLISHED',
+    state: isCreatedScheduled ? 'SCHEDULED' : (w.state || params.state || 'PUBLISHED'),
+    scheduledTime: w.scheduledTime || params.scheduledTime || null,
     topicId: w.topicId || null,
     alternateLink: w.alternateLink || null,
     creationTime: w.creationTime || null,
@@ -604,6 +674,8 @@ export async function updateCourseWorkItem(
     topicId?: string | null;
     dueDate?: { year: number; month: number; day: number } | null;
     dueTime?: { hours?: number; minutes?: number } | null;
+    state?: 'PUBLISHED' | 'DRAFT' | 'SCHEDULED';
+    scheduledTime?: string | null;
   }
 ): Promise<ClassroomCourseWork> {
   const classroom = getClassroomClient(auth);
@@ -627,6 +699,14 @@ export async function updateCourseWorkItem(
     updateMaskParts.push('dueTime');
     requestBody.dueTime = params.dueTime;
   }
+  if (params.state) {
+    updateMaskParts.push('state');
+    requestBody.state = params.state === 'SCHEDULED' ? 'DRAFT' : params.state;
+  }
+  if (params.scheduledTime !== undefined) {
+    updateMaskParts.push('scheduledTime');
+    requestBody.scheduledTime = params.scheduledTime;
+  }
 
   const response = await classroom.courses.courseWork.patch({
     courseId,
@@ -636,6 +716,7 @@ export async function updateCourseWorkItem(
   });
 
   const w = response.data;
+  const isCreatedScheduled = Boolean(w.scheduledTime) || Boolean(params.scheduledTime);
   return {
     id: w.id || courseWorkId,
     courseId,
@@ -643,10 +724,12 @@ export async function updateCourseWorkItem(
     description: w.description || null,
     maxPoints: (w.maxPoints !== undefined && w.maxPoints !== null && Number(w.maxPoints) > 0) ? Number(w.maxPoints) : 0,
     workType: w.workType || 'ASSIGNMENT',
-    state: w.state || 'PUBLISHED',
+    state: isCreatedScheduled ? 'SCHEDULED' : (w.state || params.state || 'PUBLISHED'),
+    scheduledTime: w.scheduledTime || params.scheduledTime || null,
     topicId: w.topicId || null,
     alternateLink: w.alternateLink || null,
     creationTime: w.creationTime || null,
+    updateTime: w.updateTime || null,
   };
 }
 
@@ -671,26 +754,42 @@ export async function getCourseMaterials(
 ): Promise<{ materials: ClassroomMaterial[]; needReauth?: boolean }> {
   const classroom = getClassroomClient(auth);
   try {
-    const response = await classroom.courses.courseWorkMaterials.list({
-      courseId,
-      courseWorkMaterialStates: ['PUBLISHED'],
-      pageSize: 100,
-    });
+    let response;
+    try {
+      response = await classroom.courses.courseWorkMaterials.list({
+        courseId,
+        courseWorkMaterialStates: ['PUBLISHED', 'DRAFT'],
+        pageSize: 100,
+      });
+    } catch (errState: any) {
+      console.warn('Fallback courseWorkMaterials with PUBLISHED filter (e.g. for student):', errState?.message);
+      response = await classroom.courses.courseWorkMaterials.list({
+        courseId,
+        courseWorkMaterialStates: ['PUBLISHED'],
+        pageSize: 100,
+      });
+    }
 
     const materials = (response.data as any).courseWorkMaterial || (response.data as any).courseWorkMaterials || [];
     return {
-      materials: materials.map((m: any) => ({
-        id: m.id || '',
-        courseId,
-        title: m.title || 'Tài liệu không tên',
-        description: m.description || null,
-        topicId: m.topicId || null,
-        state: m.state || 'PUBLISHED',
-        alternateLink: m.alternateLink || null,
-        creationTime: m.creationTime || null,
-        updateTime: m.updateTime || null,
-        materials: m.materials || [],
-      })),
+      materials: materials.map((m: any) => {
+        const isScheduled = Boolean(m.scheduledTime) && (m.state === 'DRAFT' || m.state === 'SCHEDULED');
+        const resolvedState = isScheduled ? 'SCHEDULED' : (m.state || 'PUBLISHED');
+
+        return {
+          id: m.id || '',
+          courseId,
+          title: m.title || 'Tài liệu không tên',
+          description: m.description || null,
+          topicId: m.topicId || null,
+          state: resolvedState,
+          scheduledTime: m.scheduledTime || null,
+          alternateLink: m.alternateLink || null,
+          creationTime: m.creationTime || null,
+          updateTime: m.updateTime || null,
+          materials: m.materials || [],
+        };
+      }),
       needReauth: false,
     };
   } catch (err: any) {
@@ -712,6 +811,8 @@ export async function createMaterialItem(
     description?: string;
     topicId?: string;
     link?: string;
+    state?: 'PUBLISHED' | 'DRAFT' | 'SCHEDULED';
+    scheduledTime?: string;
   }
 ): Promise<ClassroomMaterial> {
   const classroom = getClassroomClient(auth);
@@ -720,27 +821,37 @@ export async function createMaterialItem(
     materials.push({ link: { url: params.link.trim() } });
   }
 
+  const isScheduled = params.state === 'SCHEDULED' || Boolean(params.scheduledTime);
+  const requestBody: any = {
+    title: params.title.trim(),
+    description: params.description || '',
+    topicId: params.topicId || undefined,
+    materials: materials.length > 0 ? materials : undefined,
+    state: isScheduled ? 'DRAFT' : (params.state || 'PUBLISHED'),
+  };
+
+  if (params.scheduledTime) {
+    requestBody.scheduledTime = params.scheduledTime;
+  }
+
   const response = await classroom.courses.courseWorkMaterials.create({
     courseId,
-    requestBody: {
-      title: params.title.trim(),
-      description: params.description || '',
-      topicId: params.topicId || undefined,
-      materials: materials.length > 0 ? materials : undefined,
-      state: 'PUBLISHED',
-    },
+    requestBody,
   });
 
   const m = response.data;
+  const isCreatedScheduled = Boolean(m.scheduledTime) || isScheduled;
   return {
     id: m.id || '',
     courseId,
     title: m.title || params.title,
     description: m.description || null,
     topicId: m.topicId || null,
-    state: m.state || 'PUBLISHED',
+    state: isCreatedScheduled ? 'SCHEDULED' : (m.state || params.state || 'PUBLISHED'),
+    scheduledTime: m.scheduledTime || params.scheduledTime || null,
     alternateLink: m.alternateLink || null,
     creationTime: m.creationTime || null,
+    updateTime: m.updateTime || null,
     materials: m.materials || [],
   };
 }
@@ -753,6 +864,8 @@ export async function updateMaterialItem(
     title: string;
     description?: string;
     topicId?: string | null;
+    state?: 'PUBLISHED' | 'DRAFT' | 'SCHEDULED';
+    scheduledTime?: string | null;
   }
 ): Promise<ClassroomMaterial> {
   const classroom = getClassroomClient(auth);
@@ -761,27 +874,42 @@ export async function updateMaterialItem(
     updateMaskParts.push('topicId');
   }
 
+  const requestBody: any = {
+    title: params.title.trim(),
+    description: params.description || '',
+    topicId: params.topicId || '',
+  };
+
+  if (params.state) {
+    updateMaskParts.push('state');
+    requestBody.state = params.state === 'SCHEDULED' ? 'DRAFT' : params.state;
+  }
+  if (params.scheduledTime !== undefined) {
+    updateMaskParts.push('scheduledTime');
+    requestBody.scheduledTime = params.scheduledTime;
+  }
+
   const response = await classroom.courses.courseWorkMaterials.patch({
     courseId,
     id: materialId,
     updateMask: updateMaskParts.join(','),
-    requestBody: {
-      title: params.title.trim(),
-      description: params.description || '',
-      topicId: params.topicId || '',
-    },
+    requestBody,
   });
 
   const m = response.data;
+  const isCreatedScheduled = Boolean(m.scheduledTime) || Boolean(params.scheduledTime);
   return {
     id: m.id || materialId,
     courseId,
     title: m.title || params.title,
     description: m.description || null,
     topicId: m.topicId || null,
-    state: m.state || 'PUBLISHED',
+    state: isCreatedScheduled ? 'SCHEDULED' : (m.state || params.state || 'PUBLISHED'),
+    scheduledTime: m.scheduledTime || params.scheduledTime || null,
     alternateLink: m.alternateLink || null,
     creationTime: m.creationTime || null,
+    updateTime: m.updateTime || null,
+    materials: m.materials || [],
   };
 }
 
@@ -935,6 +1063,8 @@ export interface ClassroomAnnouncement {
   id: string;
   courseId: string;
   text: string;
+  state?: string | null;
+  scheduledTime?: string | null;
   alternateLink?: string | null;
   creationTime?: string | null;
   updateTime?: string | null;
@@ -948,23 +1078,39 @@ export async function getCourseAnnouncements(
 ): Promise<{ announcements: ClassroomAnnouncement[]; needReauth?: boolean }> {
   try {
     const classroom = getClassroomClient(auth);
-    const response = await classroom.courses.announcements.list({
-      courseId,
-      announcementStates: ['PUBLISHED'],
-      pageSize: 30,
-    });
+    let response;
+    try {
+      response = await classroom.courses.announcements.list({
+        courseId,
+        announcementStates: ['PUBLISHED', 'DRAFT'],
+        pageSize: 30,
+      });
+    } catch (errState: any) {
+      response = await classroom.courses.announcements.list({
+        courseId,
+        announcementStates: ['PUBLISHED'],
+        pageSize: 30,
+      });
+    }
     const items = response.data.announcements || [];
     return {
-      announcements: items.map((a) => ({
-        id: a.id || '',
-        courseId,
-        text: a.text || '',
-        alternateLink: a.alternateLink || null,
-        creationTime: a.creationTime || null,
-        updateTime: a.updateTime || null,
-        creatorUserId: a.creatorUserId || null,
-        materials: a.materials || [],
-      })),
+      announcements: items.map((a: any) => {
+        const isScheduled = Boolean(a.scheduledTime) && (a.state === 'DRAFT' || a.state === 'SCHEDULED');
+        const resolvedState = isScheduled ? 'SCHEDULED' : (a.state || 'PUBLISHED');
+
+        return {
+          id: a.id || '',
+          courseId,
+          text: a.text || '',
+          state: resolvedState,
+          scheduledTime: a.scheduledTime || null,
+          alternateLink: a.alternateLink || null,
+          creationTime: a.creationTime || null,
+          updateTime: a.updateTime || null,
+          creatorUserId: a.creatorUserId || null,
+          materials: a.materials || [],
+        };
+      }),
     };
   } catch (err: any) {
     const msg = err.message || '';

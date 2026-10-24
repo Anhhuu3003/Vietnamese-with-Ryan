@@ -8,6 +8,7 @@ import {
   MdCircularProgress,
   MdOutlinedButton,
 } from '@/components/md3';
+import FullPageLoader from '@/components/FullPageLoader';
 import UserProfileView, { ProfileUserData, ProfileCourseData } from '@/components/UserProfileView';
 
 export default function PublicProfilePage() {
@@ -59,11 +60,7 @@ export default function PublicProfilePage() {
   }, [id]);
 
   if (loading) {
-    return (
-      <div className="flex-1 flex items-center justify-center py-24">
-        <MdCircularProgress indeterminate />
-      </div>
-    );
+    return <FullPageLoader label={lang === 'vi' ? 'Đang tải hồ sơ...' : 'Loading profile...'} />;
   }
 
   if (error || !profileData) {

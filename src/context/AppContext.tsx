@@ -4,6 +4,9 @@ import React, { createContext, useContext, useEffect, useState, useMemo } from '
 import { ClassroomCourse } from '@/lib/google-classroom';
 import { translations, Language, Translations, PRESET_COURSE_COLORS } from '@/lib/i18n';
 import MdSnackbar from '@/components/md3/MdSnackbar';
+import FullPageLoader from '@/components/FullPageLoader';
+
+export type ThemeMode = 'light' | 'dark' | 'system';
 
 export interface CourseColorItem {
   id?: string;
@@ -40,6 +43,8 @@ interface AppContextType {
   setLang: (lang: Language) => void;
   t: Translations;
   isDark: boolean;
+  themeMode: ThemeMode;
+  setThemeMode: (mode: ThemeMode) => void;
   toggleTheme: () => void;
 
   // Global Error / Status
@@ -77,12 +82,19 @@ interface AppContextType {
     onAction?: () => void
   ) => void;
   hideSnackbar: () => void;
+
+  // Full-Page Loader System
+  globalLoading: boolean;
+  globalLoadingText: string | null;
+  showGlobalLoading: (text?: string) => void;
+  hideGlobalLoading: () => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<Language>('vi');
+  const [themeMode, setThemeModeState] = useState<ThemeMode>('system');
   const [isDark, setIsDark] = useState(false);
   const t = useMemo(() => translations[lang], [lang]);
 
@@ -93,6 +105,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   });
   const [loadingAuth, setLoadingAuth] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Global Full-Page Loading Screen
+  const [globalLoading, setGlobalLoading] = useState(false);
+  const [globalLoadingText, setGlobalLoadingText] = useState<string | null>(null);
+
+  function showGlobalLoading(text?: string) {
+    setGlobalLoadingText(text || null);
+    setGlobalLoading(true);
+  }
+
+  function hideGlobalLoading() {
+    setGlobalLoading(false);
+    setGlobalLoadingText(null);
+  }
 
   // Courses
   const [courses, setCourses] = useState<ClassroomCourse[]>([]);
@@ -110,13 +136,47 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Load initial settings from localStorage & URL
   useEffect(() => {
+    let mediaQuery: MediaQueryList | null = null;
+    let handleSystemThemeChange: ((e: MediaQueryListEvent) => void) | null = null;
+
     try {
-      const savedTheme = localStorage.getItem('vwr_theme');
-      if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-        setIsDark(true);
+      const savedThemeMode = (localStorage.getItem('vwr_theme_mode') || localStorage.getItem('vwr_theme')) as ThemeMode | null;
+      let initialMode: ThemeMode = 'system';
+      if (savedThemeMode === 'light' || savedThemeMode === 'dark' || savedThemeMode === 'system') {
+        initialMode = savedThemeMode;
+      }
+      setThemeModeState(initialMode);
+
+      const resolveIsDark = (mode: ThemeMode) => {
+        if (mode === 'dark') return true;
+        if (mode === 'light') return false;
+        return typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      };
+
+      const initialDark = resolveIsDark(initialMode);
+      setIsDark(initialDark);
+      if (initialDark) {
         document.documentElement.classList.add('dark');
       } else {
         document.documentElement.classList.remove('dark');
+      }
+
+      // Listen for system theme changes if mode is 'system'
+      if (typeof window !== 'undefined') {
+        mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+        handleSystemThemeChange = (e: MediaQueryListEvent) => {
+          const currentMode = localStorage.getItem('vwr_theme_mode') || 'system';
+          if (currentMode === 'system') {
+            const dark = e.matches;
+            setIsDark(dark);
+            if (dark) {
+              document.documentElement.classList.add('dark');
+            } else {
+              document.documentElement.classList.remove('dark');
+            }
+          }
+        };
+        mediaQuery.addEventListener('change', handleSystemThemeChange);
       }
 
       const savedLang = localStorage.getItem('vwr_lang') as Language;
@@ -165,17 +225,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     fetchAuth();
     loadAvailableColors();
+
+    return () => {
+      if (mediaQuery && handleSystemThemeChange) {
+        mediaQuery.removeEventListener('change', handleSystemThemeChange);
+      }
+    };
   }, []);
 
-  function toggleTheme() {
-    const nextDark = !isDark;
-    setIsDark(nextDark);
-    localStorage.setItem('vwr_theme', nextDark ? 'dark' : 'light');
-    if (nextDark) {
+  function setThemeMode(mode: ThemeMode) {
+    setThemeModeState(mode);
+    localStorage.setItem('vwr_theme_mode', mode);
+    let shouldBeDark = false;
+    if (mode === 'dark') {
+      shouldBeDark = true;
+    } else if (mode === 'light') {
+      shouldBeDark = false;
+    } else {
+      shouldBeDark = typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    }
+    setIsDark(shouldBeDark);
+    localStorage.setItem('vwr_theme', shouldBeDark ? 'dark' : 'light');
+    if (shouldBeDark) {
       document.documentElement.classList.add('dark');
     } else {
       document.documentElement.classList.remove('dark');
     }
+  }
+
+  function toggleTheme() {
+    const nextDark = !isDark;
+    setThemeMode(nextDark ? 'dark' : 'light');
   }
 
   function setLang(newLang: Language) {
@@ -369,6 +449,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setLang,
     t,
     isDark,
+    themeMode,
+    setThemeMode,
     toggleTheme,
     errorMessage,
     setErrorMessage,
@@ -391,11 +473,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     deleteCourseColor,
     showSnackbar,
     hideSnackbar,
+    globalLoading,
+    globalLoadingText,
+    showGlobalLoading,
+    hideGlobalLoading,
   };
 
   return (
     <AppContext.Provider value={value}>
       {children}
+      {(loadingAuth || globalLoading) && (
+        <FullPageLoader
+          label={globalLoadingText || (lang === 'vi' ? 'Đang tải dữ liệu...' : 'Loading...')}
+          sublabel="Vietnamese with Ryan"
+        />
+      )}
       <MdSnackbar
         open={snackbar.open}
         message={snackbar.message}

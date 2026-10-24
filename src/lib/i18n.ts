@@ -59,6 +59,20 @@ export interface Translations {
   studentsTitle: string;
   coTeachersDesc: string;
   studentsEnrolled: string;
+  inviteTeachers: string;
+  inviteStudents: string;
+  inviteTeacherDialogTitle: string;
+  inviteStudentDialogTitle: string;
+  inviteTeacherDesc: string;
+  inviteStudentDesc: string;
+  teacherEmailPlaceholder: string;
+  studentEmailPlaceholder: string;
+  inviteLinkCopied: string;
+  inviteBtn: string;
+  inviting: string;
+  inviteTeacherSuccess: string;
+  inviteStudentSuccess: string;
+  inviteEmailRequired: string;
   calendarTitle: string;
   calendarSubtitle: string;
   openGoogleCalendar: string;
@@ -238,6 +252,25 @@ export interface Translations {
   menuTemplates: string;
   menuProfile: string;
   menuSettings: string;
+  menuAdmin: string;
+  adminTitle: string;
+  themeSystem: string;
+  themeLight: string;
+  themeDark: string;
+  themeModeLabel: string;
+  unauthorizedAdminTitle: string;
+  unauthorizedAdminDesc: string;
+  backToClasses: string;
+  statusFilterLabel: string;
+  allStatuses: string;
+  statusPublished: string;
+  statusDraft: string;
+  statusScheduled: string;
+  activityStateLabel: string;
+  scheduleDateLabel: string;
+  scheduleTimeLabel: string;
+  publishNowAction: string;
+  scheduledTimeRequired: string;
 }
 
 export const translations: Record<Language, Translations> = {
@@ -300,6 +333,20 @@ export const translations: Record<Language, Translations> = {
     studentsTitle: 'Students',
     coTeachersDesc: 'Co-teachers can manage coursework, post announcements, and view grades.',
     studentsEnrolled: 'Students enrolled',
+    inviteTeachers: 'Invite teachers',
+    inviteStudents: 'Invite students',
+    inviteTeacherDialogTitle: 'Invite co-teachers',
+    inviteStudentDialogTitle: 'Invite students',
+    inviteTeacherDesc: 'Teachers you add can do everything you can, except delete the class.',
+    inviteStudentDesc: 'Invite students to join your class via email or by sharing the invite link.',
+    teacherEmailPlaceholder: 'Enter teacher email address',
+    studentEmailPlaceholder: 'Enter student email address',
+    inviteLinkCopied: 'Invite link copied to clipboard!',
+    inviteBtn: 'Invite',
+    inviting: 'Inviting...',
+    inviteTeacherSuccess: 'Teacher invitation sent successfully!',
+    inviteStudentSuccess: 'Student invitation sent successfully!',
+    inviteEmailRequired: 'Please enter a valid email address.',
     calendarTitle: 'Course Calendar & Deadlines',
     calendarSubtitle: 'View upcoming assignment deadlines and course events',
     openGoogleCalendar: 'Open in Google Calendar',
@@ -479,6 +526,25 @@ export const translations: Record<Language, Translations> = {
     menuTemplates: 'Template Classes',
     menuProfile: 'Profile',
     menuSettings: 'Settings',
+    menuAdmin: 'Admin',
+    adminTitle: 'Admin',
+    themeSystem: 'System default',
+    themeLight: 'Light',
+    themeDark: 'Dark',
+    themeModeLabel: 'Appearance',
+    unauthorizedAdminTitle: 'Access Denied',
+    unauthorizedAdminDesc: 'Only authorized teachers can access the Admin console.',
+    backToClasses: 'Back to Classes',
+    statusFilterLabel: 'Filter by status',
+    allStatuses: 'All statuses',
+    statusPublished: 'Published',
+    statusDraft: 'Draft',
+    statusScheduled: 'Scheduled',
+    activityStateLabel: 'Status',
+    scheduleDateLabel: 'Scheduled date',
+    scheduleTimeLabel: 'Scheduled time',
+    publishNowAction: 'Publish now',
+    scheduledTimeRequired: 'Please set a scheduled date and time in the future',
   },
   vi: {
     appTitle: 'Vietnamese with Ryan',
@@ -539,6 +605,20 @@ export const translations: Record<Language, Translations> = {
     studentsTitle: 'Học sinh',
     coTeachersDesc: 'Đồng giáo viên có thể quản lý bài tập, đăng thông báo và xem sổ điểm.',
     studentsEnrolled: 'học sinh đã tham gia',
+    inviteTeachers: 'Mời giáo viên',
+    inviteStudents: 'Mời học sinh',
+    inviteTeacherDialogTitle: 'Mời đồng giáo viên',
+    inviteStudentDialogTitle: 'Mời học sinh',
+    inviteTeacherDesc: 'Giáo viên bạn thêm có thể làm mọi việc như bạn, ngoại trừ việc xóa lớp học.',
+    inviteStudentDesc: 'Mời học sinh tham gia lớp học qua email hoặc bằng cách chia sẻ đường liên kết mời.',
+    teacherEmailPlaceholder: 'Nhập địa chỉ email giáo viên',
+    studentEmailPlaceholder: 'Nhập địa chỉ email học sinh',
+    inviteLinkCopied: 'Đã sao chép đường liên kết mời vào bộ nhớ tạm!',
+    inviteBtn: 'Mời',
+    inviting: 'Đang mời...',
+    inviteTeacherSuccess: 'Đã gửi lời mời giáo viên thành công!',
+    inviteStudentSuccess: 'Đã gửi lời mời học sinh thành công!',
+    inviteEmailRequired: 'Vui lòng nhập địa chỉ email hợp lệ.',
     calendarTitle: 'Lịch & Hạn nộp bài tập',
     calendarSubtitle: 'Theo dõi hạn nộp bài tập và các sự kiện của khóa học',
     openGoogleCalendar: 'Mở Google Calendar của lớp',
@@ -718,6 +798,25 @@ export const translations: Record<Language, Translations> = {
     menuTemplates: 'Khóa học mẫu',
     menuProfile: 'Hồ sơ',
     menuSettings: 'Cài đặt',
+    menuAdmin: 'Quản trị',
+    adminTitle: 'Quản trị hệ thống',
+    themeSystem: 'Theo hệ thống',
+    themeLight: 'Sáng',
+    themeDark: 'Tối',
+    themeModeLabel: 'Giao diện',
+    unauthorizedAdminTitle: 'Không có quyền truy cập',
+    unauthorizedAdminDesc: 'Chỉ giáo viên được cấp quyền mới có thể truy cập trang Quản trị.',
+    backToClasses: 'Về trang Lớp học',
+    statusFilterLabel: 'Lọc theo trạng thái',
+    allStatuses: 'Tất cả trạng thái',
+    statusPublished: 'Đã xuất bản',
+    statusDraft: 'Bản nháp',
+    statusScheduled: 'Đã lên lịch',
+    activityStateLabel: 'Trạng thái hoạt động',
+    scheduleDateLabel: 'Ngày lên lịch đăng',
+    scheduleTimeLabel: 'Giờ lên lịch',
+    publishNowAction: 'Giao bài ngay',
+    scheduledTimeRequired: 'Vui lòng chọn ngày và giờ lên lịch trong tương lai',
   },
 };
 

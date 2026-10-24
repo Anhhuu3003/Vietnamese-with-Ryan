@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import {
-  MdSwitch,
   MdIconButton,
   MdFilledButton,
 } from '@/components/md3';
@@ -15,17 +14,14 @@ export default function Sidebar() {
   const {
     authStatus,
     loadingAuth,
-    lang,
-    setLang,
     t,
-    isDark,
-    toggleTheme,
     signOut,
     setSelectedCourse,
   } = useApp();
 
   const isClassesActive = pathname === '/' || pathname.startsWith('/classes');
   const isTemplatesActive = pathname.startsWith('/template-classes');
+  const isAdminActive = pathname.startsWith('/admin');
   const isProfileActive = pathname.startsWith('/profile');
   const isSettingsActive = pathname.startsWith('/settings');
 
@@ -126,6 +122,41 @@ export default function Sidebar() {
           </Link>
         )}
 
+        {/* Admin (Only for Teachers / Admins) */}
+        {authStatus.user?.role !== 'student' && (
+          <Link
+            href="/admin"
+            title={t.menuAdmin}
+            className="flex flex-col md:items-center lg:flex-row lg:space-x-3 text-inherit no-underline select-none group"
+          >
+            <div
+              className={`flex items-center justify-center transition-all ${
+                isAdminActive
+                  ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] shadow-xs'
+                  : 'text-[var(--app-text-primary)] opacity-75 group-hover:opacity-100 group-hover:bg-[var(--md-sys-color-surface-container)]'
+              } md:w-14 md:h-8 md:rounded-full lg:w-auto lg:h-auto lg:px-4 lg:py-3 lg:rounded-full lg:flex-1`}
+            >
+              <span
+                className={`material-symbols-outlined text-2xl flex-shrink-0 ${
+                  isAdminActive ? 'text-[var(--app-primary)]' : ''
+                }`}
+              >
+                admin_panel_settings
+              </span>
+              <span className="hidden lg:inline truncate flex-1 ml-3 font-semibold text-sm">
+                {t.menuAdmin}
+              </span>
+            </div>
+            <span
+              className={`hidden md:block lg:hidden text-[10px] font-semibold mt-1 tracking-tight truncate max-w-[64px] text-center ${
+                isAdminActive ? 'text-[var(--app-primary)] font-bold' : 'text-[var(--app-text-secondary)]'
+              }`}
+            >
+              {t.menuAdmin}
+            </span>
+          </Link>
+        )}
+
         {/* Profile */}
         <Link
           href="/profile"
@@ -193,30 +224,10 @@ export default function Sidebar() {
         </Link>
       </nav>
 
-      {/* Sidebar Footer Controls: Theme, Language, Account */}
+      {/* Sidebar Footer Controls: User Account */}
       <div className="p-2 lg:p-4 border-t border-[var(--app-border)] bg-[var(--app-card-bg)]">
         {/* Compact Mode for iPad */}
-        <div className="flex md:flex-col lg:hidden items-center justify-center space-y-3 py-1">
-          {/* Language Toggle Button */}
-          <MdIconButton
-            onClick={() => setLang(lang === 'vi' ? 'en' : 'vi')}
-            title={lang === 'vi' ? 'Chuyển sang Tiếng Anh (EN)' : 'Switch to Vietnamese (VI)'}
-          >
-            <span className="text-xs font-black text-[var(--app-primary)]">
-              {lang.toUpperCase()}
-            </span>
-          </MdIconButton>
-
-          {/* Theme Toggle */}
-          <MdIconButton
-            onClick={toggleTheme}
-            title={isDark ? t.lightMode : t.darkMode}
-          >
-            <span className="material-symbols-outlined text-xl">
-              {isDark ? 'light_mode' : 'dark_mode'}
-            </span>
-          </MdIconButton>
-
+        <div className="flex md:flex-col lg:hidden items-center justify-center py-1">
           {/* User Avatar */}
           {!loadingAuth && authStatus.authenticated && authStatus.user && (
             <Link href="/profile" title={authStatus.user.name} className="block no-underline">
@@ -237,35 +248,7 @@ export default function Sidebar() {
         </div>
 
         {/* Full Expanded Mode for Desktop (Lg and above) */}
-        <div className="hidden lg:block space-y-3">
-          {/* Language & Theme Row */}
-          <div className="flex items-center justify-between px-2 py-1 rounded-2xl bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)]">
-            <span className="text-xs font-semibold text-[var(--app-text-secondary)]">
-              {lang === 'vi' ? 'Ngôn ngữ & Giao diện' : 'Language & Theme'}
-            </span>
-            <div className="flex items-center space-x-1.5">
-              {/* Language Icon Button */}
-              <MdIconButton
-                onClick={() => setLang(lang === 'vi' ? 'en' : 'vi')}
-                title={lang === 'vi' ? 'Chuyển sang English (EN)' : 'Chuyển sang Tiếng Việt (VI)'}
-              >
-                <span className="text-xs font-black text-[var(--app-primary)]">
-                  {lang.toUpperCase()}
-                </span>
-              </MdIconButton>
-
-              {/* Theme Toggle Button */}
-              <MdIconButton
-                onClick={toggleTheme}
-                title={isDark ? t.lightMode : t.darkMode}
-              >
-                <span className="material-symbols-outlined text-xl">
-                  {isDark ? 'light_mode' : 'dark_mode'}
-                </span>
-              </MdIconButton>
-            </div>
-          </div>
-
+        <div className="hidden lg:block">
           {/* User Account / Profile Box */}
           {!loadingAuth && (
             <div>

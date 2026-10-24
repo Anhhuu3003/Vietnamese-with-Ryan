@@ -7,17 +7,14 @@ import {
   MdFilledButton,
   MdCircularProgress,
 } from '@/components/md3';
+import FullPageLoader from '@/components/FullPageLoader';
 import UserProfileView from '@/components/UserProfileView';
 
 export default function ProfilePage() {
   const { authStatus, loadingAuth, courses, lang, t } = useApp();
 
   if (loadingAuth) {
-    return (
-      <div className="flex-1 flex items-center justify-center py-20">
-        <MdCircularProgress indeterminate />
-      </div>
-    );
+    return <FullPageLoader label={lang === 'vi' ? 'Đang tải thông tin...' : 'Loading...'} />;
   }
 
   if (!authStatus.authenticated || !authStatus.user) {

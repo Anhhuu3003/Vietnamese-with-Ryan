@@ -16,7 +16,7 @@ export async function PATCH(
 
     const { courseId, materialId } = params;
     const body = await req.json();
-    const { title, description, topicId } = body;
+    const { title, description, topicId, state, scheduledTime } = body;
 
     if (!title || !title.trim()) {
       return NextResponse.json({ error: 'Tiêu đề tài liệu không được để trống' }, { status: 400 });
@@ -27,6 +27,8 @@ export async function PATCH(
       title: title.trim(),
       description: description || '',
       topicId: topicId !== undefined ? topicId : null,
+      state: state || undefined,
+      scheduledTime: scheduledTime || undefined,
     });
 
     return NextResponse.json({ success: true, material: updated });
