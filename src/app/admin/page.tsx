@@ -8,6 +8,7 @@ import {
   MdOutlinedButton,
   MdCircularProgress,
 } from '@/components/md3';
+import FullPageLoader from '@/components/FullPageLoader';
 import MdContainedLoading from '@/components/md3/MdContainedLoading';
 
 export default function AdminPage() {
@@ -113,9 +114,7 @@ export default function AdminPage() {
           </div>
 
           {loadingDbStatus ? (
-            <div className="py-8 flex justify-center">
-              <MdCircularProgress indeterminate />
-            </div>
+            <FullPageLoader label={lang === 'vi' ? 'Đang kiểm tra kết nối Supabase...' : 'Checking database connection...'} />
           ) : dbStatus ? (
             <div className="space-y-4">
               <div className="flex items-center space-x-2">

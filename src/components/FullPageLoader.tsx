@@ -42,14 +42,8 @@ export default function FullPageLoader({
     </div>
   );
 
-  if (!fullPage) {
-    return (
-      <div className="py-12 flex items-center justify-center w-full">
-        {content}
-      </div>
-    );
-  }
-
+  // Always render fullPage overlay per project architectural rule:
+  // "Thay tất cả các loader bằng màn hình loader full page (cho dù là load để tải cho toàn trang hay load cho một phần nào đó trên trang)"
   return (
     <div
       className="fixed inset-0 z-[9999] bg-[var(--app-bg)]/95 backdrop-blur-md flex flex-col items-center justify-center select-none transition-all duration-300"

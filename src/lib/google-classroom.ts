@@ -1366,37 +1366,9 @@ export async function updateCalendarSessionEvent(
     sessionDate: string;
     startTime: string;
     endTime: string;
-    isCancelled?: boolean;
   }
 ) {
   const calendar = getCalendarClient(auth);
-  if (params.isCancelled) {
-    const cancelBody = {
-      summary: `[ĐÃ HUỶ] ${params.summary}`,
-      description: `Buổi học này đã bị huỷ.\n${params.description || ''}`,
-      status: 'cancelled',
-    };
-    try {
-      const res = await calendar.events.patch({
-        calendarId,
-        eventId,
-        requestBody: cancelBody,
-      });
-      return res.data;
-    } catch (err: any) {
-      if (calendarId !== 'primary') {
-        try {
-          const res = await calendar.events.patch({
-            calendarId: 'primary',
-            eventId,
-            requestBody: cancelBody,
-          });
-          return res.data;
-        } catch (_) {}
-      }
-      throw err;
-    }
-  }
 
   const cleanStartTime = params.startTime.length === 5 ? `${params.startTime}:00` : params.startTime;
   const cleanEndTime = params.endTime.length === 5 ? `${params.endTime}:00` : params.endTime;
@@ -1446,6 +1418,10 @@ export async function deleteCalendarSessionEvent(
     });
     return true;
   } catch (err: any) {
+    // If event is already 404 or 410, it is already deleted from Google Calendar
+    if (err.code === 404 || err.status === 404 || err.code === 410 || err.status === 410) {
+      return true;
+    }
     if (calendarId !== 'primary') {
       try {
         await calendar.events.delete({
@@ -1453,7 +1429,11 @@ export async function deleteCalendarSessionEvent(
           eventId,
         });
         return true;
-      } catch (_) {}
+      } catch (fbErr: any) {
+        if (fbErr.code === 404 || fbErr.status === 404 || fbErr.code === 410 || fbErr.status === 410) {
+          return true;
+        }
+      }
     }
     console.warn('Google Calendar delete event notice:', err.message);
     return false;

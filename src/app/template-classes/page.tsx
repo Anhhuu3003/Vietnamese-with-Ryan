@@ -1226,14 +1226,13 @@ function TemplateClassesContent() {
           </div>
         </div>
 
+        {/* Full Page Loader */}
+        {loadingTemplates && (
+          <FullPageLoader label={lang === 'vi' ? 'Đang tải danh sách lớp học mẫu...' : 'Loading template classes...'} />
+        )}
+
         {/* Templates List */}
-        {loadingTemplates ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-[320px] rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] animate-pulse md-elevation-1" />
-            ))}
-          </div>
-        ) : templateCourses.length === 0 ? (
+        {loadingTemplates ? null : templateCourses.length === 0 ? (
           <div className="py-16 px-6 rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] text-center max-w-md mx-auto space-y-3 md-elevation-1">
             <span className="material-symbols-outlined text-5xl text-[var(--app-text-secondary)] opacity-40 block mx-auto">dashboard_customize</span>
             <h3 className="md-typescale-title-medium font-bold text-[var(--app-title)]">{t.noTemplatesFound}</h3>
@@ -1711,7 +1710,7 @@ function TemplateClassesContent() {
       </div>
 
       {loadingWorkspace ? (
-        <MdContainedLoading label={lang === 'vi' ? 'Đang tải dữ liệu khóa học mẫu...' : 'Loading template...'} />
+        <FullPageLoader label={lang === 'vi' ? 'Đang tải dữ liệu lớp học mẫu...' : 'Loading template...'} sublabel={selectedTemplate?.title} />
       ) : (
         <div className="space-y-6">
           {/* Hero Banner */}

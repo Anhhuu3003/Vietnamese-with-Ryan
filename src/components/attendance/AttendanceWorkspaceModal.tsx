@@ -22,6 +22,7 @@ import {
 } from '@/components/md3';
 import MdDatePicker, { DatePickerValue } from '@/components/md3/MdDatePicker';
 import MdTimePicker, { TimePickerValue } from '@/components/md3/MdTimePicker';
+import FullPageLoader from '@/components/FullPageLoader';
 import { useApp } from '@/context/AppContext';
 import { formatDate, formatTime, formatDateTime } from '@/lib/date-format';
 
@@ -30,6 +31,17 @@ function parseTimeString(timeStr: string): TimePickerValue {
   const h = parseInt(parts[0] || '8', 10);
   const m = parseInt(parts[1] || '0', 10);
   return { hours: isNaN(h) ? 8 : h, minutes: isNaN(m) ? 0 : m };
+}
+
+function parseDateString(dateStr?: string | null): DatePickerValue | null {
+  if (!dateStr) return null;
+  const parts = dateStr.split('-');
+  if (parts.length !== 3) return null;
+  const y = parseInt(parts[0], 10);
+  const m = parseInt(parts[1], 10);
+  const d = parseInt(parts[2], 10);
+  if (isNaN(y) || isNaN(m) || isNaN(d)) return null;
+  return { year: y, month: m, day: d };
 }
 
 interface CurrencyOption {
@@ -218,6 +230,18 @@ export default function AttendanceWorkspaceModal({
   const [addCustomTitle, setAddCustomTitle] = useState('');
   const [addNotes, setAddNotes] = useState('');
   const [isSubmittingSession, setIsSubmittingSession] = useState(false);
+
+  // Edit Session Dialog (Teacher Only)
+  const [editingSession, setEditingSession] = useState<ClassSession | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editSessionDate, setEditSessionDate] = useState<DatePickerValue | null>(null);
+  const [editSessionDatePickerOpen, setEditSessionDatePickerOpen] = useState(false);
+  const [editStartTime, setEditStartTime] = useState('08:00');
+  const [editStartTimePickerOpen, setEditStartTimePickerOpen] = useState(false);
+  const [editEndTime, setEditEndTime] = useState('09:30');
+  const [editEndTimePickerOpen, setEditEndTimePickerOpen] = useState(false);
+  const [editNotes, setEditNotes] = useState('');
+  const [isSubmittingEditSession, setIsSubmittingEditSession] = useState(false);
 
   // Calendar Sync State
   const [isSyncingCalendar, setIsSyncingCalendar] = useState(false);
@@ -586,14 +610,105 @@ export default function AttendanceWorkspaceModal({
     }
   }
 
+  // Open Edit Session Dialog
+  function handleOpenEditSession(sessionItem: ClassSession) {
+    setEditingSession(sessionItem);
+    setEditTitle(sessionItem.title || '');
+    setEditSessionDate(parseDateString(sessionItem.session_date));
+    setEditStartTime(sessionItem.start_time || '08:00');
+    setEditEndTime(sessionItem.end_time || '09:30');
+    setEditNotes(sessionItem.notes || '');
+  }
+
+  // Save Edited Session (Teacher Only - Optimistic UI)
+  async function handleSaveEditSession() {
+    if (!editingSession || !editSessionDate) return;
+
+    const targetId = editingSession.id;
+    const dateStr = `${editSessionDate.year}-${String(editSessionDate.month).padStart(2, '0')}-${String(editSessionDate.day).padStart(2, '0')}`;
+    const titleStr = editTitle.trim() || editingSession.title;
+    const startStr = editStartTime || '08:00';
+    const endStr = editEndTime || '09:30';
+    const notesStr = editNotes.trim();
+
+    const prevSessions = [...sessions];
+
+    // 1. OPTIMISTIC UPDATE: update local sessions list instantly and close modal
+    setSessions((prev) =>
+      prev.map((s) =>
+        s.id === targetId
+          ? {
+              ...s,
+              title: titleStr,
+              session_date: dateStr,
+              start_time: startStr,
+              end_time: endStr,
+              notes: notesStr || null,
+            }
+          : s
+      )
+    );
+    setEditingSession(null);
+
+    try {
+      setIsSubmittingEditSession(true);
+      const res = await fetch(`/api/classroom/courses/${courseId}/attendance/sessions/${targetId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: titleStr,
+          sessionDate: dateStr,
+          startTime: startStr,
+          endTime: endStr,
+          notes: notesStr,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Lỗi cập nhật buổi học');
+
+      // Update session with live server record (including google_calendar_event_id)
+      if (data.session) {
+        setSessions((prev) =>
+          prev.map((s) => (s.id === targetId ? { ...s, ...data.session } : s))
+        );
+      }
+
+      showSnackbar(
+        lang === 'vi'
+          ? 'Đã điều chỉnh buổi học & đồng bộ Google Calendar!'
+          : 'Session updated & synced to Google Calendar!',
+        'success'
+      );
+      loadConfig();
+      if (!isStudent) {
+        loadTuition();
+      }
+    } catch (err: any) {
+      // 2. ROLLBACK: restore previous sessions on error
+      setSessions(prevSessions);
+      showSnackbar(err.message || 'Lỗi điều chỉnh buổi học', 'error');
+    } finally {
+      setIsSubmittingEditSession(false);
+    }
+  }
+
   // Update Session Status (Teacher Only - Optimistic UI)
   async function handleUpdateSessionStatus(sessionItem: ClassSession, newStatus: string) {
     const previousStatus = sessionItem.status;
+    const previousCalId = sessionItem.google_calendar_event_id;
     if (previousStatus === newStatus) return;
 
     // 1. OPTIMISTIC UPDATE: update local state instantly
     setSessions((prev) =>
-      prev.map((s) => (s.id === sessionItem.id ? { ...s, status: newStatus as any } : s))
+      prev.map((s) =>
+        s.id === sessionItem.id
+          ? {
+              ...s,
+              status: newStatus as any,
+              google_calendar_event_id: newStatus === 'CANCELLED' ? null : s.google_calendar_event_id,
+            }
+          : s
+      )
     );
 
     try {
@@ -608,11 +723,24 @@ export default function AttendanceWorkspaceModal({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Lỗi cập nhật trạng thái buổi học');
 
+      // If API returned updated session (e.g. newly restored google_calendar_event_id), sync to local state
+      if (data.session) {
+        setSessions((prev) =>
+          prev.map((s) => (s.id === sessionItem.id ? { ...s, ...data.session } : s))
+        );
+      }
+
       showSnackbar(
         lang === 'vi'
           ? newStatus === 'CANCELLED'
-            ? 'Đã huỷ buổi học & tự động tính lại ngày mở cho các hoạt động tiếp theo!'
+            ? 'Đã huỷ buổi học & xoá sự kiện trên Google Calendar!'
+            : previousStatus === 'CANCELLED'
+            ? 'Đã khôi phục buổi học & tạo lại sự kiện trên Google Calendar!'
             : 'Đã cập nhật trạng thái buổi học!'
+          : newStatus === 'CANCELLED'
+          ? 'Session cancelled & Google Calendar event deleted!'
+          : previousStatus === 'CANCELLED'
+          ? 'Session restored & Google Calendar event created!'
           : 'Session status updated!',
         'success'
       );
@@ -621,9 +749,13 @@ export default function AttendanceWorkspaceModal({
         loadTuition();
       }
     } catch (err: any) {
-      // 2. ROLLBACK: revert back to previous status on error
+      // 2. ROLLBACK: revert back to previous status and calendar ID on error
       setSessions((prev) =>
-        prev.map((s) => (s.id === sessionItem.id ? { ...s, status: previousStatus } : s))
+        prev.map((s) =>
+          s.id === sessionItem.id
+            ? { ...s, status: previousStatus, google_calendar_event_id: previousCalId }
+            : s
+        )
       );
       showSnackbar(err.message, 'error');
     }
@@ -1271,12 +1403,7 @@ export default function AttendanceWorkspaceModal({
         {/* Tab Content */}
         <div slot="content" className="py-4 min-h-[420px] max-h-[65vh] overflow-y-auto">
           {loadingConfig || loadingSessions ? (
-            <div className="flex flex-col items-center justify-center py-16 space-y-3">
-              <MdCircularProgress indeterminate />
-              <p className="md-typescale-body-small text-[var(--app-text-secondary)]">
-                {lang === 'vi' ? 'Đang tải dữ liệu...' : 'Loading data...'}
-              </p>
-            </div>
+            <FullPageLoader label={lang === 'vi' ? 'Đang tải dữ liệu điểm danh...' : 'Loading attendance data...'} />
           ) : (
             <>
               {/* TAB 0: SESSIONS LIST */}
@@ -1466,7 +1593,14 @@ export default function AttendanceWorkspaceModal({
                                       </MdFilledSelect>
                                     </div>
 
-                                    <MdIconButton onClick={() => handleDeleteSession(item)}>
+                                    <MdIconButton
+                                      onClick={() => handleOpenEditSession(item)}
+                                      title={lang === 'vi' ? 'Điều chỉnh buổi học' : 'Edit session'}
+                                    >
+                                      <span className="material-symbols-outlined text-[var(--app-primary)]">edit</span>
+                                    </MdIconButton>
+
+                                    <MdIconButton onClick={() => handleDeleteSession(item)} title={lang === 'vi' ? 'Xoá buổi học' : 'Delete session'}>
                                       <span className="material-symbols-outlined text-red-500">delete</span>
                                     </MdIconButton>
                                   </>
@@ -1534,10 +1668,7 @@ export default function AttendanceWorkspaceModal({
 
                   {/* Student Attendance List */}
                   {loadingRecords ? (
-                    <div className="flex flex-col items-center justify-center py-12 space-y-2">
-                      <MdCircularProgress indeterminate />
-                      <p className="text-xs text-[var(--app-text-secondary)]">{lang === 'vi' ? 'Đang tải danh sách học sinh...' : 'Loading students...'}</p>
-                    </div>
+                    <FullPageLoader label={lang === 'vi' ? 'Đang tải danh sách học sinh...' : 'Loading students...'} />
                   ) : attendanceRecords.length === 0 ? (
                     <div className="p-8 text-center border border-dashed border-[var(--app-border)] rounded-2xl text-[var(--app-text-secondary)]">
                       <p className="md-typescale-body-medium">
@@ -1664,10 +1795,7 @@ export default function AttendanceWorkspaceModal({
                   </div>
 
                   {loadingLeaveRequests ? (
-                    <div className="flex flex-col items-center justify-center py-12 space-y-2">
-                      <MdCircularProgress indeterminate />
-                      <p className="text-xs text-[var(--app-text-secondary)]">{lang === 'vi' ? 'Đang tải đơn xin nghỉ...' : 'Loading...'}</p>
-                    </div>
+                    <FullPageLoader label={lang === 'vi' ? 'Đang tải đơn xin nghỉ...' : 'Loading leave requests...'} />
                   ) : leaveRequests.length === 0 ? (
                     <div className="p-8 text-center border border-dashed border-[var(--app-border)] rounded-2xl text-[var(--app-text-secondary)] space-y-2">
                       <span className="material-symbols-outlined text-4xl">event_available</span>
@@ -1797,10 +1925,7 @@ export default function AttendanceWorkspaceModal({
                   <div className="space-y-3">
 
                     {loadingTuition ? (
-                      <div className="flex flex-col items-center justify-center py-12 space-y-2">
-                        <MdCircularProgress indeterminate />
-                        <p className="text-xs text-[var(--app-text-secondary)]">{lang === 'vi' ? 'Đang tải học phí...' : 'Loading...'}</p>
-                      </div>
+                      <FullPageLoader label={lang === 'vi' ? 'Đang tải học phí...' : 'Loading tuition fees...'} />
                     ) : tuitionStudents.length === 0 ? (
                       <div className="p-8 rounded-2xl border border-dashed border-[var(--app-border)] bg-[var(--app-card-bg)] text-center space-y-2">
                         <span className="material-symbols-outlined text-3xl text-[var(--app-primary)]">school</span>

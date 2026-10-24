@@ -119,8 +119,10 @@ All layout margins, paddings, and gaps follow the 4px / 8px incremental grid:
    - DO NOT use native `alert()` or raw custom banner alert boxes.
 3. **Classwork & Feed Lists**:
    - MUST use `MdList` (`<md-list>`) and `MdListItem` (`<md-list-item>`) with interactive ripple, `slot="start"` for icons, `slot="headline"` for titles, `slot="supporting-text"` for details, and `slot="end"` for actions.
-4. **Loading States**:
-   - MUST use `MdContainedLoading` (`<MdContainedLoading label="..." />`) with a surface container card and circular progress.
+4. **Loading States (Full Page Loader Architecture)**:
+   - **BẮT BUỘC sử dụng màn hình loader toàn trang (`FullPageLoader`)** cho TẤT CẢ các trạng thái loading trong toàn bộ dự án (cho dù là tải dữ liệu cho toàn bộ trang hay tải dữ liệu cho một phần/tab/section trên trang).
+   - **Khi chọn một khoá học**: BẮT BUỘC hiển thị màn hình loader toàn trang (`FullPageLoader`) cho đến khi toàn bộ API dữ liệu của khoá học (activities, coursework, topics, materials, calendar, students, teachers, announcements, v.v.) tải xong hoàn toàn mới hiển thị giao diện khoá học, tránh việc hiển thị chắp vá từng phần.
+   - Thay thế toàn bộ các loader cục bộ, spinner nhỏ (`MdCircularProgress`), placeholder nhấp nháy (skeleton pulse) hoặc card loading bằng `FullPageLoader` chuẩn với hiệu ứng Book Animation thương hiệu `Vietnamese with Ryan`.
 5. **Navigation Rail & Navigation Bar**:
    - Desktop & iPad: MD3 Navigation Rail with active indicator pill (`w-14 h-8 rounded-full`).
    - Mobile: MD3 Navigation Bar (`h-20`, active pill `w-16 h-8 rounded-full`).

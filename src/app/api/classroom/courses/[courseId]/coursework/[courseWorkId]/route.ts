@@ -38,6 +38,23 @@ export async function PATCH(
     return NextResponse.json({ success: true, coursework: updated });
   } catch (error: any) {
     console.error('Update coursework error:', error);
+    const isProjectPermissionDenied =
+      error?.message?.includes('@ProjectPermissionDenied') ||
+      error?.code === 403 ||
+      error?.status === 403 ||
+      (typeof error?.message === 'string' && error.message.toLowerCase().includes('not permitted to make this request'));
+
+    if (isProjectPermissionDenied) {
+      return NextResponse.json(
+        {
+          error: 'ProjectPermissionDenied',
+          isProjectPermissionDenied: true,
+          details: 'Bài tập này được tạo ngoài hệ thống (trên giao diện Google Classroom web). Theo chính sách của Google, chỉ có thể chỉnh sửa nội dung trực tiếp trên Google Classroom.',
+        },
+        { status: 403 }
+      );
+    }
+
     return NextResponse.json(
       { error: 'Không thể cập nhật bài tập', details: error.message },
       { status: 500 }
@@ -81,6 +98,23 @@ export async function DELETE(
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error('Delete coursework error:', error);
+    const isProjectPermissionDenied =
+      error?.message?.includes('@ProjectPermissionDenied') ||
+      error?.code === 403 ||
+      error?.status === 403 ||
+      (typeof error?.message === 'string' && error.message.toLowerCase().includes('not permitted to make this request'));
+
+    if (isProjectPermissionDenied) {
+      return NextResponse.json(
+        {
+          error: 'ProjectPermissionDenied',
+          isProjectPermissionDenied: true,
+          details: 'Bài tập này được tạo ngoài hệ thống (trên giao diện Google Classroom web). Theo chính sách của Google, chỉ có thể xóa trực tiếp trên Google Classroom.',
+        },
+        { status: 403 }
+      );
+    }
+
     return NextResponse.json(
       { error: 'Không thể xóa bài tập', details: error.message },
       { status: 500 }

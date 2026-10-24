@@ -61,39 +61,82 @@ export async function PATCH(
     const statusChanged = body.status !== undefined && body.status !== currentSession.status;
     const dateChanged = body.sessionDate !== undefined && body.sessionDate !== currentSession.session_date;
 
-    // 3. Update Google Calendar event if calendarId exists
+    // 3. Synchronize with Google Calendar according to status and adjustments:
+    // Rule:
+    // - Khi điều chỉnh buổi học (ngày, giờ, tiêu đề, ghi chú): cập nhật luôn event của Google Calendar.
+    // - Khi buổi học ở trạng thái huỷ (CANCELLED) hoặc bị xoá: xoá luôn sự kiện trên Google Calendar, google_calendar_event_id = null.
+    // - Ngược lại nếu đổi trạng thái từ huỷ sang trạng thái khác (SCHEDULED/COMPLETED): khôi phục lại sự kiện trên Google Calendar.
     const course = await getCourseDetails(auth, courseId);
     const calendarId = course.calendarId || 'primary';
 
+    const targetStatus = updatePayload.status !== undefined ? updatePayload.status : currentSession.status;
+    const targetTitle = updatePayload.title !== undefined ? updatePayload.title : currentSession.title;
+    const targetDate = updatePayload.session_date || currentSession.session_date;
+    const targetStartTime = updatePayload.start_time || currentSession.start_time || '08:00';
+    const targetEndTime = updatePayload.end_time || currentSession.end_time || '09:30';
+    const targetNotes = updatePayload.notes !== undefined ? updatePayload.notes : currentSession.notes;
+
     if (calendarId) {
       const summary = `${course.name}${course.section ? ` - ${course.section}` : ''}`;
-      if (currentSession.google_calendar_event_id) {
-        try {
-          await updateCalendarSessionEvent(auth, calendarId, currentSession.google_calendar_event_id, {
-            summary,
-            description: `Buổi học #${currentSession.session_number}: ${updatePayload.title || currentSession.title}\n${updatePayload.notes ?? currentSession.notes ?? ''}`,
-            sessionDate: updatePayload.session_date || currentSession.session_date,
-            startTime: updatePayload.start_time || currentSession.start_time,
-            endTime: updatePayload.end_time || currentSession.end_time,
-            isCancelled: updatePayload.status === 'CANCELLED',
-          });
-        } catch (calUpErr: any) {
-          console.warn('Update calendar event notice:', calUpErr.message);
-        }
-      } else if (updatePayload.status !== 'CANCELLED') {
-        try {
-          const calEvent = await createCalendarSessionEvent(auth, calendarId, {
-            summary,
-            description: `Buổi học #${currentSession.session_number}: ${updatePayload.title || currentSession.title}\n${updatePayload.notes ?? currentSession.notes ?? ''}`,
-            sessionDate: updatePayload.session_date || currentSession.session_date,
-            startTime: updatePayload.start_time || currentSession.start_time,
-            endTime: updatePayload.end_time || currentSession.end_time,
-          });
-          if (calEvent?.id) {
-            updatePayload.google_calendar_event_id = calEvent.id;
+      const description = `Buổi học #${currentSession.session_number}: ${targetTitle}\n${targetNotes || ''}`;
+
+      if (targetStatus === 'CANCELLED') {
+        // Trạng thái HUỶ: Xoá luôn sự kiện trên Google Calendar
+        if (currentSession.google_calendar_event_id) {
+          try {
+            await deleteCalendarSessionEvent(auth, calendarId, currentSession.google_calendar_event_id);
+          } catch (calDelErr: any) {
+            console.warn('Delete calendar event on cancel notice:', calDelErr.message);
           }
-        } catch (calInsErr: any) {
-          console.warn('Create calendar event on update notice:', calInsErr.message);
+        }
+        updatePayload.google_calendar_event_id = null;
+      } else {
+        // Trạng thái KHÔNG HUỶ (SCHEDULED, COMPLETED):
+        // Nếu trước đó đang bị huỷ hoặc chưa có event: tạo mới / khôi phục lại sự kiện
+        if (currentSession.status === 'CANCELLED' || !currentSession.google_calendar_event_id) {
+          try {
+            const calEvent = await createCalendarSessionEvent(auth, calendarId, {
+              summary,
+              description,
+              sessionDate: targetDate,
+              startTime: targetStartTime,
+              endTime: targetEndTime,
+            });
+            if (calEvent?.id) {
+              updatePayload.google_calendar_event_id = calEvent.id;
+            }
+          } catch (calInsErr: any) {
+            console.warn('Create calendar event on restore notice:', calInsErr.message);
+          }
+        } else {
+          // Buổi học đang hoạt động và được điều chỉnh: Cập nhật luôn sự kiện trên Google Calendar
+          try {
+            await updateCalendarSessionEvent(auth, calendarId, currentSession.google_calendar_event_id, {
+              summary,
+              description,
+              sessionDate: targetDate,
+              startTime: targetStartTime,
+              endTime: targetEndTime,
+            });
+          } catch (calUpErr: any) {
+            // Nếu sự kiện không còn tồn tại trên Google Calendar (404/410), tạo lại sự kiện mới
+            if (calUpErr.code === 404 || calUpErr.status === 404 || calUpErr.code === 410 || calUpErr.status === 410) {
+              try {
+                const calEvent = await createCalendarSessionEvent(auth, calendarId, {
+                  summary,
+                  description,
+                  sessionDate: targetDate,
+                  startTime: targetStartTime,
+                  endTime: targetEndTime,
+                });
+                if (calEvent?.id) {
+                  updatePayload.google_calendar_event_id = calEvent.id;
+                }
+              } catch (_) {}
+            } else {
+              console.warn('Update calendar event on session adjust notice:', calUpErr.message);
+            }
+          }
         }
       }
     }
@@ -155,7 +198,7 @@ export async function DELETE(
 
     if (curSession?.google_calendar_event_id) {
       const course = await getCourseDetails(auth, courseId);
-      const calendarId = course.calendarId || courseId;
+      const calendarId = course.calendarId || 'primary';
       if (calendarId) {
         await deleteCalendarSessionEvent(auth, calendarId, curSession.google_calendar_event_id);
       }

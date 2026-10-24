@@ -36,6 +36,7 @@ import {
   MdSelectOption,
 } from '@/components/md3';
 import { isLightColor } from '@/lib/color';
+import FullPageLoader from '@/components/FullPageLoader';
 import MdContainedLoading from '@/components/md3/MdContainedLoading';
 import MdDatePicker, { DatePickerValue } from '@/components/md3/MdDatePicker';
 import MdTimePicker, { TimePickerValue } from '@/components/md3/MdTimePicker';
@@ -224,6 +225,7 @@ function ClassesContent() {
 
   // Active Tab Index: 0 Stream, 1 Classwork, 2 People, 3 Grades, 4 Calendar, 5 Drive, 6 Settings
   const [activeTabIndex, setActiveTabIndex] = useState(0);
+  const [loadingCourseData, setLoadingCourseData] = useState(false);
 
   // Classroom Data States
   const [topics, setTopics] = useState<ClassroomTopic[]>([]);
@@ -302,20 +304,27 @@ function ClassesContent() {
       if (selectedCourse?.id !== routeCourseId) {
         const found = courses.find((c) => c.id === routeCourseId);
         if (found) {
+          setLoadingCourseData(true);
           setSelectedCourse(found);
         } else if (!loadingCourses) {
+          setLoadingCourseData(true);
           fetch(`/api/classroom/courses/${routeCourseId}`)
             .then((res) => res.json())
             .then((data) => {
               if (data.course) setSelectedCourse(data.course);
+              else setLoadingCourseData(false);
             })
-            .catch((err) => console.warn('Failed to load course from route:', err));
+            .catch((err) => {
+              console.warn('Failed to load course from route:', err);
+              setLoadingCourseData(false);
+            });
         }
       }
     } else if (!params?.id && selectedCourse) {
       setSelectedCourse(null);
+      setLoadingCourseData(false);
     }
-  }, [routeCourseId, courses, loadingCourses, selectedCourse, params?.id, setSelectedCourse]);
+  }, [routeCourseId, courses, loadingCourses, selectedCourse?.id, params?.id, setSelectedCourse]);
 
   // Sync tab & Attendance modal from URL search params
   useEffect(() => {
@@ -424,7 +433,6 @@ function ClassesContent() {
   const [formDescription, setFormDescription] = useState('');
   const [formMaxPoints, setFormMaxPoints] = useState<number>(100);
   const [formTopicId, setFormTopicId] = useState('');
-  const [formGradeCategoryId, setFormGradeCategoryId] = useState<string>('');
   const [formQuestionType, setFormQuestionType] = useState<'SHORT_ANSWER_QUESTION' | 'MULTIPLE_CHOICE_QUESTION'>('SHORT_ANSWER_QUESTION');
   const [formChoices, setFormChoices] = useState<string[]>(['Option 1', 'Option 2']);
   const [formLink, setFormLink] = useState('');
@@ -598,29 +606,44 @@ function ClassesContent() {
       setSelectedLevelOption(currentLvl);
       setCustomLevelText(currentLvl);
 
-      loadTopics(selectedCourse.id);
-      loadCoursework(selectedCourse.id);
-      loadCourseworkSettings(selectedCourse.id);
-      loadActivityOrders(selectedCourse.id);
-      loadExtensionActivities(selectedCourse.id);
-      loadMaterials(selectedCourse.id);
-      loadStudents(selectedCourse.id);
-      loadTeachers(selectedCourse.id);
-      loadAnnouncements(selectedCourse.id);
-      loadCalendar(selectedCourse.id);
-      if (selectedCourse.teacherFolder?.id) {
-        loadDriveFiles(selectedCourse.id, selectedCourse.teacherFolder.id);
-      } else {
-        setDriveFiles([]);
-      }
+      loadCourseAllData(selectedCourse.id, selectedCourse.teacherFolder?.id);
+
       setSelectedWorkForGrading(null);
       setSubmissions([]);
       setLastSyncResult(null);
     }
-  }, [selectedCourse]);
+  }, [selectedCourse?.id]);
+
+  // Unified loader for all course data
+  async function loadCourseAllData(courseId: string, folderId?: string | null) {
+    setLoadingCourseData(true);
+    try {
+      const promises: Promise<any>[] = [
+        loadTopics(courseId),
+        loadCoursework(courseId),
+        loadCourseworkSettings(courseId),
+        loadActivityOrders(courseId),
+        loadExtensionActivities(courseId),
+        loadMaterials(courseId),
+        loadStudents(courseId),
+        loadTeachers(courseId),
+        loadAnnouncements(courseId),
+        loadCalendar(courseId),
+      ];
+      if (folderId) {
+        promises.push(loadDriveFiles(courseId, folderId));
+      } else {
+        setDriveFiles([]);
+      }
+      await Promise.allSettled(promises);
+    } finally {
+      setLoadingCourseData(false);
+    }
+  }
 
   // 1. Select a Course & Load Live Details
   async function selectCourse(course: ClassroomCourse) {
+    setLoadingCourseData(true);
     setSelectedCourse(course);
     setActiveTabIndex(0);
     router.push(`/classes/${course.id}?tab=stream`);
@@ -668,6 +691,7 @@ function ClassesContent() {
     if (selectedCourse?.id) {
       loadCoursework(selectedCourse.id);
       loadExtensionActivities(selectedCourse.id);
+      loadCalendar(selectedCourse.id);
     }
   }
 
@@ -1363,7 +1387,6 @@ function ClassesContent() {
     setFormLink('');
     setFormDueDate(null);
     setFormDueTime(null);
-    setFormGradeCategoryId('');
     setFormState('PUBLISHED');
     setFormScheduledDate(null);
     setFormScheduledTime(null);
@@ -1401,7 +1424,6 @@ function ClassesContent() {
     const currentState = formState;
     const currentQuestionType = formQuestionType;
     const currentChoices = formChoices;
-    const currentGradeCategoryId = formGradeCategoryId;
 
     // 1. OPTIMISTIC UPDATE: add item immediately and close modal
     if (currentModalType === 'TOPIC') {
@@ -1503,26 +1525,40 @@ function ClassesContent() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.details || data.error || 'Failed to create activity');
 
-        // Save coursework settings (grade category & due time cleared state)
+        // Update coursework id and handle cleared due time if any
         const createdCw = data.coursework;
         if (createdCw?.id) {
-          setCoursework((prev) => prev.map((c) => (c.id === tempId ? { ...c, id: createdCw.id } : c)));
-          const selectedCat = selectedCourse.gradebookSettings?.gradeCategories?.find(
-            (c: any) => (c.id && c.id === currentGradeCategoryId) || c.name === currentGradeCategoryId
+          setCoursework((prev) =>
+            prev.map((c) =>
+              c.id === tempId
+                ? {
+                    ...c,
+                    id: createdCw.id,
+                  }
+                : c
+            )
           );
-          try {
-            await fetch(`/api/classroom/courses/${selectedCourse.id}/coursework-settings`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                courseWorkId: createdCw.id,
-                gradeCategoryId: currentGradeCategoryId || null,
-                gradeCategoryName: selectedCat?.name || null,
-                isDueTimeCleared: !currentDueTime,
-              }),
-            });
-          } catch (e) {
-            console.warn('Failed to save coursework settings:', e);
+
+          if (!currentDueTime) {
+            setCourseworkSettings((prev) => ({
+              ...prev,
+              [createdCw.id]: {
+                isDueTimeCleared: true,
+              },
+            }));
+
+            try {
+              await fetch(`/api/classroom/courses/${selectedCourse.id}/coursework-settings`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  courseWorkId: createdCw.id,
+                  isDueTimeCleared: true,
+                }),
+              });
+            } catch (e) {
+              console.warn('Failed to save coursework settings:', e);
+            }
           }
         }
 
@@ -1631,12 +1667,9 @@ function ClassesContent() {
         const isDefaultEOD = item.dueTime?.hours === 23 && (item.dueTime?.minutes === 59 || item.dueTime?.minutes === undefined);
         const isTimeCleared = cwSetting?.isDueTimeCleared || (!item.dueTime) || isDefaultEOD;
         setFormDueTime(isTimeCleared ? null : { hours: item.dueTime.hours ?? 23, minutes: item.dueTime.minutes ?? 59 });
-        const savedCat = cwSetting?.gradeCategoryId || item.gradeCategoryId || item.gradeCategory?.id || '';
-        setFormGradeCategoryId(savedCat);
       } else {
         setFormDueDate(null);
         setFormDueTime(null);
-        setFormGradeCategoryId('');
       }
     }
   }
@@ -1660,6 +1693,7 @@ function ClassesContent() {
     const prevTopics = [...topics];
     const prevMaterials = [...materials];
     const prevCoursework = [...coursework];
+    const prevCourseworkSettings = { ...courseworkSettings };
     const targetId = editingItem.id;
     const currentItem = editingItem;
     const scheduledTime = formState === 'SCHEDULED' ? getScheduledTimeISO(formScheduledDate, formScheduledTime) : null;
@@ -1670,7 +1704,6 @@ function ClassesContent() {
     const currentState = formState;
     const currentDueDate = formDueDate;
     const currentDueTime = formDueTime;
-    const currentGradeCategoryId = formGradeCategoryId;
 
     // 1. OPTIMISTIC UPDATE: update local state immediately and close modal
     if (currentItem.type === 'topic') {
@@ -1710,6 +1743,13 @@ function ClassesContent() {
             : c
         )
       );
+      setCourseworkSettings((prev) => ({
+        ...prev,
+        [targetId]: {
+          ...prev[targetId],
+          isDueTimeCleared: !currentDueTime,
+        },
+      }));
     }
     setEditingItem(null);
 
@@ -1722,6 +1762,7 @@ function ClassesContent() {
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.details || data.error || 'Failed to update topic');
+        showSnackbar(lang === 'vi' ? 'Đã cập nhật chủ đề thành công' : 'Topic updated successfully', 'success');
       } else if (currentItem.type === 'material') {
         const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/materials/${targetId}`, {
           method: 'PATCH',
@@ -1736,50 +1777,85 @@ function ClassesContent() {
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.details || data.error || 'Failed to update material');
+        showSnackbar(lang === 'vi' ? 'Đã cập nhật tài liệu thành công' : 'Material updated successfully', 'success');
       } else {
-        const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/coursework/${targetId}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            title: currentTitle,
-            description: currentDescription,
-            maxPoints: currentMaxPoints,
-            topicId: currentTopicId || null,
-            dueDate: currentDueDate ? { year: currentDueDate.year, month: currentDueDate.month, day: currentDueDate.day } : null,
-            dueTime: currentDueDate ? (currentDueTime ? { hours: currentDueTime.hours, minutes: currentDueTime.minutes } : { hours: 23, minutes: 59 }) : null,
-            state: currentState,
-            scheduledTime,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.details || data.error || 'Failed to update coursework');
+        // Coursework
+        const origItem = currentItem.item;
+        const origTitle = (origItem?.title || '').trim();
+        const origDesc = (origItem?.description || '').trim();
+        const origPoints = origItem?.maxPoints !== undefined && origItem?.maxPoints !== null ? Number(origItem.maxPoints) : 100;
+        const origTopic = origItem?.topicId || '';
+        const origState = origItem?.state || 'PUBLISHED';
+        const origSched = origItem?.scheduledTime || null;
+        const origDue = origItem?.dueDate ? { year: origItem.dueDate.year, month: origItem.dueDate.month, day: origItem.dueDate.day } : null;
+        const origTime = origItem?.dueTime ? { hours: origItem.dueTime.hours ?? 23, minutes: origItem.dueTime.minutes ?? 59 } : null;
 
-        // Save coursework settings (grade category & due time cleared state)
-        const selectedCat = selectedCourse.gradebookSettings?.gradeCategories?.find(
-          (c: any) => (c.id && c.id === currentGradeCategoryId) || c.name === currentGradeCategoryId
-        );
+        const titleChanged = currentTitle !== origTitle;
+        const descChanged = currentDescription.trim() !== origDesc;
+        const pointsChanged = Number(currentMaxPoints) !== Number(origPoints);
+        const topicChanged = (currentTopicId || '') !== (origTopic || '');
+        const stateChanged = currentState !== origState;
+        const schedChanged = scheduledTime !== origSched;
+        const dueChanged = JSON.stringify(currentDueDate || null) !== JSON.stringify(origDue || null);
+        const timeChanged = currentDueDate
+          ? (currentDueTime?.hours ?? 23) !== (origTime?.hours ?? 23) || (currentDueTime?.minutes ?? 59) !== (origTime?.minutes ?? 59)
+          : Boolean(origDue);
+
+        const googleClassroomFieldsChanged =
+          titleChanged ||
+          descChanged ||
+          pointsChanged ||
+          topicChanged ||
+          stateChanged ||
+          schedChanged ||
+          dueChanged ||
+          timeChanged;
+
+        if (googleClassroomFieldsChanged) {
+          const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/coursework/${targetId}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              title: currentTitle,
+              description: currentDescription,
+              maxPoints: currentMaxPoints,
+              topicId: currentTopicId || null,
+              dueDate: currentDueDate ? { year: currentDueDate.year, month: currentDueDate.month, day: currentDueDate.day } : null,
+              dueTime: currentDueDate ? (currentDueTime ? { hours: currentDueTime.hours, minutes: currentDueTime.minutes } : { hours: 23, minutes: 59 }) : null,
+              state: currentState,
+              scheduledTime,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            throw new Error(data.details || data.error || 'Failed to update coursework');
+          }
+        }
+
+        // Save due time cleared state in Supabase
         try {
           await fetch(`/api/classroom/courses/${selectedCourse.id}/coursework-settings`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               courseWorkId: targetId,
-              gradeCategoryId: currentGradeCategoryId || null,
-              gradeCategoryName: selectedCat?.name || null,
               isDueTimeCleared: !currentDueTime,
             }),
           });
         } catch (e) {
           console.warn('Failed to save coursework settings:', e);
         }
-      }
 
-      showSnackbar(lang === 'vi' ? 'Đã cập nhật thay đổi thành công' : 'Updated successfully', 'success');
+        showSnackbar(lang === 'vi' ? 'Đã cập nhật thay đổi thành công' : 'Updated successfully', 'success');
+      }
     } catch (err: any) {
       // 2. ROLLBACK ON ERROR
       if (currentItem.type === 'topic') setTopics(prevTopics);
       else if (currentItem.type === 'material') setMaterials(prevMaterials);
-      else setCoursework(prevCoursework);
+      else {
+        setCoursework(prevCoursework);
+        setCourseworkSettings(prevCourseworkSettings);
+      }
       showSnackbar(err.message, 'error');
     }
   }
@@ -2192,8 +2268,7 @@ function ClassesContent() {
     const pointsLabel = !isMaterial
       ? (item.maxPoints && item.maxPoints > 0 ? `${item.maxPoints} pts` : t.ungraded)
       : null;
-    const cwSetting = type === 'coursework' ? courseworkSettings[item.id] : undefined;
-    const gradeCategoryName = cwSetting?.gradeCategoryName || item.gradeCategory?.name || (item.gradeCategoryId && selectedCourse?.gradebookSettings?.gradeCategories?.find((c: any) => c.id === item.gradeCategoryId)?.name) || null;
+    const gradeCategoryName = item.gradeCategory?.name || (item.gradeCategoryId && selectedCourse?.gradebookSettings?.gradeCategories?.find((c: any) => c.id === item.gradeCategoryId)?.name) || null;
 
     if (isExpanded) {
       return (
@@ -2619,6 +2694,17 @@ function ClassesContent() {
   // Render Classes Grid or Course Detail View
   return (
     <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex-1 flex flex-col">
+      {/* Full Page Loaders */}
+      {loadingCourses && (
+        <FullPageLoader label={lang === 'vi' ? 'Đang tải danh sách lớp học...' : 'Loading classes...'} />
+      )}
+      {selectedCourse && loadingCourseData && (
+        <FullPageLoader
+          label={lang === 'vi' ? 'Đang tải dữ liệu lớp học...' : 'Loading class data...'}
+          sublabel={selectedCourse.name || 'Vietnamese with Ryan'}
+        />
+      )}
+
       {!selectedCourse ? (
         /* Course Grid View */
         <div>
@@ -2634,13 +2720,7 @@ function ClassesContent() {
             </div>
           </div>
 
-          {loadingCourses ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-              {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-                <div key={i} className="h-[320px] rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] animate-pulse md-elevation-1" />
-              ))}
-            </div>
-          ) : courses.length === 0 ? (
+          {loadingCourses ? null : courses.length === 0 ? (
             <div className="py-16 px-6 rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] text-center max-w-md mx-auto space-y-3 md-elevation-1">
               <span className="material-symbols-outlined text-5xl text-[var(--app-text-secondary)] opacity-40 block mx-auto">school</span>
               <h3 className="md-typescale-title-medium font-bold text-[var(--app-title)]">{t.noCoursesFound}</h3>
@@ -3034,9 +3114,7 @@ function ClassesContent() {
 
                       {/* Stream Activity & Announcements Feed */}
                       {loadingAnnouncements || loadingCoursework ? (
-                        <div className="py-12 text-center">
-                          <MdCircularProgress indeterminate />
-                        </div>
+                        <FullPageLoader label={lang === 'vi' ? 'Đang tải thông báo lớp học...' : 'Loading announcements...'} />
                       ) : streamFeedItems.length === 0 ? (
                         <div className="py-12 text-center text-sm text-[var(--app-text-secondary)] bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--app-border)]">
                           <span className="material-symbols-outlined text-4xl mb-2 opacity-50 block">campaign</span>
@@ -3856,7 +3934,7 @@ function ClassesContent() {
                           assignment
                         </span>
                         {coursework.map((w) => {
-                          const catName = courseworkSettings[w.id]?.gradeCategoryName || w.gradeCategory?.name || (w.gradeCategoryId && selectedCourse?.gradebookSettings?.gradeCategories?.find((c: any) => c.id === w.gradeCategoryId)?.name) || null;
+                          const catName = w.gradeCategory?.name || (w.gradeCategoryId && selectedCourse?.gradebookSettings?.gradeCategories?.find((c: any) => c.id === w.gradeCategoryId)?.name) || null;
                           return (
                             <MdSelectOption
                               key={w.id}
@@ -3926,7 +4004,7 @@ function ClassesContent() {
                           <p className="text-xs text-[var(--app-text-secondary)]">
                             {t.pointsLabel}: {selectedWorkForGrading.maxPoints && selectedWorkForGrading.maxPoints > 0 ? `${selectedWorkForGrading.maxPoints} pts` : t.ungraded}
                             {(() => {
-                              const cat = courseworkSettings[selectedWorkForGrading.id]?.gradeCategoryName || selectedWorkForGrading.gradeCategory?.name || (selectedWorkForGrading.gradeCategoryId && selectedCourse?.gradebookSettings?.gradeCategories?.find((c: any) => c.id === selectedWorkForGrading.gradeCategoryId)?.name) || null;
+                              const cat = selectedWorkForGrading.gradeCategory?.name || (selectedWorkForGrading.gradeCategoryId && selectedCourse?.gradebookSettings?.gradeCategories?.find((c: any) => c.id === selectedWorkForGrading.gradeCategoryId)?.name) || null;
                               return cat ? ` • ${cat}` : '';
                             })()}
                           </p>
@@ -3941,9 +4019,10 @@ function ClassesContent() {
                       </div>
 
                       {loadingSubmissions ? (
-                        <div className="py-8 text-center text-xs text-[var(--app-text-secondary)]">
-                          <MdCircularProgress indeterminate />
-                        </div>
+                        <FullPageLoader
+                          label={lang === 'vi' ? 'Đang tải bảng điểm và bài nộp...' : 'Loading grades and submissions...'}
+                          sublabel={selectedWorkForGrading?.title}
+                        />
                       ) : submissions.length === 0 ? (
                         <div className="p-8 text-center bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--app-border)] text-xs text-[var(--app-text-secondary)]">
                           {t.noStudentsInWork}
@@ -4104,6 +4183,9 @@ function ClassesContent() {
               {/* TAB 4: CALENDAR */}
               {activeTabIndex === 4 && (
                 <div className="space-y-6 max-w-5xl mx-auto">
+                  {loadingCalendar && (
+                    <FullPageLoader label={lang === 'vi' ? 'Đang tải lịch học Google Calendar...' : 'Loading calendar...'} />
+                  )}
                   {/* Interactive Calendar Month Header */}
                   <div className="p-4 sm:p-6 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="flex items-center space-x-3">
@@ -4374,7 +4456,7 @@ function ClassesContent() {
                   <div className="space-y-3">
 
                     {loadingDriveFiles ? (
-                      <div className="py-8 text-center"><MdCircularProgress indeterminate /></div>
+                      <FullPageLoader label={lang === 'vi' ? 'Đang tải tệp Google Drive...' : 'Loading Google Drive files...'} />
                     ) : driveFiles.length === 0 ? (
                       <div className="py-12 text-center text-sm text-[var(--app-text-secondary)] bg-[var(--md-sys-color-surface-container)] rounded-2xl border border-[var(--app-border)]">
                         <span className="material-symbols-outlined text-4xl mb-2 opacity-50 block">folder_open</span>
@@ -4971,33 +5053,6 @@ function ClassesContent() {
                       ))}
                     </MdFilledSelect>
                   </div>
-
-                  {/* Grade Category Selection for Coursework (Assignments/Quizzes/Questions) */}
-                  {createModalType !== 'MATERIAL' && selectedCourse?.gradebookSettings?.gradeCategories && selectedCourse.gradebookSettings.gradeCategories.length > 0 && (
-                    <div className="sm:col-span-2">
-                      <MdFilledSelect
-                        label={lang === 'vi' ? 'Danh mục điểm' : 'Grade Category'}
-                        value={formGradeCategoryId}
-                        onChange={(e: any) => setFormGradeCategoryId(e.target.value)}
-                        style={{ width: '100%' }}
-                      >
-                        <span className="material-symbols-outlined" slot="leading-icon">grading</span>
-                        <MdSelectOption value="">
-                          <div slot="headline">{lang === 'vi' ? '— Không có danh mục điểm —' : '— No grade category —'}</div>
-                        </MdSelectOption>
-                        {selectedCourse.gradebookSettings.gradeCategories.map((cat: any) => {
-                          const weightPct = cat.weight ? (cat.weight > 100 ? cat.weight / 10000 : cat.weight) : null;
-                          return (
-                            <MdSelectOption key={cat.id || cat.name} value={cat.id || cat.name}>
-                              <div slot="headline">
-                                {cat.name} {weightPct ? `(${weightPct}%)` : ''}
-                              </div>
-                            </MdSelectOption>
-                          );
-                        })}
-                      </MdFilledSelect>
-                    </div>
-                  )}
                 </div>
               )}
 
@@ -5388,33 +5443,6 @@ function ClassesContent() {
                       ))}
                     </MdFilledSelect>
                   </div>
-
-                  {/* Grade Category Selection for Edit Modal */}
-                  {editingItem.type !== 'material' && selectedCourse?.gradebookSettings?.gradeCategories && selectedCourse.gradebookSettings.gradeCategories.length > 0 && (
-                    <div className="sm:col-span-2">
-                      <MdFilledSelect
-                        label={lang === 'vi' ? 'Danh mục điểm' : 'Grade Category'}
-                        value={formGradeCategoryId}
-                        onChange={(e: any) => setFormGradeCategoryId(e.target.value)}
-                        style={{ width: '100%' }}
-                      >
-                        <span className="material-symbols-outlined" slot="leading-icon">grading</span>
-                        <MdSelectOption value="">
-                          <div slot="headline">{lang === 'vi' ? '— Không có danh mục điểm —' : '— No grade category —'}</div>
-                        </MdSelectOption>
-                        {selectedCourse.gradebookSettings.gradeCategories.map((cat: any) => {
-                          const weightPct = cat.weight ? (cat.weight > 100 ? cat.weight / 10000 : cat.weight) : null;
-                          return (
-                            <MdSelectOption key={cat.id || cat.name} value={cat.id || cat.name}>
-                              <div slot="headline">
-                                {cat.name} {weightPct ? `(${weightPct}%)` : ''}
-                              </div>
-                            </MdSelectOption>
-                          );
-                        })}
-                      </MdFilledSelect>
-                    </div>
-                  )}
 
                   {/* MD3 Date & Time Pickers for Edit Modal */}
                   {editingItem.type !== 'material' && (

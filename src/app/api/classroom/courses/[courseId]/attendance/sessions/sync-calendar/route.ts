@@ -5,6 +5,7 @@ import {
   createCalendarSessionEvent,
   getCourseDetails,
   updateCalendarSessionEvent,
+  deleteCalendarSessionEvent,
 } from '@/lib/google-classroom';
 
 export const dynamic = 'force-dynamic';
@@ -66,8 +67,18 @@ export async function POST(
         const displayTitle = sess.title || eventTitle;
         const desc = `Buổi học #${sess.session_number}: ${displayTitle}\n${sess.notes || ''}`;
 
-        if (!sess.google_calendar_event_id && !isCancelled) {
-          // Create new calendar event
+        if (isCancelled) {
+          // Buổi học đã huỷ: Xoá sự kiện trên Google Calendar và đặt google_calendar_event_id: null
+          if (sess.google_calendar_event_id) {
+            await deleteCalendarSessionEvent(auth, calendarId, sess.google_calendar_event_id);
+            await supabase
+              .from('class_attendance_sessions')
+              .update({ google_calendar_event_id: null, updated_at: new Date().toISOString() })
+              .eq('id', sess.id);
+            syncedCount++;
+          }
+        } else if (!sess.google_calendar_event_id) {
+          // Buổi học chưa có sự kiện hoặc được khôi phục từ huỷ: Tạo mới sự kiện
           const calEvent = await createCalendarSessionEvent(auth, calendarId, {
             summary: eventTitle,
             description: desc,
@@ -83,17 +94,38 @@ export async function POST(
               .eq('id', sess.id);
             syncedCount++;
           }
-        } else if (sess.google_calendar_event_id) {
-          // Update existing event
-          await updateCalendarSessionEvent(auth, calendarId, sess.google_calendar_event_id, {
-            summary: eventTitle,
-            description: desc,
-            sessionDate: sess.session_date,
-            startTime: sess.start_time || '08:00',
-            endTime: sess.end_time || '09:30',
-            isCancelled,
-          });
-          syncedCount++;
+        } else {
+          // Buổi học đang hoạt động: Cập nhật sự kiện hiện có trên Google Calendar
+          try {
+            await updateCalendarSessionEvent(auth, calendarId, sess.google_calendar_event_id, {
+              summary: eventTitle,
+              description: desc,
+              sessionDate: sess.session_date,
+              startTime: sess.start_time || '08:00',
+              endTime: sess.end_time || '09:30',
+            });
+            syncedCount++;
+          } catch (calUpErr: any) {
+            // Nếu sự kiện đã bị xoá trên Calendar (404/410), tạo mới lại
+            if (calUpErr.code === 404 || calUpErr.status === 404 || calUpErr.code === 410 || calUpErr.status === 410) {
+              const calEvent = await createCalendarSessionEvent(auth, calendarId, {
+                summary: eventTitle,
+                description: desc,
+                sessionDate: sess.session_date,
+                startTime: sess.start_time || '08:00',
+                endTime: sess.end_time || '09:30',
+              });
+              if (calEvent?.id) {
+                await supabase
+                  .from('class_attendance_sessions')
+                  .update({ google_calendar_event_id: calEvent.id, updated_at: new Date().toISOString() })
+                  .eq('id', sess.id);
+                syncedCount++;
+              }
+            } else {
+              throw calUpErr;
+            }
+          }
         }
       } catch (err: any) {
         failedCount++;
