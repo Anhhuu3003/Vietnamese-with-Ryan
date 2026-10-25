@@ -1,14 +1,16 @@
 import { getAuthenticatedClient, getCurrentSession } from '@/lib/auth';
 import { deleteCourseWorkItem, updateCourseWorkItem } from '@/lib/google-classroom';
 import { getSupabase } from '@/lib/supabase';
+import { deleteFlashcardsByActivityId } from '@/lib/flashcards-db';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: { courseId: string; courseWorkId: string } }
+  props: { params: Promise<{ courseId: string; courseWorkId: string }> }
 ) {
+  const params = await props.params;
   try {
     const session = await getCurrentSession();
     if (!session) {
@@ -64,8 +66,9 @@ export async function PATCH(
 
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { courseId: string; courseWorkId: string } }
+  props: { params: Promise<{ courseId: string; courseWorkId: string }> }
 ) {
+  const params = await props.params;
   try {
     const session = await getCurrentSession();
     if (!session) {
@@ -93,6 +96,13 @@ export async function DELETE(
       } catch (dbErr: any) {
         console.warn('Supabase cleanup on coursework delete warning:', dbErr.message);
       }
+    }
+
+    // Cascade delete flashcard notebooks and review logs for this activity in D1 & Supabase
+    try {
+      await deleteFlashcardsByActivityId(courseWorkId);
+    } catch (flashErr: any) {
+      console.warn('Flashcard activity cleanup warning:', flashErr.message);
     }
 
     return NextResponse.json({ success: true });

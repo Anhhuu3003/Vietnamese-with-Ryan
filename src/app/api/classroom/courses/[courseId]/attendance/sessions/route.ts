@@ -7,10 +7,8 @@ import { ensureStudentsInUsers } from '@/lib/users';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(
-  req: NextRequest,
-  { params }: { params: { courseId: string } }
-) {
+export async function GET(req: NextRequest, props: { params: Promise<{ courseId: string }> }) {
+  const params = await props.params;
   try {
     const session = await getCurrentSession();
     if (!session) {
@@ -65,10 +63,8 @@ export async function GET(
   }
 }
 
-export async function POST(
-  req: NextRequest,
-  { params }: { params: { courseId: string } }
-) {
+export async function POST(req: NextRequest, props: { params: Promise<{ courseId: string }> }) {
+  const params = await props.params;
   try {
     const session = await getCurrentSession();
     if (!session || session.role === 'student') {

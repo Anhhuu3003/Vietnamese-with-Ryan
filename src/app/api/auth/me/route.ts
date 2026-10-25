@@ -45,7 +45,7 @@ export async function GET() {
 
       if (error || !user || user.is_active === false || (isTeacherSession && !isTeacherUser)) {
         // Revoke session cookie
-        cookies().delete(COOKIE_NAME);
+        (await cookies()).delete(COOKIE_NAME);
         return NextResponse.json({
           authenticated: false,
           user: null,

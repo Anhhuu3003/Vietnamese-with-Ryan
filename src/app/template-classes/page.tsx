@@ -1297,7 +1297,7 @@ function TemplateClassesContent() {
                           creatorAvatar ? 'hidden' : ''
                         }`}
                       >
-                        {creatorName.charAt(0) || 'T'}
+                        {(creatorName ? creatorName.charAt(0) : 'T').toUpperCase()}
                       </div>
                     </div>
                   </div>

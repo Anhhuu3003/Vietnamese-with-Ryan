@@ -7,8 +7,9 @@ export const dynamic = 'force-dynamic';
 
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: { courseId: string; requestId: string } }
+  props: { params: Promise<{ courseId: string; requestId: string }> }
 ) {
+  const params = await props.params;
   try {
     const session = await getCurrentSession();
     if (!session) {
@@ -167,8 +168,9 @@ export async function PATCH(
 
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { courseId: string; requestId: string } }
+  props: { params: Promise<{ courseId: string; requestId: string }> }
 ) {
+  const params = await props.params;
   try {
     const session = await getCurrentSession();
     if (!session) {

@@ -1,0 +1,160 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getCurrentSession, getAuthenticatedClient } from '@/lib/auth';
+import { createMaterialItem } from '@/lib/google-classroom';
+import { getSupabase } from '@/lib/supabase';
+import { assignWordsToStudents, getTopicDescendantIds, getWords } from '@/lib/flashcards-db';
+import { queryD1 } from '@/lib/cloudflare-d1';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET(req: NextRequest, props: { params: Promise<{ courseId: string }> }) {
+  const params = await props.params;
+  try {
+    const session = await getCurrentSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
+    }
+
+    const { courseId } = params;
+    const { searchParams } = new URL(req.url);
+    const activityId = searchParams.get('activityId');
+
+    // If activityId is requested, return flashcard data for this activity
+    if (activityId) {
+      // 1. Get words assigned to this activity from Cloudflare D1 (Rule 11)
+      const { data: d1Notebooks } = await queryD1(
+        `SELECT DISTINCT word_id FROM flashcard_student_notebooks WHERE activity_id = ?`,
+        [activityId]
+      );
+
+      const wordIds: string[] = (d1Notebooks || []).map((n: any) => n.word_id);
+
+      // 2. Fetch words from D1
+      const allWords = await getWords();
+      const activityWords = allWords.filter((w) => wordIds.includes(w.id));
+
+      // 3. Get student progress for this activity from Cloudflare D1
+      const { data: d1Progress } = await queryD1(
+        `SELECT student_id, student_name, student_email, box, next_review_at, last_reviewed_at, consecutive_correct, total_reviews
+         FROM flashcard_student_notebooks WHERE activity_id = ?`,
+        [activityId]
+      );
+
+      const studentProgress = d1Progress || [];
+
+      return NextResponse.json({
+        success: true,
+        words: activityWords,
+        studentProgress,
+      });
+    }
+
+    // Otherwise return list of flashcard extension activities for this class
+    const supabase = getSupabase();
+    if (!supabase) {
+      return NextResponse.json({ error: 'Supabase unavailable' }, { status: 500 });
+    }
+
+    const { data: activities, error } = await supabase
+      .from('class_extension_activities')
+      .select('*')
+      .eq('class_id', courseId)
+      .eq('module_type', 'FLASHCARD');
+
+    if (error) throw error;
+
+    return NextResponse.json({ success: true, activities: activities || [] });
+  } catch (err: any) {
+    console.error('Flashcard class GET error:', err);
+    return NextResponse.json({ error: err.message || 'Lỗi tải hoạt động flashcards' }, { status: 500 });
+  }
+}
+
+export async function POST(req: NextRequest, props: { params: Promise<{ courseId: string }> }) {
+  const params = await props.params;
+  try {
+    const session = await getCurrentSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Chưa đăng nhập' }, { status: 401 });
+    }
+
+    const { courseId } = params;
+    const body = await req.json();
+    const {
+      title,
+      description,
+      classroomTopicId,
+      flashcardTopicId,
+      flashcardWordIds,
+      students,
+    } = body;
+
+    if (!title || !title.trim()) {
+      return NextResponse.json({ error: 'Tiêu đề không được để trống' }, { status: 400 });
+    }
+
+    // 1. Create Google Classroom Material Item
+    const auth = await getAuthenticatedClient(session);
+    const material = await createMaterialItem(auth, courseId, {
+      title: title.trim(),
+      description: description || 'Hoạt động luyện tập Flashcards & Sổ tay từ vựng',
+      topicId: classroomTopicId || undefined,
+      state: 'PUBLISHED',
+    });
+
+    const materialId = material.id;
+    if (!materialId) {
+      throw new Error('Google Classroom did not return material ID');
+    }
+
+    // 2. Register in class_extension_activities central registry
+    const supabase = getSupabase();
+    if (supabase) {
+      await supabase.from('class_extension_activities').upsert(
+        {
+          class_id: courseId,
+          course_work_id: materialId,
+          module_type: 'FLASHCARD',
+          title: title.trim(),
+          description: description || 'Luyện tập Flashcards',
+          config: {
+            flashcardTopicId: flashcardTopicId || null,
+            flashcardWordIds: flashcardWordIds || [],
+          },
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'class_id,course_work_id' }
+      );
+    }
+
+    // 3. Optional: Assign words to students in D1 & Supabase if provided
+    let assignedCount = 0;
+    let studentsCount = 0;
+    if (students && Array.isArray(students) && students.length > 0 && (flashcardTopicId || (flashcardWordIds && flashcardWordIds.length > 0))) {
+      const assignResult = await assignWordsToStudents({
+        topicId: flashcardTopicId || undefined,
+        wordIds: !flashcardTopicId ? flashcardWordIds : undefined,
+        classId: courseId,
+        activityId: materialId,
+        students,
+      });
+      assignedCount = assignResult.assignedCount;
+      studentsCount = assignResult.studentsCount;
+    }
+
+    return NextResponse.json({
+      success: true,
+      material,
+      activityId: materialId,
+      assignedCount,
+      studentsCount,
+      message: `Đã tạo hoạt động Flashcards trên Google Classroom thành công!`,
+    });
+  } catch (err: any) {
+    console.error('Create flashcard activity error:', err);
+    return NextResponse.json(
+      { error: err.message || 'Lỗi khi tạo hoạt động Flashcards' },
+      { status: 500 }
+    );
+  }
+}

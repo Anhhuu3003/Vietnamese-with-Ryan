@@ -4,10 +4,8 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(
-  req: NextRequest,
-  { params }: { params: { courseId: string } }
-) {
+export async function GET(req: NextRequest, props: { params: Promise<{ courseId: string }> }) {
+  const params = await props.params;
   try {
     const supabase = getSupabase();
     if (!supabase) {
@@ -31,10 +29,8 @@ export async function GET(
   }
 }
 
-export async function PATCH(
-  req: NextRequest,
-  { params }: { params: { courseId: string } }
-) {
+export async function PATCH(req: NextRequest, props: { params: Promise<{ courseId: string }> }) {
+  const params = await props.params;
   try {
     const session = await getCurrentSession();
     if (!session || session.role === 'student') {
@@ -75,10 +71,8 @@ export async function PATCH(
   }
 }
 
-export async function DELETE(
-  req: NextRequest,
-  { params }: { params: { courseId: string } }
-) {
+export async function DELETE(req: NextRequest, props: { params: Promise<{ courseId: string }> }) {
+  const params = await props.params;
   try {
     const session = await getCurrentSession();
     if (!session || session.role === 'student') {

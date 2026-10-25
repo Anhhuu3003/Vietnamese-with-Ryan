@@ -1,18 +1,29 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import {
   MdFilledButton,
   MdOutlinedButton,
   MdCircularProgress,
+  MdTabs,
+  MdPrimaryTab,
 } from '@/components/md3';
 import FullPageLoader from '@/components/FullPageLoader';
 import MdContainedLoading from '@/components/md3/MdContainedLoading';
+import AdminFlashcardManager from '@/components/flashcards/AdminFlashcardManager';
 
-export default function AdminPage() {
+function AdminPageContent() {
   const { authStatus, loadingAuth, lang, t } = useApp();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const activeTab = searchParams.get('tab') || 'flashcards';
+
+  function handleTabChange(tab: string) {
+    router.replace(`/admin?tab=${tab}`);
+  }
 
   const [dbStatus, setDbStatus] = useState<any>(null);
   const [loadingDbStatus, setLoadingDbStatus] = useState(false);
@@ -97,15 +108,45 @@ export default function AdminPage() {
           </h1>
         </div>
         <div className="flex items-center space-x-3">
-          <MdOutlinedButton onClick={fetchDbStatus} disabled={loadingDbStatus}>
-            <span className="material-symbols-outlined" slot="icon">sync</span>
-            <span>{lang === 'vi' ? 'Kiểm tra lại' : 'Re-check'}</span>
-          </MdOutlinedButton>
+          {activeTab === 'system' && (
+            <MdOutlinedButton onClick={fetchDbStatus} disabled={loadingDbStatus}>
+              <span className="material-symbols-outlined" slot="icon">sync</span>
+              <span>{lang === 'vi' ? 'Kiểm tra lại' : 'Re-check'}</span>
+            </MdOutlinedButton>
+          )}
         </div>
       </div>
 
-      {/* Main Admin Content: Supabase & System Status */}
-      <div className="space-y-6 max-w-5xl">
+      {/* Admin Tabs (MD3 Specification) */}
+      <div className="w-full sm:w-auto mb-6">
+        <MdTabs
+          activeTabIndex={activeTab === 'flashcards' ? 0 : 1}
+          onChange={(e: any) => {
+            if (e.target.activeTabIndex === 0) handleTabChange('flashcards');
+            else if (e.target.activeTabIndex === 1) handleTabChange('system');
+          }}
+        >
+          <MdPrimaryTab onClick={() => handleTabChange('flashcards')}>
+            <span className="material-symbols-outlined" slot="icon">
+              style
+            </span>
+            {lang === 'vi' ? 'Quản lý Flashcards' : 'Flashcards Manager'}
+          </MdPrimaryTab>
+
+          <MdPrimaryTab onClick={() => handleTabChange('system')}>
+            <span className="material-symbols-outlined" slot="icon">
+              database
+            </span>
+            {lang === 'vi' ? 'Hệ thống & Cơ sở dữ liệu' : 'System & Database'}
+          </MdPrimaryTab>
+        </MdTabs>
+      </div>
+
+      {activeTab === 'flashcards' ? (
+        <AdminFlashcardManager />
+      ) : (
+        /* Main Admin Content: Supabase & System Status */
+        <div className="space-y-6 max-w-5xl">
         <div className="p-6 rounded-3xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-xs space-y-6">
           <div className="flex items-center justify-between pb-4 border-b border-[var(--app-border)]">
             <h3 className="font-bold text-base text-[var(--app-title)]">
@@ -226,6 +267,15 @@ export default function AdminPage() {
           ) : null}
         </div>
       </div>
+      )}
     </div>
+  );
+}
+
+export default function AdminPage() {
+  return (
+    <Suspense fallback={<FullPageLoader label="Đang tải trang quản trị..." />}>
+      <AdminPageContent />
+    </Suspense>
   );
 }

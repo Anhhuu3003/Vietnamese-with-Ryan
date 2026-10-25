@@ -250,6 +250,7 @@ export interface Translations {
   moveTopicDown: string;
   menuClasses: string;
   menuTemplates: string;
+  menuFlashcards: string;
   menuProfile: string;
   menuSettings: string;
   menuAdmin: string;
@@ -524,6 +525,7 @@ export const translations: Record<Language, Translations> = {
     moveTopicDown: 'Move topic down',
     menuClasses: 'Classes',
     menuTemplates: 'Template Classes',
+    menuFlashcards: 'Flashcards',
     menuProfile: 'Profile',
     menuSettings: 'Settings',
     menuAdmin: 'Admin',
@@ -796,6 +798,7 @@ export const translations: Record<Language, Translations> = {
     moveTopicDown: 'Di chuyển chủ đề xuống',
     menuClasses: 'Lớp học',
     menuTemplates: 'Khóa học mẫu',
+    menuFlashcards: 'Sổ tay từ vựng',
     menuProfile: 'Hồ sơ',
     menuSettings: 'Cài đặt',
     menuAdmin: 'Quản trị',

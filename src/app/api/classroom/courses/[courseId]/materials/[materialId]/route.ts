@@ -1,13 +1,16 @@
 import { getAuthenticatedClient, getCurrentSession } from '@/lib/auth';
 import { deleteMaterialItem, updateMaterialItem } from '@/lib/google-classroom';
+import { getSupabase } from '@/lib/supabase';
+import { deleteFlashcardsByActivityId } from '@/lib/flashcards-db';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: { courseId: string; materialId: string } }
+  props: { params: Promise<{ courseId: string; materialId: string }> }
 ) {
+  const params = await props.params;
   try {
     const session = await getCurrentSession();
     if (!session) {
@@ -60,8 +63,9 @@ export async function PATCH(
 
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { courseId: string; materialId: string } }
+  props: { params: Promise<{ courseId: string; materialId: string }> }
 ) {
+  const params = await props.params;
   try {
     const session = await getCurrentSession();
     if (!session) {
@@ -71,6 +75,21 @@ export async function DELETE(
     const { courseId, materialId } = params;
     const auth = await getAuthenticatedClient(session);
     await deleteMaterialItem(auth, courseId, materialId);
+
+    // Cascade cleanup for Flashcards extension module
+    try {
+      await deleteFlashcardsByActivityId(materialId);
+      const supabase = getSupabase();
+      if (supabase) {
+        await supabase
+          .from('class_extension_activities')
+          .delete()
+          .eq('class_id', courseId)
+          .eq('course_work_id', materialId);
+      }
+    } catch (cleanupErr: any) {
+      console.warn('Material flashcards cleanup error:', cleanupErr.message);
+    }
 
     return NextResponse.json({ success: true });
   } catch (error: any) {

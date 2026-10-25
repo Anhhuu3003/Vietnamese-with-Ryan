@@ -60,7 +60,7 @@ export default function MobileTopBar() {
                 authStatus.user.picture ? 'hidden' : ''
               }`}
             >
-              {authStatus.user.name.charAt(0) || 'U'}
+              {(authStatus.user?.name ? authStatus.user.name.charAt(0) : (authStatus.user?.email ? authStatus.user.email.charAt(0) : 'U')).toUpperCase()}
             </div>
           </Link>
         ) : !loadingAuth && !authStatus.authenticated ? (

@@ -107,7 +107,7 @@ export async function verifySessionToken(token: string): Promise<UserSession | n
 }
 
 export async function getCurrentSession(): Promise<UserSession | null> {
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
   const token = cookieStore.get(COOKIE_NAME)?.value;
   if (!token) return null;
   return await verifySessionToken(token);
@@ -140,7 +140,8 @@ export async function getAuthenticatedClient(session: UserSession) {
       
       // Update cookie
       const newToken = await createSessionToken(session);
-      cookies().set(COOKIE_NAME, newToken, {
+      const cookieStore = await cookies();
+      cookieStore.set(COOKIE_NAME, newToken, {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
         sameSite: 'lax',

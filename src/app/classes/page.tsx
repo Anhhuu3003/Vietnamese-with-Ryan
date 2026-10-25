@@ -34,6 +34,8 @@ import {
   MdFilledSelect,
   MdOutlinedSelect,
   MdSelectOption,
+  MdTabs,
+  MdPrimaryTab,
 } from '@/components/md3';
 import { isLightColor } from '@/lib/color';
 import FullPageLoader from '@/components/FullPageLoader';
@@ -43,6 +45,8 @@ import MdTimePicker, { TimePickerValue } from '@/components/md3/MdTimePicker';
 import GoogleClassroomIcon from '@/components/GoogleClassroomIcon';
 import GoogleMeetIcon from '@/components/GoogleMeetIcon';
 import AttendanceWorkspaceModal from '@/components/attendance/AttendanceWorkspaceModal';
+import FlashcardWorkspaceModal from '@/components/flashcards/FlashcardWorkspaceModal';
+import CreateFlashcardMaterialModal from '@/components/flashcards/CreateFlashcardMaterialModal';
 import { formatDate, formatTime, formatDateTime } from '@/lib/date-format';
 
 const LEVEL_OPTIONS = [
@@ -345,6 +349,14 @@ function ClassesContent() {
     if (attendanceParam === 'true' || modalParam === 'attendance') {
       setShowAttendanceWorkspace(true);
     }
+
+    // Flashcard Workspace Modal
+    const flashcardParam = searchParams.get('flashcard') || searchParams.get('flashcards');
+    if (flashcardParam || modalParam === 'flashcard') {
+      const actId = (flashcardParam && flashcardParam !== 'true') ? flashcardParam : (searchParams.get('activity') || '');
+      setActiveFlashcardActivity({ id: actId, title: 'Flashcards' });
+      setShowFlashcardWorkspace(true);
+    }
   }, [searchParams, selectedCourse, activeTabIndex]);
 
   // When coursework finishes loading, auto-select activity from URL in Grades tab
@@ -382,6 +394,9 @@ function ClassesContent() {
   const [showCreateMenu, setShowCreateMenu] = useState(false);
   const [showCreateActivityDialog, setShowCreateActivityDialog] = useState(false);
   const [showAttendanceWorkspace, setShowAttendanceWorkspace] = useState(false);
+  const [showCreateFlashcardMaterialModal, setShowCreateFlashcardMaterialModal] = useState(false);
+  const [showFlashcardWorkspace, setShowFlashcardWorkspace] = useState(false);
+  const [activeFlashcardActivity, setActiveFlashcardActivity] = useState<{ id: string; title: string } | null>(null);
   const [showTopicFilterMenu, setShowTopicFilterMenu] = useState(false);
   const [collapsedTopics, setCollapsedTopics] = useState<{ [topicId: string]: boolean }>({});
   const [expandedActivityIds, setExpandedActivityIds] = useState<{ [id: string]: boolean }>({});
@@ -692,6 +707,23 @@ function ClassesContent() {
       loadCoursework(selectedCourse.id);
       loadExtensionActivities(selectedCourse.id);
       loadCalendar(selectedCourse.id);
+    }
+  }
+
+  function handleOpenFlashcardWorkspace(activityId: string, title?: string) {
+    setActiveFlashcardActivity({ id: activityId, title: title || 'Flashcards' });
+    setShowFlashcardWorkspace(true);
+    updateUrl({ flashcard: activityId });
+  }
+
+  function handleCloseFlashcardWorkspace() {
+    setShowFlashcardWorkspace(false);
+    setActiveFlashcardActivity(null);
+    updateUrl({ flashcard: null });
+    if (selectedCourse?.id) {
+      loadMaterials(selectedCourse.id);
+      loadCoursework(selectedCourse.id);
+      loadExtensionActivities(selectedCourse.id);
     }
   }
 
@@ -1630,11 +1662,15 @@ function ClassesContent() {
   }
 
   function openEditModal(type: 'coursework' | 'material' | 'topic', item: any) {
-    // Intercept extension modules (e.g. Attendance)
-    if (type === 'coursework' && item?.id && extensionActivities[item.id]) {
+    // Intercept extension modules (e.g. Attendance & Flashcards)
+    if (item?.id && extensionActivities[item.id]) {
       const ext = extensionActivities[item.id];
       if (ext.module_type === 'ATTENDANCE') {
         handleOpenAttendanceWorkspace();
+        return;
+      }
+      if (ext.module_type === 'FLASHCARD') {
+        handleOpenFlashcardWorkspace(item.id, item.title || ext.title || 'Flashcards');
         return;
       }
     }
@@ -2236,8 +2272,9 @@ function ClassesContent() {
     onMoveDown?: () => void
   ) {
     const isMaterial = type === 'material';
-    const extActivity = type === 'coursework' ? extensionActivities[item.id] : undefined;
+    const extActivity = extensionActivities[item.id];
     const isAttendance = extActivity?.module_type === 'ATTENDANCE';
+    const isFlashcard = extActivity?.module_type === 'FLASHCARD';
     const isQuestion = item.workType === 'SHORT_ANSWER_QUESTION' || item.workType === 'MULTIPLE_CHOICE_QUESTION';
     const isQuiz = item.workType === 'ASSIGNMENT' && item.materials?.some((m: any) => m.form || m.link?.url?.includes('forms'));
     const isExpanded = Boolean(expandedActivityIds[item.id]);
@@ -2249,6 +2286,8 @@ function ClassesContent() {
 
     const iconType = isAttendance
       ? 'fact_check'
+      : isFlashcard
+      ? 'style'
       : isMaterial
       ? 'bookmark'
       : isQuestion
@@ -2258,6 +2297,8 @@ function ClassesContent() {
       : 'assignment';
     const typeLabel = isAttendance
       ? (lang === 'vi' ? 'Điểm danh / Chuyên cần' : 'Attendance & Participation')
+      : isFlashcard
+      ? (lang === 'vi' ? 'Sổ tay Flashcards' : 'Flashcards Material')
       : isMaterial
       ? t.material
       : isQuestion
@@ -2357,10 +2398,14 @@ function ClassesContent() {
                         }}
                       >
                         <span className="material-symbols-outlined text-[var(--app-primary)]" slot="start">
-                          {isAttendance ? 'fact_check' : 'edit'}
+                          {isAttendance ? 'fact_check' : isFlashcard ? 'style' : 'edit'}
                         </span>
                         <div slot="headline" className="md-typescale-label-large text-[var(--app-text-primary)]">
-                          {isAttendance ? (lang === 'vi' ? 'Cấu hình điểm danh' : 'Configure attendance') : t.edit}
+                          {isAttendance
+                            ? (lang === 'vi' ? 'Cấu hình điểm danh' : 'Configure attendance')
+                            : isFlashcard
+                            ? (lang === 'vi' ? 'Mở Sổ tay Flashcards' : 'Open Flashcards')
+                            : t.edit}
                         </div>
                       </MdMenuItem>
                     )}
@@ -2519,6 +2564,16 @@ function ClassesContent() {
                 <span className="material-symbols-outlined text-sm" slot="icon">fact_check</span>
                 {lang === 'vi' ? 'Mở bảng Điểm danh & Buổi học' : 'Open Attendance Workspace'}
               </MdFilledButton>
+            ) : isFlashcard ? (
+              <MdFilledButton
+                onClick={(e: any) => {
+                  e.stopPropagation();
+                  handleOpenFlashcardWorkspace(item.id, item.title || 'Flashcards');
+                }}
+              >
+                <span className="material-symbols-outlined text-sm" slot="icon">style</span>
+                {lang === 'vi' ? 'Mở Sổ tay Flashcards' : 'Open Flashcards Deck'}
+              </MdFilledButton>
             ) : item.alternateLink ? (
               <MdTextButton href={item.alternateLink} target="_blank">
                 <span className="material-symbols-outlined" slot="trailing-icon">arrow_outward</span>
@@ -2563,6 +2618,12 @@ function ClassesContent() {
             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 dark:bg-red-950/60 text-[var(--app-primary)] border border-red-200 dark:border-red-900/40 shrink-0">
               <span className="material-symbols-outlined text-[11px] mr-1">fact_check</span>
               {lang === 'vi' ? 'Điểm danh' : 'Attendance'}
+            </span>
+          )}
+          {isFlashcard && (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950/60 text-[var(--app-title)] border border-amber-200 dark:border-amber-900/40 shrink-0">
+              <span className="material-symbols-outlined text-[11px] mr-1">style</span>
+              Flashcards
             </span>
           )}
           {isDraft && (
@@ -2775,7 +2836,7 @@ function ClassesContent() {
                             authStatus.user?.picture ? 'hidden' : ''
                           }`}
                         >
-                          {authStatus.user?.name.charAt(0) || 'T'}
+                          {(authStatus.user?.name ? authStatus.user.name.charAt(0) : (authStatus.user?.email ? authStatus.user.email.charAt(0) : 'T')).toUpperCase()}
                         </div>
                       </div>
                     </div>
@@ -2906,8 +2967,7 @@ function ClassesContent() {
 
             {/* Material Design 3 Tabs with Active Indicator */}
             <div className="border-b border-[var(--app-border)] px-4 overflow-x-auto">
-              <md-tabs
-                active-tab-index={activeTabIndex}
+              <MdTabs
                 activeTabIndex={activeTabIndex}
                 onChange={(e: any) => {
                   if (typeof e.target?.activeTabIndex === 'number') {
@@ -2915,60 +2975,60 @@ function ClassesContent() {
                   }
                 }}
               >
-                <md-primary-tab
+                <MdPrimaryTab
                   onClick={() => handleTabChange(0)}
                   active={activeTabIndex === 0 ? true : undefined}
                 >
                   <span className="material-symbols-outlined" slot="icon">chat</span>
                   {t.tabStream}
-                </md-primary-tab>
-                <md-primary-tab
+                </MdPrimaryTab>
+                <MdPrimaryTab
                   onClick={() => handleTabChange(1)}
                   active={activeTabIndex === 1 ? true : undefined}
                 >
                   <span className="material-symbols-outlined" slot="icon">assignment</span>
                   {t.tabClasswork}
-                </md-primary-tab>
-                <md-primary-tab
+                </MdPrimaryTab>
+                <MdPrimaryTab
                   onClick={() => handleTabChange(2)}
                   active={activeTabIndex === 2 ? true : undefined}
                 >
                   <span className="material-symbols-outlined" slot="icon">group</span>
                   {t.tabPeople}
-                </md-primary-tab>
+                </MdPrimaryTab>
                 {!isStudent && (
-                  <md-primary-tab
+                  <MdPrimaryTab
                     onClick={() => handleTabChange(3)}
                     active={activeTabIndex === 3 ? true : undefined}
                   >
                     <span className="material-symbols-outlined" slot="icon">grade</span>
                     {t.tabGrades}
-                  </md-primary-tab>
+                  </MdPrimaryTab>
                 )}
-                <md-primary-tab
+                <MdPrimaryTab
                   onClick={() => handleTabChange(4)}
                   active={activeTabIndex === 4 ? true : undefined}
                 >
                   <span className="material-symbols-outlined" slot="icon">calendar_today</span>
                   {t.tabCalendar}
-                </md-primary-tab>
-                <md-primary-tab
+                </MdPrimaryTab>
+                <MdPrimaryTab
                   onClick={() => handleTabChange(5)}
                   active={activeTabIndex === 5 ? true : undefined}
                 >
                   <span className="material-symbols-outlined" slot="icon">folder_shared</span>
                   {t.tabDrive}
-                </md-primary-tab>
+                </MdPrimaryTab>
                 {!isStudent && (
-                  <md-primary-tab
+                  <MdPrimaryTab
                     onClick={() => handleTabChange(6)}
                     active={activeTabIndex === 6 ? true : undefined}
                   >
                     <span className="material-symbols-outlined" slot="icon">settings</span>
                     {t.tabSettings}
-                  </md-primary-tab>
+                  </MdPrimaryTab>
                 )}
-              </md-tabs>
+              </MdTabs>
             </div>
 
             {/* Tab Contents */}
@@ -3078,7 +3138,7 @@ function ClassesContent() {
                               />
                             ) : (
                               <div className="w-10 h-10 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center font-bold text-sm">
-                                {authStatus.user?.name.charAt(0) || 'T'}
+                                {(authStatus.user?.name ? authStatus.user.name.charAt(0) : (authStatus.user?.email ? authStatus.user.email.charAt(0) : 'T')).toUpperCase()}
                               </div>
                             )}
                             <div className="flex-1 space-y-2">
@@ -3254,6 +3314,79 @@ function ClassesContent() {
 
                                     <span className="text-xs font-semibold text-[var(--app-primary)] flex items-center space-x-1 group-hover:translate-x-1 transition-transform">
                                       <span>{lang === 'vi' ? 'Quản lý điểm danh' : 'Manage attendance'}</span>
+                                      <span className="material-symbols-outlined text-sm">arrow_forward</span>
+                                    </span>
+                                  </div>
+                                </div>
+                              );
+                            }
+
+                            // Flashcards Material on Stream
+                            const isFlashcardFeed = extensionActivities[cw.id]?.module_type === 'FLASHCARD' ||
+                              cw.title?.toLowerCase().includes('flashcard');
+
+                            if (isFlashcardFeed) {
+                              return (
+                                <div
+                                  key={`cw-${cw.id}`}
+                                  onClick={() => {
+                                    handleOpenFlashcardWorkspace(cw.id, cw.title || 'Flashcards');
+                                  }}
+                                  className="p-5 rounded-2xl border-2 border-amber-500/40 bg-[var(--app-card-bg)] shadow-xs space-y-3 cursor-pointer hover:border-[var(--app-title)] transition-all group"
+                                >
+                                  <div className="flex items-center justify-between">
+                                    <div className="flex items-center space-x-3">
+                                      <div className="w-10 h-10 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-[var(--app-title)] flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform">
+                                        <span className="material-symbols-outlined text-2xl">style</span>
+                                      </div>
+                                      <div>
+                                        <div className="flex items-center space-x-2">
+                                          <h4 className="font-bold text-sm text-[var(--app-title)]">
+                                            {authStatus.user?.name || (lang === 'vi' ? 'Giáo viên' : 'Teacher')} {lang === 'vi' ? 'đã tạo hoạt động mới: ' : 'posted a new activity: '}
+                                            <span className="text-[var(--app-title)]">{cw.title || 'Flashcards'}</span>
+                                          </h4>
+                                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-[var(--app-title)] border border-amber-500/20">
+                                            Module
+                                          </span>
+                                        </div>
+                                        <p className="text-[11px] font-semibold text-[var(--app-text-primary)]">
+                                          {cw.creationTime ? formatDateTime(cw.creationTime) : ''}
+                                        </p>
+                                      </div>
+                                    </div>
+
+                                    {cw.alternateLink && (
+                                      <div onClick={(e) => e.stopPropagation()}>
+                                        <MdIconButton
+                                          href={cw.alternateLink}
+                                          target="_blank"
+                                          title={lang === 'vi' ? 'Mở trong Google Classroom' : 'Open in Google Classroom'}
+                                        >
+                                          <GoogleClassroomIcon className="w-4 h-4" />
+                                        </MdIconButton>
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  <p className="text-xs font-semibold text-[var(--app-text-primary)] leading-relaxed">
+                                    {cw.description || (lang === 'vi'
+                                      ? 'Luyện tập Flashcards từ vựng kèm phát âm 3 miền và chu kỳ Spaced Repetition.'
+                                      : 'Vocabulary flashcard material with 3 regional audios and Spaced Repetition.')}
+                                  </p>
+
+                                  <div className="pt-1 flex items-center justify-between">
+                                    <MdFilledButton
+                                      onClick={(e: any) => {
+                                        e.stopPropagation();
+                                        handleOpenFlashcardWorkspace(cw.id, cw.title || 'Flashcards');
+                                      }}
+                                    >
+                                      <span className="material-symbols-outlined text-sm" slot="icon">style</span>
+                                      {lang === 'vi' ? 'Mở Sổ tay Flashcards' : 'Open Flashcards Deck'}
+                                    </MdFilledButton>
+
+                                    <span className="text-xs font-semibold text-[var(--app-title)] flex items-center space-x-1 group-hover:translate-x-1 transition-transform">
+                                      <span>{lang === 'vi' ? 'Xem từ vựng' : 'View vocabulary'}</span>
                                       <span className="material-symbols-outlined text-sm">arrow_forward</span>
                                     </span>
                                   </div>
@@ -3779,7 +3912,7 @@ function ClassesContent() {
                             authStatus.user?.picture ? 'hidden' : ''
                           }`}
                         >
-                          {authStatus.user?.name.charAt(0) || 'G'}
+                          {(authStatus.user?.name ? authStatus.user.name.charAt(0) : (authStatus.user?.email ? authStatus.user.email.charAt(0) : 'G')).toUpperCase()}
                         </div>
                         <div>
                           <p className="font-semibold text-sm">{authStatus.user?.name}</p>
@@ -3814,7 +3947,7 @@ function ClassesContent() {
                                     photo ? 'hidden' : ''
                                   }`}
                                 >
-                                  {teacher.fullName.charAt(0) || 'T'}
+                                  {(teacher?.fullName ? teacher.fullName.charAt(0) : (teacher?.email ? teacher.email.charAt(0) : 'T')).toUpperCase()}
                                 </div>
                                 <div className="min-w-0 flex-1">
                                   <p className="text-sm font-semibold truncate">{teacher.fullName}</p>
@@ -3893,7 +4026,7 @@ function ClassesContent() {
                                 student.photoUrl ? 'hidden' : ''
                               }`}
                             >
-                              {student.fullName.charAt(0) || 'S'}
+                              {(student?.fullName ? student.fullName.charAt(0) : (student?.email ? student.email.charAt(0) : 'S')).toUpperCase()}
                             </div>
                             <div className="min-w-0 flex-1">
                               <p className="text-sm font-semibold truncate">{student.fullName}</p>
@@ -6019,6 +6152,34 @@ function ClassesContent() {
                   arrow_forward
                 </span>
               </MdListItem>
+
+              <MdDivider />
+
+              <MdListItem
+                type="button"
+                onClick={() => {
+                  setShowCreateActivityDialog(false);
+                  setShowCreateFlashcardMaterialModal(true);
+                }}
+              >
+                <div slot="start" className="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-[var(--app-title)] flex items-center justify-center shrink-0 shadow-xs">
+                  <span className="material-symbols-outlined text-2xl">style</span>
+                </div>
+                <div slot="headline" className="font-bold text-base text-[var(--app-title)] flex items-center space-x-2">
+                  <span>{lang === 'vi' ? 'Sổ tay Flashcards' : 'Flashcards'}</span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-[var(--app-title)] border border-amber-500/20">
+                    Module
+                  </span>
+                </div>
+                <div slot="supporting-text" className="text-xs text-[var(--app-text-primary)]">
+                  {lang === 'vi'
+                    ? 'Tài liệu luyện tập từ vựng kèm hình ảnh, phát âm 3 miền và chu kỳ Spaced Repetition.'
+                    : 'Vocabulary flashcard material with 3 regional audios and Spaced Repetition.'}
+                </div>
+                <span slot="end" className="material-symbols-outlined text-[var(--app-title)]">
+                  arrow_forward
+                </span>
+              </MdListItem>
             </MdList>
           </div>
         </div>
@@ -6145,6 +6306,37 @@ function ClassesContent() {
           onSessionChange={(sessId) => {
             updateUrl({ attendance: 'true', session: sessId });
           }}
+        />
+      )}
+
+      {/* CREATE FLASHCARD MATERIAL MODAL */}
+      {selectedCourse && showCreateFlashcardMaterialModal && (
+        <CreateFlashcardMaterialModal
+          isOpen={showCreateFlashcardMaterialModal}
+          onClose={() => setShowCreateFlashcardMaterialModal(false)}
+          courseId={selectedCourse.id}
+          courseTitle={selectedCourse.name}
+          classroomTopics={topics}
+          onSuccess={(createdMaterialId: string, title: string) => {
+            loadMaterials(selectedCourse.id);
+            loadCoursework(selectedCourse.id);
+            loadExtensionActivities(selectedCourse.id);
+            handleOpenFlashcardWorkspace(createdMaterialId, title);
+          }}
+        />
+      )}
+
+      {/* FLASHCARD WORKSPACE MODAL */}
+      {selectedCourse && Boolean(activeFlashcardActivity) && (
+        <FlashcardWorkspaceModal
+          isOpen={showFlashcardWorkspace}
+          onClose={handleCloseFlashcardWorkspace}
+          courseId={selectedCourse.id}
+          courseTitle={selectedCourse.name}
+          courseSection={selectedCourse.section}
+          activityId={activeFlashcardActivity?.id || ''}
+          activityTitle={activeFlashcardActivity?.title || 'Flashcards'}
+          isStudent={isStudent}
         />
       )}
     </div>

@@ -8,8 +8,9 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { courseId: string; sessionId: string } }
+  props: { params: Promise<{ courseId: string; sessionId: string }> }
 ) {
+  const params = await props.params;
   try {
     const session = await getCurrentSession();
     if (!session) {
@@ -72,8 +73,9 @@ export async function GET(
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { courseId: string; sessionId: string } }
+  props: { params: Promise<{ courseId: string; sessionId: string }> }
 ) {
+  const params = await props.params;
   try {
     const session = await getCurrentSession();
     if (!session || session.role === 'student') {
@@ -238,8 +240,9 @@ export async function POST(
 
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: { courseId: string; sessionId: string } }
+  props: { params: Promise<{ courseId: string; sessionId: string }> }
 ) {
+  const params = await props.params;
   try {
     const session = await getCurrentSession();
     if (!session || session.role === 'student') {

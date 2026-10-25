@@ -8,8 +8,9 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { courseId: string; courseWorkId: string } }
+  props: { params: Promise<{ courseId: string; courseWorkId: string }> }
 ) {
+  const params = await props.params;
   try {
     const session = await getCurrentSession();
 

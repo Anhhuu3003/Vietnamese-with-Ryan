@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import { MdFilledButton } from '@/components/md3';
 import FullPageLoader from '@/components/FullPageLoader';
-import ClassesPage from './classes/page';
 
 export default function HomePage() {
   const router = useRouter();

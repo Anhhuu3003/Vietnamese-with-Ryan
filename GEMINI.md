@@ -181,5 +181,16 @@ Tất cả các hành động tương tác của người dùng trên toàn bộ
    - Nếu API thất bại hoặc gặp lỗi mạng: hệ thống phải **tự động hoàn tác (rollback)** state giao diện về đúng giá trị cũ trước đó và lập tức hiển thị thông báo lỗi qua `showSnackbar(errorMessage, 'error')`.
 5. **Tuyệt đối không dùng Loading toàn màn hình làm nghẽn tương tác người dùng** đối với các thao tác chuyển trạng thái, xoá hay thêm nhanh.
 
+---
+
+## 11. Storage & Database Isolation Rule (Cloudflare R2 & D1 vs. Supabase)
+- **Đặc quyền duy nhất cho Module Flashcards**:
+  - Vì lý do quy mô của bộ từ điển (từ vựng, phiên âm, câu ví dụ, audio 3 miền, ảnh minh họa) và lịch sử ôn tập lặp lại ngắt quãng (Spaced Repetition logs) sau này sẽ rất đồ sộ, **CHỈ CÓ DUY NHẤT module Flashcards mới được phép sử dụng Cloudflare R2 (lưu trữ media: ảnh, audio 3 miền Bắc/Trung/Nam) và Cloudflare D1 (Database serverless SQLite)**.
+  - Toàn bộ các module khác của hệ thống (Lớp học, Buổi học, Điểm danh, Học phí, Lớp mẫu, Phép nghỉ, Profile người dùng, v.v.) **BẮT BUỘC tiếp tục sử dụng Supabase**. Tuyệt đối không lưu dữ liệu của các module khác vào Cloudflare D1 hoặc R2.
+- **Liên kết Hoạt động & Xóa đồng bộ (`activity_id`)**:
+  - Bảng `flashcard_student_notebooks` và `flashcard_review_logs` trong D1 bắt buộc phải có cột `activity_id` (lưu định danh hoạt động / CourseWork của Google Classroom).
+  - Khi một hoạt động liên kết bị xoá, hệ thống phải tự động dọn dẹp sạch sẽ: xoá toàn bộ sổ từ vựng của học sinh trong lớp (`flashcard_student_notebooks`) và toàn bộ lịch sử luyện tập (`flashcard_review_logs`) liên kết với `activity_id` đó.
+
+
 
 

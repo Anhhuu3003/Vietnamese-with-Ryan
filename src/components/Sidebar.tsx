@@ -244,7 +244,7 @@ export default function Sidebar() {
                 />
               ) : (
                 <div className="w-full h-full rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center font-bold text-xs shadow-xs">
-                  {authStatus.user.name.charAt(0)}
+                  {(authStatus.user?.name ? authStatus.user.name.charAt(0) : (authStatus.user?.email ? authStatus.user.email.charAt(0) : 'U')).toUpperCase()}
                 </div>
               )}
             </Link>
@@ -268,7 +268,7 @@ export default function Sidebar() {
                       />
                     ) : (
                       <div className="w-8 h-8 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center font-bold text-xs shrink-0 aspect-square">
-                        {authStatus.user.name.charAt(0)}
+                        {(authStatus.user?.name ? authStatus.user.name.charAt(0) : (authStatus.user?.email ? authStatus.user.email.charAt(0) : 'U')).toUpperCase()}
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
