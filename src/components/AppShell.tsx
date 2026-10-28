@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { usePathname } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import Sidebar from '@/components/Sidebar';
 import MobileTopBar from '@/components/MobileTopBar';
@@ -9,28 +10,37 @@ import Footer from '@/components/Footer';
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const { authStatus } = useApp();
+  const pathname = usePathname();
+
+  const isStudent = authStatus.authenticated && authStatus.user?.role === 'student';
+  const isExtensionRoute = pathname.startsWith('/attendance') || pathname.startsWith('/flashcards');
+  const hideLmsChrome = isStudent || isExtensionRoute;
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row">
-      {/* Desktop Left Sidebar (hidden on mobile, only visible when authenticated) */}
-      <Sidebar />
+      {/* Desktop Left Sidebar (only visible for teachers in LMS routes) */}
+      {!hideLmsChrome && <Sidebar />}
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Mobile Top Bar (only visible on mobile screens < md when authenticated) */}
-        <MobileTopBar />
+        {/* Mobile Top Bar */}
+        {!hideLmsChrome && <MobileTopBar />}
 
-        {/* Page Body: pb-24 on mobile when authenticated to avoid BottomNav overlap */}
-        <main className={`flex-1 flex flex-col ${authStatus.authenticated ? 'pb-24 md:pb-0' : ''}`}>
+        {/* Page Body */}
+        <main
+          className={`flex-1 flex flex-col ${
+            authStatus.authenticated && !hideLmsChrome ? 'pb-24 md:pb-0' : ''
+          }`}
+        >
           {children}
         </main>
 
-        {/* Footer (only visible when not authenticated) */}
-        <Footer />
+        {/* Footer (only visible when unauthenticated or for companion) */}
+        {!authStatus.authenticated && <Footer />}
       </div>
 
-      {/* Mobile Bottom Navigation Bar (only visible on mobile screens < md when authenticated) */}
-      <BottomNav />
+      {/* Mobile Bottom Navigation Bar */}
+      {!hideLmsChrome && <BottomNav />}
     </div>
   );
 }

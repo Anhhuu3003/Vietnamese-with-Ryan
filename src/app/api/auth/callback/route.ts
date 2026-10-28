@@ -18,8 +18,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(`${appUrl}?error=missing_code`);
   }
 
-  // Parse chosen role from OAuth state parameter
-  let selectedRole: 'teacher' | 'student' = 'student';
+  // Parse chosen role and returnTo from OAuth state parameter
+  let selectedRole: 'teacher' | 'student' = 'teacher';
+  let returnTo: string | null = null;
   try {
     const stateParam = searchParams.get('state');
     if (stateParam) {
@@ -27,9 +28,12 @@ export async function GET(req: NextRequest) {
       if (parsed.role === 'teacher' || parsed.role === 'student') {
         selectedRole = parsed.role;
       }
+      if (parsed.returnTo && typeof parsed.returnTo === 'string' && parsed.returnTo.startsWith('/')) {
+        returnTo = parsed.returnTo;
+      }
     }
   } catch (stateErr) {
-    console.warn('Could not parse OAuth state, defaulting to student:', stateErr);
+    console.warn('Could not parse OAuth state, defaulting to teacher:', stateErr);
   }
 
   try {
@@ -126,7 +130,8 @@ export async function GET(req: NextRequest) {
       };
 
       const sessionToken = await createSessionToken(session);
-      const response = NextResponse.redirect(`${appUrl}?login=success`);
+      const targetUrl = returnTo ? `${appUrl}${returnTo}` : `${appUrl}/classes`;
+      const response = NextResponse.redirect(targetUrl);
       response.cookies.set(COOKIE_NAME, sessionToken, {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
@@ -272,7 +277,8 @@ export async function GET(req: NextRequest) {
     };
 
     const sessionToken = await createSessionToken(session);
-    const response = NextResponse.redirect(`${appUrl}?login=success`);
+    const targetUrl = returnTo ? `${appUrl}${returnTo}` : `${appUrl}?student=true`;
+    const response = NextResponse.redirect(targetUrl);
     response.cookies.set(COOKIE_NAME, sessionToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',

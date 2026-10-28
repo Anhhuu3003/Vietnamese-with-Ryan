@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthenticatedClient, getCurrentSession } from '@/lib/auth';
+import { getAuthenticatedClient, getCurrentSession, getAppUrl } from '@/lib/auth';
 import { getSupabase } from '@/lib/supabase';
 import { createCourseWorkItem, getCourseDetails } from '@/lib/google-classroom';
 
@@ -93,16 +93,19 @@ export async function POST(req: NextRequest, props: { params: Promise<{ courseId
       .maybeSingle();
 
     let courseWorkId = existingExt?.course_work_id;
+    const appUrl = getAppUrl();
+    const attachUrl = `${appUrl}/attendance?classId=${courseId}`;
 
-    // If no course_work_id, create the Attendance Assignment on Google Classroom
+    // If no course_work_id, create the Attendance Assignment on Google Classroom with native link attachment
     if (!courseWorkId) {
       try {
         const createdAssignment = await createCourseWorkItem(auth, courseId, {
           title,
-          description: 'Theo dõi chuyên cần & điểm danh các buổi học. Điểm số thang 100, tự động tính theo tỷ lệ % số buổi học có trạng thái "Có mặt".',
+          description: 'Theo dõi chuyên cần & điểm danh các buổi học. Học sinh có thể nhấn vào liên kết đính kèm để xem kết quả điểm danh và học phí cá nhân.',
           maxPoints: 100,
           workType: 'ASSIGNMENT',
           state: 'PUBLISHED',
+          link: attachUrl,
         });
         courseWorkId = createdAssignment.id;
       } catch (pubErr: any) {
@@ -110,10 +113,11 @@ export async function POST(req: NextRequest, props: { params: Promise<{ courseId
         try {
           const draftAssignment = await createCourseWorkItem(auth, courseId, {
             title,
-            description: 'Theo dõi chuyên cần & điểm danh các buổi học. Điểm số thang 100, tự động tính theo tỷ lệ % số buổi học có trạng thái "Có mặt".',
+            description: 'Theo dõi chuyên cần & điểm danh các buổi học. Học sinh có thể nhấn vào liên kết đính kèm để xem kết quả điểm danh và học phí cá nhân.',
             maxPoints: 100,
             workType: 'ASSIGNMENT',
             state: 'DRAFT',
+            link: attachUrl,
           });
           courseWorkId = draftAssignment.id;
         } catch (draftErr: any) {
@@ -133,7 +137,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ courseId
           module_type: 'ATTENDANCE',
           title,
           description: 'Theo dõi chuyên cần & điểm danh các buổi học',
-          config: { currency },
+          config: { currency, attachUrl },
           updated_at: new Date().toISOString(),
         },
         { onConflict: 'class_id,course_work_id' }

@@ -85,12 +85,15 @@ function AdminPageContent() {
         <p className="text-sm text-[var(--app-text-secondary)] mb-6">
           {t.unauthorizedAdminDesc}
         </p>
-        <Link href="/classes" className="no-underline">
-          <MdFilledButton>
-            <span className="material-symbols-outlined" slot="icon">arrow_back</span>
-            <span>{t.backToClasses}</span>
-          </MdFilledButton>
-        </Link>
+        <a
+          href="https://classroom.google.com"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center space-x-2 px-6 py-3 rounded-full font-bold text-sm bg-[var(--app-primary)] text-white dark:text-black shadow-md hover:opacity-95 transition-all no-underline"
+        >
+          <span className="material-symbols-outlined text-base">school</span>
+          <span>{lang === 'vi' ? 'Quay lại Google Classroom' : 'Back to Google Classroom'}</span>
+        </a>
       </div>
     );
   }

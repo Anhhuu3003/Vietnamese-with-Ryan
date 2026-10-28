@@ -16,8 +16,10 @@ export async function GET(req: NextRequest) {
     }
 
     const { searchParams } = new URL(req.url);
-    const role = searchParams.get('role') === 'teacher' ? 'teacher' : 'student';
-    const state = JSON.stringify({ role });
+    const roleParam = searchParams.get('role');
+    const role = roleParam === 'student' ? 'student' : 'teacher';
+    const returnTo = searchParams.get('returnTo') || null;
+    const state = JSON.stringify({ role, returnTo });
 
     const authUrl = generateGoogleAuthUrl(state);
     return NextResponse.redirect(authUrl);
