@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { assignWordsToStudents } from '@/lib/flashcards-db';
+import { assignWordsToStudents, getTopicDescendantIds, getWords } from '@/lib/flashcards-db';
+import { getSupabase } from '@/lib/supabase';
 
 export async function POST(req: NextRequest) {
   try {
@@ -21,6 +22,46 @@ export async function POST(req: NextRequest) {
       activityId,
       students,
     });
+
+    // Also persist assigned words to class_extension_activities config in Supabase
+    if (activityId && classId) {
+      try {
+        const supabase = getSupabase();
+        if (supabase) {
+          let assignedWordIds: string[] = wordIds || [];
+          if ((!assignedWordIds || assignedWordIds.length === 0) && topicId) {
+            const descIds = await getTopicDescendantIds(topicId);
+            const allW = await getWords();
+            assignedWordIds = allW.filter((w) => descIds.includes(w.topic_id)).map((w) => w.id);
+          }
+
+          const { data: ext } = await supabase
+            .from('class_extension_activities')
+            .select('config')
+            .eq('class_id', classId)
+            .eq('course_work_id', activityId)
+            .maybeSingle();
+
+          const existingWordIds: string[] = ext?.config?.flashcardWordIds || [];
+          const mergedWordIds = Array.from(new Set([...existingWordIds, ...assignedWordIds]));
+
+          await supabase
+            .from('class_extension_activities')
+            .update({
+              config: {
+                ...(ext?.config || {}),
+                flashcardTopicId: topicId || ext?.config?.flashcardTopicId || null,
+                flashcardWordIds: mergedWordIds,
+              },
+              updated_at: new Date().toISOString(),
+            })
+            .eq('class_id', classId)
+            .eq('course_work_id', activityId);
+        }
+      } catch (dbErr) {
+        console.warn('Could not update class_extension_activities config:', dbErr);
+      }
+    }
 
     return NextResponse.json({
       success: true,

@@ -49,13 +49,42 @@ export async function GET(req: NextRequest, props: { params: Promise<{ courseId:
         [activityId]
       );
 
-      const wordIds: string[] = (d1Notebooks || []).map((n: any) => n.word_id);
+      const d1WordIds: string[] = (d1Notebooks || []).map((n: any) => n.word_id);
+      let mergedWordIds = new Set<string>(d1WordIds);
+      let activityMeta: any = null;
 
-      // 2. Fetch words from D1
+      // 2. Also check class_extension_activities registry for configured words or topics
+      const supabase = getSupabase();
+      if (supabase) {
+        const { data: ext } = await supabase
+          .from('class_extension_activities')
+          .select('*')
+          .eq('class_id', courseId)
+          .eq('course_work_id', activityId)
+          .maybeSingle();
+
+        if (ext) {
+          activityMeta = ext;
+          if (ext.config?.flashcardWordIds && Array.isArray(ext.config.flashcardWordIds)) {
+            ext.config.flashcardWordIds.forEach((id: string) => mergedWordIds.add(id));
+          }
+          if (ext.config?.flashcardTopicId) {
+            try {
+              const descIds = await getTopicDescendantIds(ext.config.flashcardTopicId);
+              const allW = await getWords();
+              allW.filter((w) => descIds.includes(w.topic_id)).forEach((w) => mergedWordIds.add(w.id));
+            } catch (tErr) {
+              console.warn('Failed to resolve topic words:', tErr);
+            }
+          }
+        }
+      }
+
+      // 3. Fetch words from D1
       const allWords = await getWords();
-      const activityWords = allWords.filter((w) => wordIds.includes(w.id));
+      const activityWords = allWords.filter((w) => mergedWordIds.has(w.id));
 
-      // 3. Get student progress for this activity from Cloudflare D1
+      // 4. Get student progress for this activity from Cloudflare D1
       const { data: d1Progress } = await queryD1(
         `SELECT student_id, student_name, student_email, box, next_review_at, last_reviewed_at, consecutive_correct, total_reviews
          FROM flashcard_student_notebooks WHERE activity_id = ?`,
@@ -66,6 +95,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ courseId:
 
       return NextResponse.json({
         success: true,
+        title: activityMeta?.title || 'Sổ tay Flashcards',
         words: activityWords,
         studentProgress,
       });

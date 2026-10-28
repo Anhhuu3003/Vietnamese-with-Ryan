@@ -361,11 +361,18 @@ export async function assignWordsToStudents(params: AssignWordsParams): Promise<
   for (const student of params.students) {
     for (const wordId of targetWordIds) {
       const recordId = `nb_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-      // Check if student already has this word in their notebook in D1
-      const existing = await queryD1<any>(
-        'SELECT id FROM flashcard_student_notebooks WHERE student_email = ? AND word_id = ? LIMIT 1',
-        [student.email, wordId]
-      );
+      // Check if student already has this word in their notebook in D1 for this activity
+      let existingQuery = 'SELECT id, activity_id FROM flashcard_student_notebooks WHERE student_email = ? AND word_id = ?';
+      const qParams: any[] = [student.email, wordId];
+
+      if (params.activityId) {
+        existingQuery += ' AND (activity_id = ? OR activity_id IS NULL) LIMIT 1';
+        qParams.push(params.activityId);
+      } else {
+        existingQuery += ' LIMIT 1';
+      }
+
+      const existing = await queryD1<any>(existingQuery, qParams);
 
       if (!existing.data || existing.data.length === 0) {
         await queryD1(
@@ -391,11 +398,16 @@ export async function assignWordsToStudents(params: AssignWordsParams): Promise<
         );
         assignedCount++;
       } else {
-        // Update activity_id / class_id if missing
-        if (params.activityId) {
+        const row = existing.data[0];
+        if (!row.activity_id && params.activityId) {
           await queryD1(
-            'UPDATE flashcard_student_notebooks SET activity_id = COALESCE(activity_id, ?), class_id = COALESCE(class_id, ?), updated_at = ? WHERE id = ?',
-            [params.activityId, params.classId || null, now, existing.data[0].id]
+            'UPDATE flashcard_student_notebooks SET activity_id = ?, class_id = COALESCE(class_id, ?), updated_at = ? WHERE id = ?',
+            [params.activityId, params.classId || null, now, row.id]
+          );
+        } else {
+          await queryD1(
+            'UPDATE flashcard_student_notebooks SET updated_at = ? WHERE id = ?',
+            [now, row.id]
           );
         }
         assignedCount++;
