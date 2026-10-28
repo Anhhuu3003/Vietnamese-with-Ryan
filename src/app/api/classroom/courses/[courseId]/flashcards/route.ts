@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getCurrentSession, getAuthenticatedClient } from '@/lib/auth';
+import { getCurrentSession, getAuthenticatedClient, getAppUrl } from '@/lib/auth';
 import { createMaterialItem } from '@/lib/google-classroom';
 import { getSupabase } from '@/lib/supabase';
 import { assignWordsToStudents, getTopicDescendantIds, getWords } from '@/lib/flashcards-db';
@@ -18,6 +18,28 @@ export async function GET(req: NextRequest, props: { params: Promise<{ courseId:
     const { courseId } = params;
     const { searchParams } = new URL(req.url);
     const activityId = searchParams.get('activityId');
+    const token = searchParams.get('token');
+
+    // If token lookup is requested
+    if (token) {
+      const supabase = getSupabase();
+      if (supabase) {
+        const { data: activities } = await supabase
+          .from('class_extension_activities')
+          .select('*')
+          .eq('class_id', courseId)
+          .eq('module_type', 'FLASHCARD');
+
+        const found = activities?.find((a: any) => a.config?.token === token);
+        if (found) {
+          return NextResponse.json({
+            success: true,
+            activityId: found.course_work_id,
+            activity: found,
+          });
+        }
+      }
+    }
 
     // If activityId is requested, return flashcard data for this activity
     if (activityId) {
@@ -93,12 +115,29 @@ export async function POST(req: NextRequest, props: { params: Promise<{ courseId
       return NextResponse.json({ error: 'Tiêu đề không được để trống' }, { status: 400 });
     }
 
-    // 1. Create Google Classroom Material Item
+    // Determine the base app URL for attachment link
+    const origin = req.headers.get('origin');
+    const host = req.headers.get('host');
+    let baseUrl = origin;
+    if (!baseUrl && host) {
+      const proto = req.headers.get('x-forwarded-proto') || (host.includes('localhost') ? 'http' : 'https');
+      baseUrl = `${proto}://${host}`;
+    }
+    if (!baseUrl) {
+      baseUrl = getAppUrl();
+    }
+
+    const token = `fc_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+    const attachUrl = `${baseUrl}/flashcards?classId=${courseId}&token=${token}`;
+
+    // 1. Create Google Classroom Material Item with ATTACHED LINK
+    // (Lưu ý: Link được đính kèm dạng attach qua trường materials, không dán link vào description/instructions)
     const auth = await getAuthenticatedClient(session);
     const material = await createMaterialItem(auth, courseId, {
       title: title.trim(),
       description: description || 'Hoạt động luyện tập Flashcards & Sổ tay từ vựng',
       topicId: classroomTopicId || undefined,
+      link: attachUrl,
       state: 'PUBLISHED',
     });
 
@@ -116,8 +155,10 @@ export async function POST(req: NextRequest, props: { params: Promise<{ courseId
           course_work_id: materialId,
           module_type: 'FLASHCARD',
           title: title.trim(),
-          description: description || 'Luyện tập Flashcards',
+          description: description || 'Hoạt động luyện tập Flashcards & Sổ tay từ vựng',
           config: {
+            token,
+            attachUrl,
             flashcardTopicId: flashcardTopicId || null,
             flashcardWordIds: flashcardWordIds || [],
           },

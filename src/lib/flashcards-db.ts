@@ -340,14 +340,15 @@ export async function assignWordsToStudents(params: AssignWordsParams): Promise<
 }> {
   let targetWordIds: string[] = [];
 
-  if (params.topicId) {
+  // Prioritize specific selected individual wordIds first
+  if (params.wordIds && params.wordIds.length > 0) {
+    targetWordIds = params.wordIds;
+  } else if (params.topicId) {
     const descendantTopicIds = await getTopicDescendantIds(params.topicId);
     const words = await getWords();
     targetWordIds = words
       .filter((w) => descendantTopicIds.includes(w.topic_id))
       .map((w) => w.id);
-  } else if (params.wordIds && params.wordIds.length > 0) {
-    targetWordIds = params.wordIds;
   }
 
   if (targetWordIds.length === 0 || params.students.length === 0) {

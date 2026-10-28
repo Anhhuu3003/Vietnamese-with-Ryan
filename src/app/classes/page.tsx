@@ -2231,17 +2231,23 @@ function ClassesContent() {
         });
       } else if (m.link) {
         const lk = m.link;
-        const title = lk.title || lk.url || 'Web link';
         const url = lk.url || '';
         const thumbnailUrl = lk.thumbnailUrl || null;
+        const isFlashcardLink = url.includes('/flashcards') || url.includes('flashcard');
+        const defaultTitle = isFlashcardLink
+          ? (lang === 'vi' ? 'Sổ tay Flashcards' : 'Flashcards Deck')
+          : (lk.url || 'Web link');
+        const title = lk.title && lk.title !== 'Web link' ? lk.title : defaultTitle;
 
         list.push({
           id: `link_${index}`,
           title,
-          type: lang === 'vi' ? 'Liên kết' : 'Link',
+          type: isFlashcardLink
+            ? (lang === 'vi' ? 'Sổ tay Flashcards' : 'Flashcards Deck')
+            : (lang === 'vi' ? 'Liên kết' : 'Link'),
           url,
           thumbnailUrl,
-          icon: 'link',
+          icon: isFlashcardLink ? 'style' : 'link',
         });
       } else if (m.form) {
         const fm = m.form;
@@ -2515,7 +2521,13 @@ function ClassesContent() {
                   href={att.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (att.icon === 'style' || att.url?.includes('/flashcards') || att.url?.includes('flashcard')) {
+                      e.preventDefault();
+                      handleOpenFlashcardWorkspace(item.id, item.title || 'Flashcards');
+                    }
+                  }}
                   className="group flex items-stretch border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] rounded-2xl overflow-hidden md-elevation-0 hover:md-elevation-1 transition-all w-full sm:max-w-md no-underline"
                 >
                   <div className="p-3.5 flex-1 min-w-0 flex flex-col justify-center">

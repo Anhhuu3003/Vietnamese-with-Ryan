@@ -316,6 +316,13 @@ export default function FlashcardWorkspaceModal({
                 </span>
                 {lang === 'vi' ? 'Tiến độ học sinh' : 'Student Progress'} ({studentMap.size})
               </MdPrimaryTab>
+
+              <MdPrimaryTab onClick={() => setActiveTab(2)}>
+                <span className="material-symbols-outlined" slot="icon">
+                  translate
+                </span>
+                {lang === 'vi' ? 'Từ vựng trong bài' : 'Activity Words'} ({activityWords.length})
+              </MdPrimaryTab>
             </MdTabs>
           </div>
         )}
@@ -371,6 +378,73 @@ export default function FlashcardWorkspaceModal({
                           </div>
                         ))}
                       </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : !isStudent && activeTab === 2 ? (
+            /* TEACHER TAB 2: WORDS LIST IN THIS ACTIVITY */
+            <div className="w-full space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-[var(--app-text-primary)] uppercase tracking-wider">
+                  {lang === 'vi' ? 'Danh sách từ vựng đã giao' : 'Assigned Vocabulary'} ({activityWords.length})
+                </span>
+                <MdFilledButton onClick={() => setShowAssignModal(true)} style={{ height: '32px' }}>
+                  <span className="material-symbols-outlined text-xs" slot="icon">add</span>
+                  <span>{lang === 'vi' ? 'Giao thêm từ vựng lẻ' : 'Assign More Words'}</span>
+                </MdFilledButton>
+              </div>
+
+              {activityWords.length === 0 ? (
+                <div className="py-12 text-center text-sm font-bold text-[var(--app-text-primary)] border border-dashed border-[var(--app-border)] rounded-2xl p-6">
+                  {lang === 'vi' ? 'Chưa có từ vựng nào trong hoạt động này' : 'No words assigned yet'}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {activityWords.map((w) => (
+                    <div
+                      key={w.id}
+                      className="p-4 rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] flex flex-col justify-between space-y-2"
+                    >
+                      <div>
+                        <div className="flex items-center space-x-2">
+                          <span className="font-bold text-base text-[var(--app-title)] truncate">
+                            {w.term}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--md-sys-color-primary-container)] text-[var(--app-title)]">
+                            {w.level}
+                          </span>
+                        </div>
+                        <p className="text-xs font-bold text-[var(--app-text-primary)] mt-1">
+                          {w.meaning}
+                        </p>
+                        {w.example && (
+                          <p className="text-[11px] font-semibold text-[var(--app-text-primary)] italic mt-1">
+                            &ldquo;{w.example}&rdquo;
+                          </p>
+                        )}
+                      </div>
+
+                      {(w.audio_north_url || w.audio_central_url || w.audio_south_url) && (
+                        <div className="flex items-center space-x-1.5 pt-2 border-t border-[var(--app-border)]">
+                          {w.audio_north_url && (
+                            <MdOutlinedButton onClick={() => playAudio(w.audio_north_url)} style={{ height: '28px', minWidth: '55px' }}>
+                              <span className="text-[10px]">Bắc</span>
+                            </MdOutlinedButton>
+                          )}
+                          {w.audio_central_url && (
+                            <MdOutlinedButton onClick={() => playAudio(w.audio_central_url)} style={{ height: '28px', minWidth: '55px' }}>
+                              <span className="text-[10px]">Trung</span>
+                            </MdOutlinedButton>
+                          )}
+                          {w.audio_south_url && (
+                            <MdOutlinedButton onClick={() => playAudio(w.audio_south_url)} style={{ height: '28px', minWidth: '55px' }}>
+                              <span className="text-[10px]">Nam</span>
+                            </MdOutlinedButton>
+                          )}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

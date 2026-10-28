@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useApp } from '@/context/AppContext';
 import {
   MdFilledButton,
@@ -11,10 +11,12 @@ import {
   MdSelectOption,
   MdFilledTextField,
   MdCheckbox,
-  MdTabs,
-  MdPrimaryTab,
 } from '@/components/md3';
-import { FlashcardTopic, FlashcardWord } from '@/types/flashcards';
+import {
+  FlashcardTopic,
+  FlashcardWord,
+  FLASHCARD_LEVELS,
+} from '@/types/flashcards';
 
 interface AssignFlashcardsModalProps {
   isOpen: boolean;
@@ -42,16 +44,17 @@ export default function AssignFlashcardsModal({
   const [topics, setTopics] = useState<FlashcardTopic[]>([]);
   const [courses, setCourses] = useState<any[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState<string>(initialCourseId || '');
-  const [selectedTopicId, setSelectedTopicId] = useState<string>(initialTopicId || '');
 
-  // Words picking state
-  const [assignMode, setAssignMode] = useState<'topic' | 'search'>(
-    initialWordIds.length > 0 ? 'search' : 'topic'
-  );
+  // Dictionary words & filters
   const [allDictionaryWords, setAllDictionaryWords] = useState<FlashcardWord[]>([]);
+  const [loadingWords, setLoadingWords] = useState(false);
+  const [filterTopicId, setFilterTopicId] = useState<string>(initialTopicId || 'ALL');
+  const [filterLevel, setFilterLevel] = useState<string>('ALL');
   const [wordSearchQuery, setWordSearchQuery] = useState('');
+  const [showOnlySelected, setShowOnlySelected] = useState(false);
+
+  // Individual selected words
   const [selectedWordIds, setSelectedWordIds] = useState<Set<string>>(new Set(initialWordIds));
-  const [selectedWordTermsMap, setSelectedWordTermsMap] = useState<Map<string, string>>(new Map());
 
   // Students state
   const [students, setStudents] = useState<any[]>([]);
@@ -61,8 +64,7 @@ export default function AssignFlashcardsModal({
 
   useEffect(() => {
     if (initialTopicId) {
-      setSelectedTopicId(initialTopicId);
-      setAssignMode('topic');
+      setFilterTopicId(initialTopicId);
     }
   }, [initialTopicId]);
 
@@ -75,14 +77,8 @@ export default function AssignFlashcardsModal({
   useEffect(() => {
     if (initialWordIds.length > 0) {
       setSelectedWordIds(new Set(initialWordIds));
-      setAssignMode('search');
-      const map = new Map<string, string>();
-      initialWordIds.forEach((id, idx) => {
-        map.set(id, initialWordTerms[idx] || id);
-      });
-      setSelectedWordTermsMap(map);
     }
-  }, [initialWordIds, initialWordTerms]);
+  }, [initialWordIds]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -106,9 +102,6 @@ export default function AssignFlashcardsModal({
       const data = await res.json();
       if (data.topics) {
         setTopics(data.topics);
-        if (!selectedTopicId && data.topics.length > 0 && !initialTopicId) {
-          setSelectedTopicId(data.topics[0].id);
-        }
       }
     } catch (err) {
       console.warn('Failed to fetch topics:', err);
@@ -116,19 +109,17 @@ export default function AssignFlashcardsModal({
   }
 
   async function fetchWords() {
+    setLoadingWords(true);
     try {
       const res = await fetch('/api/flashcards/words');
       const data = await res.json();
       if (data.words) {
         setAllDictionaryWords(data.words);
-        const map = new Map<string, string>();
-        data.words.forEach((w: FlashcardWord) => {
-          map.set(w.id, w.term);
-        });
-        setSelectedWordTermsMap(map);
       }
     } catch (err) {
       console.warn('Failed to fetch words:', err);
+    } finally {
+      setLoadingWords(false);
     }
   }
 
@@ -193,7 +184,8 @@ export default function AssignFlashcardsModal({
     }
   }
 
-  function handleToggleWordSelection(wordId: string) {
+  // Toggle single individual word
+  function handleToggleWord(wordId: string) {
     setSelectedWordIds((prev) => {
       const next = new Set(prev);
       if (next.has(wordId)) {
@@ -205,31 +197,77 @@ export default function AssignFlashcardsModal({
     });
   }
 
-  // Filtered words for search mode
-  const filteredWords = allDictionaryWords.filter((w) => {
-    if (!wordSearchQuery.trim()) return true;
-    const q = wordSearchQuery.toLowerCase();
-    return (
-      w.term.toLowerCase().includes(q) ||
-      w.meaning.toLowerCase().includes(q) ||
-      (w.example && w.example.toLowerCase().includes(q))
-    );
-  });
+  // Helper to collect all child topic IDs recursively
+  function getDescendantTopicIds(targetTopicId: string): string[] {
+    const ids = [targetTopicId];
+    function collect(pid: string) {
+      const children = topics.filter((t) => t.parent_id === pid);
+      for (const c of children) {
+        ids.push(c.id);
+        collect(c.id);
+      }
+    }
+    collect(targetTopicId);
+    return ids;
+  }
 
-  async function handleAssign() {
-    const isTopicMode = assignMode === 'topic';
+  // Filtered words based on Topic, Level, Search Query, and "Show Only Selected"
+  const filteredWords = useMemo(() => {
+    let list = allDictionaryWords;
 
-    if (isTopicMode && !selectedTopicId) {
-      showSnackbar(
-        lang === 'vi' ? 'Vui lòng chọn một chủ đề để giao' : 'Please select a topic to assign',
-        'error'
-      );
-      return;
+    if (showOnlySelected) {
+      return list.filter((w) => selectedWordIds.has(w.id));
     }
 
-    if (!isTopicMode && selectedWordIds.size === 0) {
+    if (filterTopicId !== 'ALL') {
+      const descendantIds = getDescendantTopicIds(filterTopicId);
+      list = list.filter((w) => descendantIds.includes(w.topic_id));
+    }
+
+    if (filterLevel !== 'ALL') {
+      list = list.filter((w) => w.level === filterLevel);
+    }
+
+    if (wordSearchQuery.trim()) {
+      const q = wordSearchQuery.toLowerCase();
+      list = list.filter(
+        (w) =>
+          w.term.toLowerCase().includes(q) ||
+          w.meaning.toLowerCase().includes(q) ||
+          (w.example && w.example.toLowerCase().includes(q))
+      );
+    }
+
+    return list;
+  }, [allDictionaryWords, filterTopicId, filterLevel, wordSearchQuery, showOnlySelected, selectedWordIds, topics]);
+
+  // Select all words currently shown in filtered list
+  function handleSelectAllFilteredWords() {
+    setSelectedWordIds((prev) => {
+      const next = new Set(prev);
+      filteredWords.forEach((w) => next.add(w.id));
+      return next;
+    });
+  }
+
+  // Deselect all words currently shown in filtered list
+  function handleDeselectFilteredWords() {
+    setSelectedWordIds((prev) => {
+      const next = new Set(prev);
+      filteredWords.forEach((w) => next.delete(w.id));
+      return next;
+    });
+  }
+
+  // Clear all selected words
+  function handleClearAllSelectedWords() {
+    setSelectedWordIds(new Set());
+  }
+
+  async function handleAssign() {
+    if (selectedWordIds.size === 0) {
       showSnackbar(
-        lang === 'vi' ? 'Vui lòng chọn ít nhất 1 từ vựng để giao' : 'Please select at least 1 word',
+        lang === 'vi' ? 'Vui lòng chọn ít nhất 1 từ vựng lẻ để giao' : 'Please select at least 1 word to assign',
         'error'
       );
       return;
@@ -245,7 +283,7 @@ export default function AssignFlashcardsModal({
 
     if (selectedStudentEmails.size === 0) {
       showSnackbar(
-        lang === 'vi' ? 'Vui lòng chọn ít nhất 1 học sinh' : 'Please select at least 1 student',
+        lang === 'vi' ? 'Vui lòng chọn ít nhất 1 học sinh nhận từ vựng' : 'Please select at least 1 student',
         'error'
       );
       return;
@@ -274,8 +312,7 @@ export default function AssignFlashcardsModal({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          topicId: isTopicMode ? selectedTopicId : undefined,
-          wordIds: !isTopicMode ? Array.from(selectedWordIds) : undefined,
+          wordIds: Array.from(selectedWordIds),
           classId: selectedCourseId,
           activityId: activityId || undefined,
           students: targetStudents,
@@ -287,7 +324,10 @@ export default function AssignFlashcardsModal({
         showSnackbar(data.error || 'Giao bài thất bại', 'error');
       } else {
         showSnackbar(
-          data.message || (lang === 'vi' ? 'Giao từ vựng thành công!' : 'Assigned flashcards successfully!'),
+          data.message ||
+            (lang === 'vi'
+              ? `Đã giao thành công ${selectedWordIds.size} từ vựng cho ${targetStudents.length} học sinh!`
+              : `Assigned ${selectedWordIds.size} words successfully!`),
           'success'
         );
         if (onSuccess) onSuccess();
@@ -302,18 +342,21 @@ export default function AssignFlashcardsModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <div className="w-full max-w-xl bg-[var(--app-card-bg)] border border-[var(--app-border)] rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs">
+      <div className="w-full max-w-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
         {/* Header */}
         <div className="p-5 border-b border-[var(--app-border)] flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--app-title)] flex items-center justify-center">
-              <span className="material-symbols-outlined text-2xl">send</span>
+          <div className="flex items-center space-x-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--app-title)] flex items-center justify-center shrink-0">
+              <span className="material-symbols-outlined text-2xl">style</span>
             </div>
-            <div>
-              <h3 className="font-bold text-lg text-[var(--app-title)]">
+            <div className="min-w-0">
+              <h3 className="font-bold text-lg text-[var(--app-title)] truncate">
                 {lang === 'vi' ? 'Giao từ vựng Flashcards' : 'Assign Flashcards'}
               </h3>
+              <p className="text-xs font-bold text-[var(--app-text-primary)]">
+                {lang === 'vi' ? `Đã chọn ${selectedWordIds.size} từ vựng lẻ` : `Selected ${selectedWordIds.size} words`}
+              </p>
             </div>
           </div>
           <MdIconButton onClick={onClose}>
@@ -321,60 +364,37 @@ export default function AssignFlashcardsModal({
           </MdIconButton>
         </div>
 
-        {/* Content */}
-        <div className="p-5 space-y-4 overflow-y-auto flex-1">
-          {/* Class Selector (MD3 MdFilledSelect) */}
-          <MdFilledSelect
-            label={lang === 'vi' ? 'Lớp học' : 'Class'}
-            value={selectedCourseId}
-            onChange={(e: any) => setSelectedCourseId(e.target.value)}
-            disabled={Boolean(initialCourseId)}
-            style={{ width: '100%' }}
-          >
-            {courses.map((c) => (
-              <MdSelectOption key={c.id} value={c.id}>
-                <div slot="headline">
-                  {c.name} {c.section ? `(${c.section})` : ''}
-                </div>
-              </MdSelectOption>
-            ))}
-          </MdFilledSelect>
-
-          {/* Mode Tabs: Giao theo chủ đề HOẶC Tìm kiếm từ vựng */}
-          <div className="border-b border-[var(--app-border)]">
-            <MdTabs
-              activeTabIndex={assignMode === 'topic' ? 0 : 1}
-              onChange={(e: any) => {
-                if (e.target.activeTabIndex === 0) setAssignMode('topic');
-                else setAssignMode('search');
-              }}
+        {/* Modal Scrollable Body */}
+        <div className="p-5 space-y-5 overflow-y-auto flex-1">
+          {/* 1. Class Selector (Hidden or disabled if initialCourseId is set) */}
+          {!initialCourseId && (
+            <MdFilledSelect
+              label={lang === 'vi' ? 'Lớp học' : 'Class'}
+              value={selectedCourseId}
+              onChange={(e: any) => setSelectedCourseId(e.target.value)}
+              style={{ width: '100%' }}
             >
-              <MdPrimaryTab onClick={() => setAssignMode('topic')}>
-                <span className="material-symbols-outlined" slot="icon">
-                  folder
-                </span>
-                {lang === 'vi' ? 'Theo chủ đề' : 'By Topic'}
-              </MdPrimaryTab>
-              <MdPrimaryTab onClick={() => setAssignMode('search')}>
-                <span className="material-symbols-outlined" slot="icon">
-                  search
-                </span>
-                {lang === 'vi' ? 'Tìm từ vựng' : 'Search Words'} ({selectedWordIds.size})
-              </MdPrimaryTab>
-            </MdTabs>
-          </div>
+              {courses.map((c) => (
+                <MdSelectOption key={c.id} value={c.id}>
+                  <div slot="headline">
+                    {c.name} {c.section ? `(${c.section})` : ''}
+                  </div>
+                </MdSelectOption>
+              ))}
+            </MdFilledSelect>
+          )}
 
-          {/* TAB 0: THEO CHỦ ĐỀ */}
-          {assignMode === 'topic' && (
-            <div className="space-y-2">
+          {/* 2. Unified Filter Bar for Picking Individual Words */}
+          <div className="space-y-3 p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--app-border)]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <MdFilledSelect
-                label={lang === 'vi' ? 'Chọn chủ đề bài học *' : 'Lesson Topic *'}
-                value={selectedTopicId}
-                onChange={(e: any) => setSelectedTopicId(e.target.value)}
+                label={lang === 'vi' ? 'Lọc theo chủ đề' : 'Filter by topic'}
+                value={filterTopicId}
+                onChange={(e: any) => setFilterTopicId(e.target.value)}
                 style={{ width: '100%' }}
               >
-                <MdSelectOption value="">
-                  <div slot="headline">-- {lang === 'vi' ? 'Chọn chủ đề' : 'Select Topic'} --</div>
+                <MdSelectOption value="ALL">
+                  <div slot="headline">-- {lang === 'vi' ? 'Tất cả chủ đề' : 'All Topics'} --</div>
                 </MdSelectOption>
                 {topics.map((t) => (
                   <MdSelectOption key={t.id} value={t.id}>
@@ -382,81 +402,159 @@ export default function AssignFlashcardsModal({
                   </MdSelectOption>
                 ))}
               </MdFilledSelect>
-            </div>
-          )}
 
-          {/* TAB 1: TÌM KIẾM TỪ VỰNG */}
-          {assignMode === 'search' && (
-            <div className="space-y-3">
-              <MdFilledTextField
-                label={lang === 'vi' ? 'Tìm kiếm từ vựng hoặc nghĩa...' : 'Search word or meaning...'}
-                value={wordSearchQuery}
-                onInput={(e: any) => setWordSearchQuery(e.target.value)}
+              <MdFilledSelect
+                label={lang === 'vi' ? 'Cấp độ' : 'Level'}
+                value={filterLevel}
+                onChange={(e: any) => setFilterLevel(e.target.value)}
                 style={{ width: '100%' }}
-              />
+              >
+                <MdSelectOption value="ALL">
+                  <div slot="headline">-- {lang === 'vi' ? 'Tất cả cấp độ' : 'All Levels'} --</div>
+                </MdSelectOption>
+                {FLASHCARD_LEVELS.map((lvl) => (
+                  <MdSelectOption key={lvl} value={lvl}>
+                    <div slot="headline">Level {lvl}</div>
+                  </MdSelectOption>
+                ))}
+              </MdFilledSelect>
+            </div>
 
-              <div className="flex items-center justify-between text-xs font-bold text-[var(--app-text-primary)]">
-                <span>
-                  {lang === 'vi' ? 'Đã chọn' : 'Selected'}: {selectedWordIds.size} {lang === 'vi' ? 'từ' : 'words'}
+            <MdFilledTextField
+              label={lang === 'vi' ? 'Tìm từ vựng hoặc nghĩa tiếng Việt / Anh...' : 'Search word or meaning...'}
+              value={wordSearchQuery}
+              onInput={(e: any) => setWordSearchQuery(e.target.value)}
+              style={{ width: '100%' }}
+            >
+              <span className="material-symbols-outlined" slot="leading-icon">
+                search
+              </span>
+            </MdFilledTextField>
+          </div>
+
+          {/* 3. Word List Header & Batch Actions */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center space-x-2">
+                <span className="text-xs font-bold text-[var(--app-text-primary)]">
+                  {lang === 'vi' ? 'Chọn từ vựng lẻ' : 'Pick Words'}:{' '}
+                  <span className="text-[var(--app-title)]">{selectedWordIds.size}</span> / {allDictionaryWords.length}{' '}
+                  {lang === 'vi' ? 'từ đã chọn' : 'selected'}
                 </span>
+
                 {selectedWordIds.size > 0 && (
-                  <MdOutlinedButton onClick={() => setSelectedWordIds(new Set())} style={{ height: '28px' }}>
-                    <span>{lang === 'vi' ? 'Bỏ chọn tất cả' : 'Clear all'}</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowOnlySelected((prev) => !prev)}
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition-colors ${
+                      showOnlySelected
+                        ? 'bg-[var(--app-title)] text-[var(--md-sys-color-on-primary)] border-[var(--app-title)]'
+                        : 'bg-[var(--app-card-bg)] text-[var(--app-text-primary)] border-[var(--app-border)] hover:border-[var(--app-title)]'
+                    }`}
+                  >
+                    {showOnlySelected
+                      ? lang === 'vi' ? 'Hiện tất cả' : 'Show all'
+                      : lang === 'vi' ? 'Chỉ xem đã chọn' : 'Show selected'}
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center space-x-2">
+                <MdOutlinedButton onClick={handleSelectAllFilteredWords} style={{ height: '30px' }}>
+                  <span>
+                    {lang === 'vi'
+                      ? `Chọn tất cả (${filteredWords.length})`
+                      : `Select all (${filteredWords.length})`}
+                  </span>
+                </MdOutlinedButton>
+                {selectedWordIds.size > 0 && (
+                  <MdOutlinedButton onClick={handleClearAllSelectedWords} style={{ height: '30px' }}>
+                    <span>{lang === 'vi' ? 'Bỏ chọn' : 'Clear'}</span>
                   </MdOutlinedButton>
                 )}
               </div>
+            </div>
 
-              <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                {filteredWords.length === 0 ? (
-                  <div className="py-6 text-center text-xs font-bold text-[var(--app-text-primary)]">
-                    {lang === 'vi' ? 'Không tìm thấy từ vựng nào' : 'No words found'}
-                  </div>
-                ) : (
-                  filteredWords.map((word) => {
-                    const isChecked = selectedWordIds.has(word.id);
-                    return (
-                      <div
-                        key={word.id}
-                        onClick={() => handleToggleWordSelection(word.id)}
-                        className={`flex items-center justify-between p-2.5 rounded-2xl border cursor-pointer transition-all ${
-                          isChecked
-                            ? 'bg-[var(--md-sys-color-surface-container)] border-[var(--app-border)]'
-                            : 'bg-transparent border-[var(--app-border)]/50'
-                        }`}
-                      >
-                        <div className="flex items-center space-x-3 min-w-0 flex-1 mr-2">
-                          <MdCheckbox
-                            checked={isChecked}
-                            onChange={() => handleToggleWordSelection(word.id)}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center space-x-2">
-                              <span className="font-bold text-xs text-[var(--app-title)] truncate">
-                                {word.term}
+            {/* Word Items Grid / Scrollable List */}
+            {loadingWords ? (
+              <div className="py-8 text-center text-xs font-bold text-[var(--app-text-primary)]">
+                {lang === 'vi' ? 'Đang tải danh sách từ vựng...' : 'Loading words...'}
+              </div>
+            ) : filteredWords.length === 0 ? (
+              <div className="py-8 text-center text-xs font-bold text-[var(--app-text-primary)] border border-dashed border-[var(--app-border)] rounded-2xl p-4">
+                {lang === 'vi'
+                  ? 'Không tìm thấy từ vựng nào phù hợp với bộ lọc.'
+                  : 'No vocabulary words match the current filter.'}
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                {filteredWords.map((word) => {
+                  const isChecked = selectedWordIds.has(word.id);
+                  return (
+                    <div
+                      key={word.id}
+                      role="checkbox"
+                      aria-checked={isChecked}
+                      onClick={() => handleToggleWord(word.id)}
+                      className={`flex items-center justify-between p-3 rounded-2xl border cursor-pointer select-none transition-all ${
+                        isChecked
+                          ? 'bg-[var(--md-sys-color-surface-container)] border-[var(--app-title)] ring-2 ring-[var(--app-title)]/20 shadow-xs'
+                          : 'bg-[var(--app-card-bg)] border-[var(--app-border)] hover:border-[var(--app-title)]/60'
+                      }`}
+                    >
+                      <div className="flex items-center space-x-3 min-w-0 flex-1 mr-3">
+                        {/* High-visibility MD3 Checkbox indicator with instant visual tick */}
+                        <div
+                          className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-all ${
+                            isChecked
+                              ? 'bg-[var(--app-title)] border-[var(--app-title)] text-[var(--md-sys-color-on-primary)] shadow-xs scale-105'
+                              : 'bg-[var(--app-card-bg)] border-[var(--app-border)] hover:border-[var(--app-title)]'
+                          }`}
+                        >
+                          {isChecked && (
+                            <span className="material-symbols-outlined text-sm font-black leading-none text-[var(--md-sys-color-on-primary)] select-none">
+                              check
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center space-x-2">
+                            <span className="font-bold text-sm text-[var(--app-title)] truncate">
+                              {word.term}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--md-sys-color-primary-container)] text-[var(--app-title)]">
+                              {word.level}
+                            </span>
+                            {word.topic_name && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-text-primary)] truncate max-w-[130px]">
+                                {word.topic_name}
                               </span>
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--md-sys-color-primary-container)] text-[var(--app-title)]">
-                                {word.level}
-                              </span>
-                            </div>
-                            <p className="text-[11px] font-medium text-[var(--app-text-primary)] truncate">
-                              {word.meaning}
-                            </p>
+                            )}
                           </div>
+                          <p className="text-xs font-bold text-[var(--app-text-primary)] truncate mt-0.5">
+                            {word.meaning}
+                          </p>
+                          {word.example && (
+                            <p className="text-[11px] font-semibold text-[var(--app-text-primary)] italic truncate mt-0.5">
+                              &ldquo;{word.example}&rdquo;
+                            </p>
+                          )}
                         </div>
                       </div>
-                    );
-                  })
-                )}
+                    </div>
+                  );
+                })}
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
-          {/* Student List with Switches - Mặc định là bật, có thể tắt */}
-          <div className="pt-2 border-t border-[var(--app-border)]">
-            <div className="flex items-center justify-between mb-2">
+          {/* 4. Student List with Switches - Mặc định bật tất cả, có thể tắt */}
+          <div className="pt-3 border-t border-[var(--app-border)] space-y-2">
+            <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-[var(--app-text-primary)]">
-                {lang === 'vi' ? 'Học sinh nhận từ vựng' : 'Assigned Students'} (
-                {selectedStudentEmails.size}/{students.length})
+                {lang === 'vi' ? 'Học sinh nhận bài' : 'Assigned Students'} (
+                <span className="text-[var(--app-title)]">{selectedStudentEmails.size}</span>/{students.length})
               </span>
               <div className="flex items-center space-x-2">
                 <MdOutlinedButton onClick={() => handleToggleAllStudents(true)} style={{ height: '28px' }}>
@@ -477,7 +575,7 @@ export default function AssignFlashcardsModal({
                 {lang === 'vi' ? 'Không có học sinh trong lớp này' : 'No students in this class'}
               </div>
             ) : (
-              <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
                 {students.map((student, idx) => {
                   const email = student.profile?.emailAddress || student.email || '';
                   const name =
@@ -517,7 +615,7 @@ export default function AssignFlashcardsModal({
                             {name}
                           </p>
                           {email ? (
-                            <p className="text-[11px] font-medium text-[var(--app-text-primary)] truncate">
+                            <p className="text-[11px] font-semibold text-[var(--app-text-primary)] truncate">
                               {email}
                             </p>
                           ) : null}
@@ -538,24 +636,31 @@ export default function AssignFlashcardsModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 border-t border-[var(--app-border)] bg-[var(--md-sys-color-surface-container-low)] flex items-center justify-end space-x-3">
-          <MdOutlinedButton onClick={onClose}>
-            {lang === 'vi' ? 'Hủy' : 'Cancel'}
-          </MdOutlinedButton>
-          <MdFilledButton
-            onClick={handleAssign}
-            disabled={
-              submitting ||
-              selectedStudentEmails.size === 0 ||
-              (assignMode === 'topic' && !selectedTopicId) ||
-              (assignMode === 'search' && selectedWordIds.size === 0)
-            }
-          >
-            <span className="material-symbols-outlined text-base" slot="icon">
-              send
-            </span>
-            <span>{lang === 'vi' ? 'Xác nhận giao' : 'Confirm Assign'}</span>
-          </MdFilledButton>
+        <div className="p-4 border-t border-[var(--app-border)] bg-[var(--md-sys-color-surface-container-low)] flex items-center justify-between">
+          <span className="text-xs font-bold text-[var(--app-text-primary)]">
+            {lang === 'vi'
+              ? `Giao ${selectedWordIds.size} từ cho ${selectedStudentEmails.size} học sinh`
+              : `Assign ${selectedWordIds.size} words to ${selectedStudentEmails.size} students`}
+          </span>
+
+          <div className="flex items-center space-x-3">
+            <MdOutlinedButton onClick={onClose}>
+              {lang === 'vi' ? 'Hủy' : 'Cancel'}
+            </MdOutlinedButton>
+            <MdFilledButton
+              onClick={handleAssign}
+              disabled={submitting || selectedStudentEmails.size === 0 || selectedWordIds.size === 0}
+            >
+              <span className="material-symbols-outlined text-base" slot="icon">
+                send
+              </span>
+              <span>
+                {submitting
+                  ? lang === 'vi' ? 'Đang giao...' : 'Assigning...'
+                  : lang === 'vi' ? 'Xác nhận giao' : 'Confirm Assign'}
+              </span>
+            </MdFilledButton>
+          </div>
         </div>
       </div>
     </div>
