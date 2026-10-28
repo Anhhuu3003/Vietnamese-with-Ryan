@@ -251,6 +251,8 @@ export interface Translations {
   menuClasses: string;
   menuTemplates: string;
   menuFlashcards: string;
+  menuPlacementTest: string;
+  menuQuestionBank: string;
   menuProfile: string;
   menuSettings: string;
   menuAdmin: string;
@@ -526,6 +528,8 @@ export const translations: Record<Language, Translations> = {
     menuClasses: 'Classes',
     menuTemplates: 'Template Classes',
     menuFlashcards: 'Flashcards',
+    menuPlacementTest: 'Placement Test',
+    menuQuestionBank: 'Question Bank',
     menuProfile: 'Profile',
     menuSettings: 'Settings',
     menuAdmin: 'Admin',
@@ -799,6 +803,8 @@ export const translations: Record<Language, Translations> = {
     menuClasses: 'Lớp học',
     menuTemplates: 'Khóa học mẫu',
     menuFlashcards: 'Sổ tay từ vựng',
+    menuPlacementTest: 'BKT xếp lớp',
+    menuQuestionBank: 'Ngân hàng câu hỏi',
     menuProfile: 'Hồ sơ',
     menuSettings: 'Cài đặt',
     menuAdmin: 'Quản trị',

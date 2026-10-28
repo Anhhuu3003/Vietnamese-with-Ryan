@@ -45,8 +45,10 @@ import MdTimePicker, { TimePickerValue } from '@/components/md3/MdTimePicker';
 import GoogleClassroomIcon from '@/components/GoogleClassroomIcon';
 import GoogleMeetIcon from '@/components/GoogleMeetIcon';
 import AttendanceWorkspaceModal from '@/components/attendance/AttendanceWorkspaceModal';
+import CreateAttendanceActivityModal from '@/components/attendance/CreateAttendanceActivityModal';
 import FlashcardWorkspaceModal from '@/components/flashcards/FlashcardWorkspaceModal';
 import CreateFlashcardMaterialModal from '@/components/flashcards/CreateFlashcardMaterialModal';
+import CreateQuizActivityModal from '@/components/quiz/CreateQuizActivityModal';
 import { formatDate, formatTime, formatDateTime } from '@/lib/date-format';
 
 const LEVEL_OPTIONS = [
@@ -394,8 +396,10 @@ function ClassesContent() {
   const [selectedTopicFilter, setSelectedTopicFilter] = useState('ALL');
   const [showCreateMenu, setShowCreateMenu] = useState(false);
   const [showCreateActivityDialog, setShowCreateActivityDialog] = useState(false);
+  const [showCreateAttendanceModal, setShowCreateAttendanceModal] = useState(false);
   const [showAttendanceWorkspace, setShowAttendanceWorkspace] = useState(false);
   const [showCreateFlashcardMaterialModal, setShowCreateFlashcardMaterialModal] = useState(false);
+  const [showCreateQuizModal, setShowCreateQuizModal] = useState(false);
   const [showFlashcardWorkspace, setShowFlashcardWorkspace] = useState(false);
   const [activeFlashcardActivity, setActiveFlashcardActivity] = useState<{ id: string; title: string } | null>(null);
   const [showTopicFilterMenu, setShowTopicFilterMenu] = useState(false);
@@ -1606,7 +1610,8 @@ function ClassesContent() {
     }
   }
 
-  async function handleCreateAttendanceActivity() {
+  function handleCreateAttendanceActivity() {
+    setShowCreateMenu(false);
     setShowCreateActivityDialog(false);
     if (!selectedCourse) return;
 
@@ -1620,46 +1625,8 @@ function ClassesContent() {
       return;
     }
 
-    setIsSubmitting(true);
-    showSnackbar(
-      lang === 'vi' ? 'Đang tạo hoạt động Điểm danh...' : 'Creating Attendance activity...',
-      'info'
-    );
-
-    try {
-      const res = await fetch(`/api/classroom/courses/${selectedCourse.id}/attendance/config`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: lang === 'vi' ? 'Điểm danh' : 'Attendance',
-          default_fee_per_session: 0,
-          currency: 'VND',
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Lỗi tạo hoạt động Điểm danh');
-
-      showSnackbar(
-        lang === 'vi'
-          ? 'Đã tạo hoạt động Điểm danh thành công!'
-          : 'Attendance activity created successfully!',
-        'success'
-      );
-
-      // Refresh coursework & extension activities registry
-      await Promise.all([
-        loadCoursework(selectedCourse.id),
-        loadExtensionActivities(selectedCourse.id),
-      ]);
-
-      // Open Attendance Workspace immediately
-      setShowAttendanceWorkspace(true);
-    } catch (err: any) {
-      showSnackbar(err.message, 'error');
-    } finally {
-      setIsSubmitting(false);
-    }
+    // Open modal to allow editing Title & Instructions before creation
+    setShowCreateAttendanceModal(true);
   }
 
   function openEditModal(type: 'coursework' | 'material' | 'topic', item: any) {
@@ -1672,6 +1639,10 @@ function ClassesContent() {
       }
       if (ext.module_type === 'FLASHCARD') {
         handleOpenFlashcardWorkspace(item.id, item.title || ext.title || 'Flashcards');
+        return;
+      }
+      if (ext.module_type === 'QUIZ') {
+        window.open(`/quiz?classId=${selectedCourse?.id}&activityId=${ext.config?.activity_id || ext.id}&courseWorkId=${item.id}`, '_blank');
         return;
       }
     }
@@ -3460,6 +3431,84 @@ function ClassesContent() {
                               );
                             }
 
+                            // Quiz Activity on Stream
+                            const isQuizFeed =
+                              extensionActivities[cw.id]?.module_type === 'QUIZ' ||
+                              cw.title?.toLowerCase().includes('quiz') ||
+                              cw.title?.toLowerCase().includes('bài kiểm tra');
+
+                            if (isQuizFeed) {
+                              const ext = extensionActivities[cw.id];
+                              const quizUrl = `/quiz?classId=${selectedCourse?.id}&activityId=${ext?.config?.activity_id || ext?.id || ''}&courseWorkId=${cw.id}`;
+
+                              return (
+                                <div
+                                  key={`cw-${cw.id}`}
+                                  onClick={() => {
+                                    window.open(quizUrl, '_blank');
+                                  }}
+                                  className="p-5 rounded-2xl border-2 border-[var(--app-primary)]/40 bg-[var(--app-card-bg)] shadow-xs space-y-3 cursor-pointer hover:border-[var(--app-primary)] transition-all group"
+                                >
+                                  <div className="flex items-center justify-between">
+                                    <div className="flex items-center space-x-3">
+                                      <div className="w-10 h-10 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform">
+                                        <span className="material-symbols-outlined text-2xl">quiz</span>
+                                      </div>
+                                      <div>
+                                        <div className="flex items-center space-x-2">
+                                          <h4 className="font-bold text-sm text-[var(--app-title)]">
+                                            {authStatus.user?.name || (lang === 'vi' ? 'Giáo viên' : 'Teacher')} {lang === 'vi' ? 'đã tạo bài kiểm tra: ' : 'posted a new quiz: '}
+                                            <span className="text-[var(--app-primary)]">{cw.title}</span>
+                                          </h4>
+                                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/10 text-[var(--app-primary)] border border-red-500/20">
+                                            Module
+                                          </span>
+                                        </div>
+                                        <p className="text-[11px] font-semibold text-[var(--app-text-primary)]">
+                                          {cw.creationTime ? formatDateTime(cw.creationTime) : ''}
+                                        </p>
+                                      </div>
+                                    </div>
+
+                                    {cw.alternateLink && (
+                                      <div onClick={(e) => e.stopPropagation()}>
+                                        <MdIconButton
+                                          href={cw.alternateLink}
+                                          target="_blank"
+                                          title={lang === 'vi' ? 'Mở trong Google Classroom' : 'Open in Google Classroom'}
+                                        >
+                                          <GoogleClassroomIcon className="w-4 h-4" />
+                                        </MdIconButton>
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  <p className="text-xs font-semibold text-[var(--app-text-primary)] leading-relaxed">
+                                    {cw.description || (lang === 'vi'
+                                      ? 'Bài kiểm tra kiến thức đa dạng dạng câu hỏi tích hợp lý thuyết thích ứng EduCAT IRT.'
+                                      : 'Interactive quiz activity integrated with EduCAT Computerized Adaptive Testing.')}
+                                  </p>
+
+                                  <div className="pt-1 flex items-center justify-between">
+                                    <MdFilledButton
+                                      onClick={(e: any) => {
+                                        e.stopPropagation();
+                                        window.open(quizUrl, '_blank');
+                                      }}
+                                    >
+                                      <span className="material-symbols-outlined text-sm" slot="icon">quiz</span>
+                                      {lang === 'vi' ? 'Mở Bài kiểm tra Quiz' : 'Open Quiz'}
+                                    </MdFilledButton>
+
+                                    <span className="text-xs font-semibold text-[var(--app-primary)] flex items-center space-x-1 group-hover:translate-x-1 transition-transform">
+                                      <span>{lang === 'vi' ? 'Làm bài kiểm tra' : 'Take quiz'}</span>
+                                      <span className="material-symbols-outlined text-sm">arrow_forward</span>
+                                    </span>
+                                  </div>
+                                </div>
+                              );
+                            }
+
                             // Regular Coursework
                             return (
                               <div
@@ -3795,7 +3844,34 @@ function ClassesContent() {
                                 () => moveActivity('UNASSIGNED', unassignedActivities, idx, idx + 1)
                               )
                             )}
-                          </MdList>
+                            <MdDivider />
+
+              <MdListItem
+                type="button"
+                onClick={() => {
+                  setShowCreateActivityDialog(false);
+                  setShowCreateQuizModal(true);
+                }}
+              >
+                <div slot="start" className="w-12 h-12 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] flex items-center justify-center shrink-0 shadow-xs">
+                  <span className="material-symbols-outlined text-2xl">quiz</span>
+                </div>
+                <div slot="headline" className="font-bold text-base text-[var(--app-title)] flex items-center space-x-2">
+                  <span>{lang === 'vi' ? 'Bài kiểm tra (Quiz)' : 'Quiz Activity'}</span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/10 text-[var(--app-primary)] border border-red-500/20">
+                    Module
+                  </span>
+                </div>
+                <div slot="supporting-text" className="text-xs text-[var(--app-text-primary)]">
+                  {lang === 'vi'
+                    ? 'Tạo bài kiểm tra nhiều phần (Parts) từ Ngân hàng câu hỏi (15 loại), chấm AI Gemini và chuẩn hóa EduCAT IRT.'
+                    : 'Create multi-part quizzes from Question Bank, AI Gemini grading, and EduCAT IRT parameters.'}
+                </div>
+                <span slot="end" className="material-symbols-outlined text-[var(--app-primary)]">
+                  arrow_forward
+                </span>
+              </MdListItem>
+            </MdList>
                         </div>
                       )}
 
@@ -3904,7 +3980,34 @@ function ClassesContent() {
                                       () => moveActivity(tp.id, topicActs, idx, idx + 1)
                                     )
                                   )}
-                                </MdList>
+                                  <MdDivider />
+
+              <MdListItem
+                type="button"
+                onClick={() => {
+                  setShowCreateActivityDialog(false);
+                  setShowCreateQuizModal(true);
+                }}
+              >
+                <div slot="start" className="w-12 h-12 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] flex items-center justify-center shrink-0 shadow-xs">
+                  <span className="material-symbols-outlined text-2xl">quiz</span>
+                </div>
+                <div slot="headline" className="font-bold text-base text-[var(--app-title)] flex items-center space-x-2">
+                  <span>{lang === 'vi' ? 'Bài kiểm tra (Quiz)' : 'Quiz Activity'}</span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/10 text-[var(--app-primary)] border border-red-500/20">
+                    Module
+                  </span>
+                </div>
+                <div slot="supporting-text" className="text-xs text-[var(--app-text-primary)]">
+                  {lang === 'vi'
+                    ? 'Tạo bài kiểm tra nhiều phần (Parts) từ Ngân hàng câu hỏi (15 loại), chấm AI Gemini và chuẩn hóa EduCAT IRT.'
+                    : 'Create multi-part quizzes from Question Bank, AI Gemini grading, and EduCAT IRT parameters.'}
+                </div>
+                <span slot="end" className="material-symbols-outlined text-[var(--app-primary)]">
+                  arrow_forward
+                </span>
+              </MdListItem>
+            </MdList>
                               )
                             )}
                           </div>
@@ -6183,6 +6286,33 @@ function ClassesContent() {
                 <div slot="headline" className="font-bold text-sm text-[var(--app-text-primary)]">{t.topic}</div>
                 <div slot="supporting-text" className="text-xs text-[var(--app-text-secondary)]">{lang === 'vi' ? 'Tạo chủ đề phân loại' : 'Organize with topic'}</div>
               </MdListItem>
+              <MdDivider />
+
+              <MdListItem
+                type="button"
+                onClick={() => {
+                  setShowCreateActivityDialog(false);
+                  setShowCreateQuizModal(true);
+                }}
+              >
+                <div slot="start" className="w-12 h-12 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] flex items-center justify-center shrink-0 shadow-xs">
+                  <span className="material-symbols-outlined text-2xl">quiz</span>
+                </div>
+                <div slot="headline" className="font-bold text-base text-[var(--app-title)] flex items-center space-x-2">
+                  <span>{lang === 'vi' ? 'Bài kiểm tra (Quiz)' : 'Quiz Activity'}</span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/10 text-[var(--app-primary)] border border-red-500/20">
+                    Module
+                  </span>
+                </div>
+                <div slot="supporting-text" className="text-xs text-[var(--app-text-primary)]">
+                  {lang === 'vi'
+                    ? 'Tạo bài kiểm tra nhiều phần (Parts) từ Ngân hàng câu hỏi (15 loại), chấm AI Gemini và chuẩn hóa EduCAT IRT.'
+                    : 'Create multi-part quizzes from Question Bank, AI Gemini grading, and EduCAT IRT parameters.'}
+                </div>
+                <span slot="end" className="material-symbols-outlined text-[var(--app-primary)]">
+                  arrow_forward
+                </span>
+              </MdListItem>
             </MdList>
           </div>
 
@@ -6243,6 +6373,33 @@ function ClassesContent() {
                     : 'Vocabulary flashcard material with 3 regional audios and Spaced Repetition.'}
                 </div>
                 <span slot="end" className="material-symbols-outlined text-[var(--app-title)]">
+                  arrow_forward
+                </span>
+              </MdListItem>
+              <MdDivider />
+
+              <MdListItem
+                type="button"
+                onClick={() => {
+                  setShowCreateActivityDialog(false);
+                  setShowCreateQuizModal(true);
+                }}
+              >
+                <div slot="start" className="w-12 h-12 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] flex items-center justify-center shrink-0 shadow-xs">
+                  <span className="material-symbols-outlined text-2xl">quiz</span>
+                </div>
+                <div slot="headline" className="font-bold text-base text-[var(--app-title)] flex items-center space-x-2">
+                  <span>{lang === 'vi' ? 'Bài kiểm tra (Quiz)' : 'Quiz Activity'}</span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/10 text-[var(--app-primary)] border border-red-500/20">
+                    Module
+                  </span>
+                </div>
+                <div slot="supporting-text" className="text-xs text-[var(--app-text-primary)]">
+                  {lang === 'vi'
+                    ? 'Tạo bài kiểm tra nhiều phần (Parts) từ Ngân hàng câu hỏi (15 loại), chấm AI Gemini và chuẩn hóa EduCAT IRT.'
+                    : 'Create multi-part quizzes from Question Bank, AI Gemini grading, and EduCAT IRT parameters.'}
+                </div>
+                <span slot="end" className="material-symbols-outlined text-[var(--app-primary)]">
                   arrow_forward
                 </span>
               </MdListItem>
@@ -6375,6 +6532,26 @@ function ClassesContent() {
         />
       )}
 
+      {/* CREATE ATTENDANCE ACTIVITY MODAL */}
+      {selectedCourse && showCreateAttendanceModal && (
+        <CreateAttendanceActivityModal
+          isOpen={showCreateAttendanceModal}
+          onClose={() => setShowCreateAttendanceModal(false)}
+          courseId={selectedCourse.id}
+          courseTitle={selectedCourse.name}
+          classroomTopics={topics}
+          onSuccess={async () => {
+            if (selectedCourse) {
+              await Promise.all([
+                loadCoursework(selectedCourse.id),
+                loadExtensionActivities(selectedCourse.id),
+              ]);
+            }
+            setShowAttendanceWorkspace(true);
+          }}
+        />
+      )}
+
       {/* CREATE FLASHCARD MATERIAL MODAL */}
       {selectedCourse && showCreateFlashcardMaterialModal && (
         <CreateFlashcardMaterialModal
@@ -6388,6 +6565,21 @@ function ClassesContent() {
             loadCoursework(selectedCourse.id);
             loadExtensionActivities(selectedCourse.id);
             handleOpenFlashcardWorkspace(createdMaterialId, title);
+          }}
+        />
+      )}
+
+      {/* CREATE QUIZ ACTIVITY MODAL */}
+      {selectedCourse && showCreateQuizModal && (
+        <CreateQuizActivityModal
+          isOpen={showCreateQuizModal}
+          onClose={() => setShowCreateQuizModal(false)}
+          courseId={selectedCourse.id}
+          onSuccess={() => {
+            if (selectedCourse) {
+              loadCoursework(selectedCourse.id);
+              loadExtensionActivities(selectedCourse.id);
+            }
           }}
         />
       )}

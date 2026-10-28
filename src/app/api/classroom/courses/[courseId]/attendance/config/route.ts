@@ -76,7 +76,9 @@ export async function POST(req: NextRequest, props: { params: Promise<{ courseId
 
     const { courseId } = params;
     const body = await req.json();
-    const title = (body.title && body.title.trim()) || 'Điểm danh / Attendance';
+    const title = (body.title && body.title.trim()) || 'Attendance | Điểm danh';
+    const description = (body.description !== undefined && body.description !== null) ? body.description.trim() : '';
+    const classroomTopicId = body.classroomTopicId || undefined;
     const currency = body.currency || 'VND';
 
     const supabase = getSupabase();
@@ -101,10 +103,11 @@ export async function POST(req: NextRequest, props: { params: Promise<{ courseId
       try {
         const createdAssignment = await createCourseWorkItem(auth, courseId, {
           title,
-          description: 'Theo dõi chuyên cần & điểm danh các buổi học. Học sinh có thể nhấn vào liên kết đính kèm để xem kết quả điểm danh và học phí cá nhân.',
+          description,
           maxPoints: 100,
           workType: 'ASSIGNMENT',
           state: 'PUBLISHED',
+          topicId: classroomTopicId,
           link: attachUrl,
         });
         courseWorkId = createdAssignment.id;
@@ -113,10 +116,11 @@ export async function POST(req: NextRequest, props: { params: Promise<{ courseId
         try {
           const draftAssignment = await createCourseWorkItem(auth, courseId, {
             title,
-            description: 'Theo dõi chuyên cần & điểm danh các buổi học. Học sinh có thể nhấn vào liên kết đính kèm để xem kết quả điểm danh và học phí cá nhân.',
+            description,
             maxPoints: 100,
             workType: 'ASSIGNMENT',
             state: 'DRAFT',
+            topicId: classroomTopicId,
             link: attachUrl,
           });
           courseWorkId = draftAssignment.id;
@@ -136,7 +140,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ courseId
           course_work_id: courseWorkId,
           module_type: 'ATTENDANCE',
           title,
-          description: 'Theo dõi chuyên cần & điểm danh các buổi học',
+          description,
           config: { currency, attachUrl },
           updated_at: new Date().toISOString(),
         },

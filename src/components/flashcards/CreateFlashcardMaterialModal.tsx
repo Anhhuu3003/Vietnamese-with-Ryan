@@ -36,14 +36,10 @@ export default function CreateFlashcardMaterialModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setTitle(lang === 'vi' ? 'Sổ tay Flashcards' : 'Flashcards Deck');
-    setDescription(
-      lang === 'vi'
-        ? 'Luyện tập Flashcards từ vựng kèm phát âm 3 miền và chu kỳ Spaced Repetition.'
-        : 'Vocabulary flashcard material with 3 regional audios and Spaced Repetition.'
-    );
+    setTitle('Flashcards | Thẻ ghi nhớ');
+    setDescription('');
     setSelectedClassroomTopicId('');
-  }, [isOpen, lang]);
+  }, [isOpen]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -117,7 +113,7 @@ export default function CreateFlashcardMaterialModal({
           <MdFilledTextField
             type="textarea"
             rows={3}
-            label={lang === 'vi' ? 'Mô tả (tùy chọn)' : 'Description (optional)'}
+            label={lang === 'vi' ? 'Hướng dẫn / Instruction (tùy chọn)' : 'Instructions (optional)'}
             value={description}
             onInput={(e: any) => setDescription(e.target.value)}
             style={{ width: '100%' }}

@@ -1,0 +1,730 @@
+import { getSupabase } from './supabase';
+import {
+  CATItem,
+  CEFR_DIFFICULTY_MAP,
+  calibrateItemOnline,
+  estimateAbilityMAP,
+  selectNextQuestionMFI,
+  thetaToCEFR,
+} from './cat-engine';
+import type { CEFRLevel } from './cat-engine';
+
+export type { CEFRLevel };
+
+export interface QuizCategory {
+  id: string;
+  parent_id: string | null;
+  name: string;
+  description: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export type QuestionType =
+  | 'multiple_choice'
+  | 'multi_select'
+  | 'true_false'
+  | 'fill_in_blanks'
+  | 'open_ended'
+  | 'passage'
+  | 'drag_and_drop'
+  | 'dropdown'
+  | 'categorize'
+  | 'reorder'
+  | 'match'
+  | 'hot_text'
+  | 'match_table_grid'
+  | 'labeling'
+  | 'hotspot';
+
+export interface QuizQuestion {
+  id: string;
+  category_id: string | null;
+  level: CEFRLevel;
+  qtype: QuestionType;
+  title: string;
+  content: any; // Type-specific content payload
+  explanation?: string | null;
+  audio_url?: string | null;
+  image_url?: string | null;
+  cat_a: number; // discrimination
+  cat_b: number; // difficulty
+  cat_c: number; // guessing
+  times_answered: number;
+  times_correct: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface QuizPart {
+  id: string;
+  title: string;
+  description?: string;
+  question_ids: string[];
+}
+
+export interface ClassQuizActivity {
+  id: string;
+  class_id: string;
+  course_work_id?: string | null;
+  title: string;
+  description?: string | null;
+  parts: QuizPart[];
+  time_limit_minutes: number;
+  passing_score: number;
+  config?: any;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface QuizSubmission {
+  id: string;
+  class_id?: string | null;
+  activity_id: string;
+  student_id?: string | null;
+  student_name?: string | null;
+  student_email: string;
+  answers: Record<string, any>;
+  results?: Record<string, any>;
+  score: number;
+  total_points: number;
+  estimated_theta: number;
+  is_graded: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface PlacementTestSession {
+  id: string;
+  student_id?: string | null;
+  student_name?: string | null;
+  student_email: string;
+  current_theta: number;
+  estimated_level: CEFRLevel;
+  questions_administered: string[];
+  responses: Array<{
+    question_id: string;
+    student_answer: any;
+    is_correct: boolean;
+    score: number;
+    theta_before: number;
+    theta_after: number;
+  }>;
+  status: 'in_progress' | 'completed';
+  score: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+// ==========================================
+// CATEGORIES
+// ==========================================
+
+export async function getQuizCategories(): Promise<QuizCategory[]> {
+  const supabase = getSupabase();
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('quiz_categories')
+    .select('*')
+    .order('name', { ascending: true });
+  if (error) {
+    console.error('Error fetching quiz categories:', error);
+    return [];
+  }
+  return data || [];
+}
+
+export async function upsertQuizCategory(
+  category: Partial<QuizCategory> & { name: string }
+): Promise<QuizCategory | null> {
+  const supabase = getSupabase();
+  if (!supabase) return null;
+  const payload: any = {
+    name: category.name.trim(),
+    parent_id: category.parent_id || null,
+    description: category.description || null,
+    updated_at: new Date().toISOString(),
+  };
+  if (category.id) payload.id = category.id;
+
+  const { data, error } = await supabase
+    .from('quiz_categories')
+    .upsert(payload)
+    .select()
+    .single();
+
+  if (error) {
+    console.error('Error saving quiz category:', error);
+    throw error;
+  }
+  return data;
+}
+
+export async function deleteQuizCategory(id: string): Promise<boolean> {
+  const supabase = getSupabase();
+  if (!supabase) return false;
+  const { error } = await supabase.from('quiz_categories').delete().eq('id', id);
+  if (error) {
+    console.error('Error deleting quiz category:', error);
+    throw error;
+  }
+  return true;
+}
+
+// ==========================================
+// QUESTIONS
+// ==========================================
+
+export async function getQuizQuestions(filters?: {
+  category_id?: string;
+  level?: CEFRLevel;
+  qtype?: QuestionType;
+  search?: string;
+  ids?: string[];
+}): Promise<QuizQuestion[]> {
+  const supabase = getSupabase();
+  if (!supabase) return [];
+
+  let query = supabase.from('quiz_questions').select('*');
+
+  if (filters?.ids && filters.ids.length > 0) {
+    query = query.in('id', filters.ids);
+  }
+  if (filters?.category_id) {
+    query = query.eq('category_id', filters.category_id);
+  }
+  if (filters?.level) {
+    query = query.eq('level', filters.level);
+  }
+  if (filters?.qtype) {
+    query = query.eq('qtype', filters.qtype);
+  }
+  if (filters?.search) {
+    query = query.ilike('title', `%${filters.search}%`);
+  }
+
+  const { data, error } = await query.order('created_at', { ascending: false });
+  if (error) {
+    console.error('Error fetching questions:', error);
+    return [];
+  }
+  return (data as QuizQuestion[]) || [];
+}
+
+export async function getQuizQuestionById(id: string): Promise<QuizQuestion | null> {
+  const supabase = getSupabase();
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .from('quiz_questions')
+    .select('*')
+    .eq('id', id)
+    .single();
+  if (error || !data) return null;
+  return data as QuizQuestion;
+}
+
+export async function upsertQuizQuestion(
+  question: Partial<QuizQuestion> & {
+    title: string;
+    level: CEFRLevel;
+    qtype: QuestionType;
+    content: any;
+  }
+): Promise<QuizQuestion | null> {
+  const supabase = getSupabase();
+  if (!supabase) return null;
+
+  // Initialize CAT parameters if not explicitly provided
+  const initialCatB =
+    question.cat_b !== undefined ? question.cat_b : CEFR_DIFFICULTY_MAP[question.level] ?? 0.0;
+  const initialCatA = question.cat_a !== undefined ? question.cat_a : 1.0;
+  const initialCatC = question.cat_c !== undefined ? question.cat_c : 0.0;
+
+  const payload: any = {
+    title: question.title.trim(),
+    level: question.level,
+    qtype: question.qtype,
+    category_id: question.category_id || null,
+    content: question.content || {},
+    explanation: question.explanation || null,
+    audio_url: question.audio_url || null,
+    image_url: question.image_url || null,
+    cat_a: initialCatA,
+    cat_b: initialCatB,
+    cat_c: initialCatC,
+    updated_at: new Date().toISOString(),
+  };
+
+  if (question.id) payload.id = question.id;
+
+  const { data, error } = await supabase
+    .from('quiz_questions')
+    .upsert(payload)
+    .select()
+    .single();
+
+  if (error) {
+    console.error('Error upserting question:', error);
+    throw error;
+  }
+  return data as QuizQuestion;
+}
+
+export async function deleteQuizQuestion(id: string): Promise<boolean> {
+  const supabase = getSupabase();
+  if (!supabase) return false;
+  const { error } = await supabase.from('quiz_questions').delete().eq('id', id);
+  if (error) {
+    console.error('Error deleting question:', error);
+    throw error;
+  }
+  return true;
+}
+
+// ==========================================
+// QUIZ ACTIVITIES
+// ==========================================
+
+export async function getQuizActivity(activityId: string): Promise<ClassQuizActivity | null> {
+  const supabase = getSupabase();
+  if (!supabase) return null;
+
+  const { data, error } = await supabase
+    .from('class_quiz_activities')
+    .select('*')
+    .eq('id', activityId)
+    .single();
+
+  if (error || !data) return null;
+  return data as ClassQuizActivity;
+}
+
+export async function getQuizActivityByCourseWork(
+  classId: string,
+  courseWorkId: string
+): Promise<ClassQuizActivity | null> {
+  const supabase = getSupabase();
+  if (!supabase) return null;
+
+  const { data, error } = await supabase
+    .from('class_quiz_activities')
+    .select('*')
+    .eq('class_id', classId)
+    .eq('course_work_id', courseWorkId)
+    .single();
+
+  if (error || !data) return null;
+  return data as ClassQuizActivity;
+}
+
+export async function upsertQuizActivity(
+  activity: Partial<ClassQuizActivity> & {
+    class_id: string;
+    title: string;
+    parts: QuizPart[];
+  }
+): Promise<ClassQuizActivity | null> {
+  const supabase = getSupabase();
+  if (!supabase) return null;
+
+  const payload: any = {
+    class_id: String(activity.class_id),
+    course_work_id: activity.course_work_id ? String(activity.course_work_id) : null,
+    title: activity.title.trim(),
+    description: activity.description || '',
+    parts: activity.parts || [],
+    time_limit_minutes: activity.time_limit_minutes || 0,
+    passing_score: activity.passing_score || 0,
+    config: activity.config || {},
+    updated_at: new Date().toISOString(),
+  };
+
+  if (activity.id) payload.id = activity.id;
+
+  const { data, error } = await supabase
+    .from('class_quiz_activities')
+    .upsert(payload)
+    .select()
+    .single();
+
+  if (error) {
+    console.error('Error upserting quiz activity:', error);
+    throw error;
+  }
+
+  // Also maintain central registry class_extension_activities
+  if (data?.course_work_id) {
+    await supabase.from('class_extension_activities').upsert(
+      {
+        class_id: String(data.class_id),
+        course_work_id: String(data.course_work_id),
+        module_type: 'QUIZ',
+        title: data.title,
+        description: data.description,
+        config: {
+          activity_id: data.id,
+          partsCount: data.parts?.length || 0,
+          timeLimit: data.time_limit_minutes,
+        },
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'class_id,course_work_id' }
+    );
+  }
+
+  return data as ClassQuizActivity;
+}
+
+// ==========================================
+// SUBMISSIONS & CAT CALIBRATION
+// ==========================================
+
+export async function recordQuizSubmission(submission: {
+  class_id?: string;
+  activity_id: string;
+  student_id?: string;
+  student_name?: string;
+  student_email: string;
+  answers: Record<string, any>;
+  results: Record<string, any>;
+  score: number;
+  total_points: number;
+}): Promise<QuizSubmission | null> {
+  const supabase = getSupabase();
+  if (!supabase) return null;
+
+  // 1. Calculate estimated student ability (theta) from this submission's answered questions
+  const answeredQuestionIds = Object.keys(submission.answers);
+  const questions = await getQuizQuestions({ ids: answeredQuestionIds });
+
+  const catResponses: Array<{ a: number; b: number; c: number; score: number }> = [];
+  const questionMap = new Map<string, QuizQuestion>();
+  questions.forEach((q) => questionMap.set(q.id, q));
+
+  for (const qid of answeredQuestionIds) {
+    const q = questionMap.get(qid);
+    const result = submission.results[qid];
+    if (q && result) {
+      const qScore = result.score !== undefined ? result.score : result.isCorrect ? 1 : 0;
+      catResponses.push({
+        a: Number(q.cat_a) || 1.0,
+        b: Number(q.cat_b) || 0.0,
+        c: Number(q.cat_c) || 0.0,
+        score: Math.max(0, Math.min(1, qScore)),
+      });
+    }
+  }
+
+  const { theta } = estimateAbilityMAP(catResponses, 0.0);
+
+  // 2. Perform Online CAT Parameter Calibration on each question in Supabase
+  for (const qid of answeredQuestionIds) {
+    const q = questionMap.get(qid);
+    const result = submission.results[qid];
+    if (q && result) {
+      const qScore = result.score !== undefined ? result.score : result.isCorrect ? 1 : 0;
+      const calibration = calibrateItemOnline(
+        Number(q.cat_b) || 0.0,
+        Number(q.cat_a) || 1.0,
+        Number(q.cat_c) || 0.0,
+        q.times_answered || 0,
+        theta,
+        qScore
+      );
+
+      await supabase
+        .from('quiz_questions')
+        .update({
+          cat_b: calibration.newB,
+          times_answered: calibration.timesAnswered,
+          times_correct: (q.times_correct || 0) + calibration.timesCorrectIncrement,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', q.id);
+    }
+  }
+
+  // 3. Insert submission record
+  const { data, error } = await supabase
+    .from('quiz_submissions')
+    .insert({
+      class_id: submission.class_id || null,
+      activity_id: submission.activity_id,
+      student_id: submission.student_id || null,
+      student_name: submission.student_name || null,
+      student_email: submission.student_email,
+      answers: submission.answers,
+      results: submission.results,
+      score: submission.score,
+      total_points: submission.total_points,
+      estimated_theta: theta,
+      is_graded: true,
+      updated_at: new Date().toISOString(),
+    })
+    .select()
+    .single();
+
+  if (error) {
+    console.error('Error inserting quiz submission:', error);
+    throw error;
+  }
+
+  return data as QuizSubmission;
+}
+
+// ==========================================
+// PLACEMENT TEST (ADAPTIVE TESTING)
+// ==========================================
+
+export async function getPlacementTestAttempts(filters?: {
+  level?: string;
+  status?: string;
+  search?: string;
+}): Promise<PlacementTestSession[]> {
+  const supabase = getSupabase();
+  if (!supabase) return [];
+
+  let query = supabase
+    .from('placement_tests')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (filters?.level && filters.level !== 'ALL') {
+    query = query.eq('estimated_level', filters.level);
+  }
+  if (filters?.status && filters.status !== 'ALL') {
+    query = query.eq('status', filters.status);
+  }
+  if (filters?.search && filters.search.trim()) {
+    query = query.ilike('student_name', `%${filters.search.trim()}%`);
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    console.error('Error fetching placement test attempts:', error);
+    return [];
+  }
+  return (data as PlacementTestSession[]) || [];
+}
+
+export async function startPlacementTestSession(student: {
+  student_id?: string;
+  student_name?: string;
+  student_email?: string;
+}): Promise<{ session: PlacementTestSession; firstQuestion: QuizQuestion | null }> {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Database not configured');
+
+  // Initial theta = 0.0 (CEFR B1)
+  const initialTheta = 0.0;
+
+  const email =
+    student.student_email ||
+    `${(student.student_name || 'hoc_sinh').trim().toLowerCase().replace(/\s+/g, '_')}_${Date.now()}@placement.local`;
+
+  // Insert placement test session
+  const { data: session, error } = await supabase
+    .from('placement_tests')
+    .insert({
+      student_id: student.student_id || null,
+      student_name: student.student_name || 'Học sinh',
+      student_email: email,
+      current_theta: initialTheta,
+      estimated_level: 'B1',
+      questions_administered: [],
+      responses: [],
+      status: 'in_progress',
+      score: 0,
+    })
+    .select()
+    .single();
+
+  if (error) {
+    console.error('Error starting placement test:', error);
+    throw error;
+  }
+
+  // Fetch candidate questions from Question Bank
+  const allQuestions = await getQuizQuestions();
+  if (allQuestions.length === 0) {
+    return { session: session as PlacementTestSession, firstQuestion: null };
+  }
+
+  // Select optimal first question using EduCAT MFI strategy at theta = 0.0
+  const catItems: CATItem[] = allQuestions.map((q) => ({
+    id: q.id,
+    cat_a: Number(q.cat_a) || 1.0,
+    cat_b: Number(q.cat_b) || 0.0,
+    cat_c: Number(q.cat_c) || 0.0,
+    times_answered: q.times_answered || 0,
+    times_correct: q.times_correct || 0,
+  }));
+
+  const selectedItem = selectNextQuestionMFI(initialTheta, catItems, new Set<string>());
+  const firstQuestion = selectedItem
+    ? allQuestions.find((q) => q.id === selectedItem.id) || null
+    : allQuestions[0];
+
+  return { session: session as PlacementTestSession, firstQuestion };
+}
+
+export async function processPlacementAnswer(
+  sessionId: string,
+  questionId: string,
+  studentAnswer: any,
+  isCorrect: boolean,
+  score: number // 0 to 1
+): Promise<{
+  session: PlacementTestSession;
+  nextQuestion: QuizQuestion | null;
+  isComplete: boolean;
+  finalLevel?: CEFRLevel;
+}> {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Database not configured');
+
+  // 1. Fetch current session
+  const { data: sessionData, error: sessionErr } = await supabase
+    .from('placement_tests')
+    .select('*')
+    .eq('id', sessionId)
+    .single();
+
+  if (sessionErr || !sessionData) {
+    throw new Error('Placement test session not found');
+  }
+
+  const session = sessionData as PlacementTestSession;
+  const thetaBefore = Number(session.current_theta) || 0.0;
+
+  // 2. Fetch answered question
+  const question = await getQuizQuestionById(questionId);
+  const qA = Number(question?.cat_a) || 1.0;
+  const qB = Number(question?.cat_b) || 0.0;
+  const qC = Number(question?.cat_c) || 0.0;
+
+  // 3. Update response history
+  const updatedResponses = [
+    ...(session.responses || []),
+    {
+      question_id: questionId,
+      student_answer: studentAnswer,
+      is_correct: isCorrect,
+      score,
+      theta_before: thetaBefore,
+      theta_after: thetaBefore, // will update below
+    },
+  ];
+
+  const updatedAdministered = [...(session.questions_administered || []), questionId];
+
+  // 4. Estimate new theta using EduCAT MAP
+  const mapResponses = updatedResponses.map((r) => {
+    return {
+      a: qA,
+      b: qB,
+      c: qC,
+      score: r.score,
+    };
+  });
+
+  const { theta: newTheta, standardError } = estimateAbilityMAP(mapResponses, thetaBefore);
+  const newLevel = thetaToCEFR(newTheta);
+
+  // Update the last response with theta_after
+  updatedResponses[updatedResponses.length - 1].theta_after = newTheta;
+
+  // 5. Online Calibration of the answered question
+  if (question) {
+    const calibration = calibrateItemOnline(
+      qB,
+      qA,
+      qC,
+      question.times_answered || 0,
+      newTheta,
+      score
+    );
+
+    await supabase
+      .from('quiz_questions')
+      .update({
+        cat_b: calibration.newB,
+        times_answered: calibration.timesAnswered,
+        times_correct: (question.times_correct || 0) + calibration.timesCorrectIncrement,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', question.id);
+  }
+
+  // 6. Check stopping criteria:
+  // - Minimum 8 questions
+  // - Reached standardError < 0.35 OR maximum 15 questions
+  const totalQuestionsAnswered = updatedAdministered.length;
+  const isComplete =
+    totalQuestionsAnswered >= 15 || (totalQuestionsAnswered >= 8 && standardError <= 0.35);
+
+  let nextQuestion: QuizQuestion | null = null;
+
+  if (!isComplete) {
+    // Select next optimal question using MFI
+    const allQuestions = await getQuizQuestions();
+    const administeredSet = new Set(updatedAdministered);
+    const availableItems: CATItem[] = allQuestions.map((q) => ({
+      id: q.id,
+      cat_a: Number(q.cat_a) || 1.0,
+      cat_b: Number(q.cat_b) || 0.0,
+      cat_c: Number(q.cat_c) || 0.0,
+      times_answered: q.times_answered || 0,
+      times_correct: q.times_correct || 0,
+    }));
+
+    const nextItem = selectNextQuestionMFI(newTheta, availableItems, administeredSet);
+    if (nextItem) {
+      nextQuestion = allQuestions.find((q) => q.id === nextItem.id) || null;
+    }
+    // If no more questions available in bank, finish
+    if (!nextQuestion) {
+      return {
+        session: {
+          ...session,
+          status: 'completed',
+          current_theta: newTheta,
+          estimated_level: newLevel,
+          questions_administered: updatedAdministered,
+          responses: updatedResponses,
+        },
+        nextQuestion: null,
+        isComplete: true,
+        finalLevel: newLevel,
+      };
+    }
+  }
+
+  // 7. Persist updated placement test state
+  const updatedTotalScore = updatedResponses.filter((r) => r.is_correct).length;
+  const { data: updatedSession, error: updateErr } = await supabase
+    .from('placement_tests')
+    .update({
+      current_theta: newTheta,
+      estimated_level: newLevel,
+      questions_administered: updatedAdministered,
+      responses: updatedResponses,
+      status: isComplete ? 'completed' : 'in_progress',
+      score: updatedTotalScore,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', sessionId)
+    .select()
+    .single();
+
+  if (updateErr) {
+    console.error('Error updating placement test session:', updateErr);
+  }
+
+  return {
+    session: (updatedSession as PlacementTestSession) || session,
+    nextQuestion,
+    isComplete,
+    finalLevel: newLevel,
+  };
+}

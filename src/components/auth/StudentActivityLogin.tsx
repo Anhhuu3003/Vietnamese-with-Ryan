@@ -7,7 +7,7 @@ import GoogleClassroomIcon from '@/components/GoogleClassroomIcon';
 
 interface StudentActivityLoginProps {
   activityTitle: string;
-  activityType?: 'attendance' | 'flashcards';
+  activityType?: 'attendance' | 'flashcards' | 'quiz' | 'placement_test';
   classId?: string | null;
   returnTo: string;
 }

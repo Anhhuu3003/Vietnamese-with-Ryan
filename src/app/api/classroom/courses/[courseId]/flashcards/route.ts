@@ -165,7 +165,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ courseId
     const auth = await getAuthenticatedClient(session);
     const material = await createMaterialItem(auth, courseId, {
       title: title.trim(),
-      description: description || 'Hoạt động luyện tập Flashcards & Sổ tay từ vựng',
+      description: (description !== undefined && description !== null) ? description.trim() : '',
       topicId: classroomTopicId || undefined,
       link: attachUrl,
       state: 'PUBLISHED',
@@ -185,7 +185,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ courseId
           course_work_id: materialId,
           module_type: 'FLASHCARD',
           title: title.trim(),
-          description: description || 'Hoạt động luyện tập Flashcards & Sổ tay từ vựng',
+          description: (description !== undefined && description !== null) ? description.trim() : '',
           config: {
             token,
             attachUrl,
