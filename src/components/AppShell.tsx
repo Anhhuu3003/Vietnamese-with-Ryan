@@ -13,7 +13,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
 
   const isStudent = authStatus.authenticated && authStatus.user?.role === 'student';
-  const isExtensionRoute = pathname.startsWith('/attendance') || pathname.startsWith('/flashcards');
+  const isPlacementTaker = pathname === '/placement-test';
+  const isExtensionRoute =
+    pathname.startsWith('/attendance') ||
+    pathname.startsWith('/flashcards') ||
+    pathname.startsWith('/quiz') ||
+    isPlacementTaker;
   const hideLmsChrome = isStudent || isExtensionRoute;
 
   return (
@@ -35,8 +40,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           {children}
         </main>
 
-        {/* Footer (only visible when unauthenticated or for companion) */}
-        {!authStatus.authenticated && <Footer />}
+        {/* Footer (only visible when unauthenticated and not on extension/placement routes) */}
+        {!authStatus.authenticated && !hideLmsChrome && <Footer />}
       </div>
 
       {/* Mobile Bottom Navigation Bar */}

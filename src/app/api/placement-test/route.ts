@@ -4,10 +4,12 @@ import {
   processPlacementAnswer,
   getQuizQuestionById,
   getPlacementTestAttempts,
+  deletePlacementTestAttempt,
 } from '@/lib/quiz-db';
 import { gradeQuestionAnswer } from '@/lib/quiz-grader';
 import { getSupabase } from '@/lib/supabase';
 import { verifyRecaptchaToken } from '@/lib/recaptcha';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limiter';
 
 export async function GET(req: NextRequest) {
   try {
@@ -47,22 +49,43 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const clientIp = getClientIp(req);
     const body = await req.json();
     const { action } = body;
 
     if (action === 'start') {
-      const { student_id, student_name, student_email, recaptcha_token } = body;
-      const resolvedName = (student_name || '').trim() || 'Học sinh';
+      // 1. IP Rate Limiting: max 8 starts per 10 minutes per IP
+      const rateLimit = checkRateLimit(clientIp, 'placement_start', 8, 10 * 60 * 1000);
+      if (!rateLimit.allowed) {
+        return NextResponse.json(
+          {
+            error: `Bạn đã tạo quá nhiều lượt kiểm tra trong thời gian ngắn. Vui lòng đợi ${rateLimit.retryAfterSeconds} giây và thử lại.`,
+          },
+          { status: 429 }
+        );
+      }
 
-      // Verify Google reCAPTCHA v3
-      if (recaptcha_token) {
-        const verification = await verifyRecaptchaToken(recaptcha_token, 'placement_test_start');
-        if (!verification.isValid) {
-          return NextResponse.json(
-            { error: verification.error || 'Xác thực reCAPTCHA không hợp lệ. Vui lòng thử lại.' },
-            { status: 403 }
-          );
-        }
+      const { student_id, student_name, student_email, recaptcha_token } = body;
+      const resolvedName = (student_name || '').trim().substring(0, 100);
+
+      if (!resolvedName) {
+        return NextResponse.json({ error: 'Vui lòng nhập họ và tên của bạn.' }, { status: 400 });
+      }
+
+      // 2. Mandatory reCAPTCHA v3 Verification (Unless authenticated teacher/admin)
+      if (!recaptcha_token) {
+        return NextResponse.json(
+          { error: 'Bắt buộc xác thực bảo mật reCAPTCHA v3 để bắt đầu bài thi.' },
+          { status: 403 }
+        );
+      }
+
+      const verification = await verifyRecaptchaToken(recaptcha_token, 'placement_test_start');
+      if (!verification.isValid) {
+        return NextResponse.json(
+          { error: verification.error || 'Xác thực reCAPTCHA không hợp lệ hoặc phát hiện bot.' },
+          { status: 403 }
+        );
       }
 
       const { session, firstQuestion } = await startPlacementTestSession({
@@ -79,12 +102,45 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'answer') {
+      // 1. IP Rate Limiting: max 40 answers per minute per IP
+      const rateLimit = checkRateLimit(clientIp, 'placement_answer', 40, 60 * 1000);
+      if (!rateLimit.allowed) {
+        return NextResponse.json(
+          {
+            error: `Tần suất gửi câu trả lời quá nhanh. Vui lòng đợi ${rateLimit.retryAfterSeconds} giây.`,
+          },
+          { status: 429 }
+        );
+      }
+
       const { sessionId, questionId, studentAnswer } = body;
       if (!sessionId || !questionId) {
         return NextResponse.json(
           { error: 'Missing sessionId or questionId' },
           { status: 400 }
         );
+      }
+
+      // 2. Validate session status from database to prevent replay or post-completion tampering
+      const supabase = getSupabase();
+      if (supabase) {
+        const { data: currentSession, error: sErr } = await supabase
+          .from('placement_tests')
+          .select('status, questions_administered')
+          .eq('id', sessionId)
+          .single();
+
+        if (sErr || !currentSession) {
+          return NextResponse.json({ error: 'Phiên kiểm tra không tồn tại hoặc đã bị hủy.' }, { status: 404 });
+        }
+
+        if (currentSession.status === 'completed') {
+          return NextResponse.json({ error: 'Bài kiểm tra này đã kết thúc.' }, { status: 400 });
+        }
+
+        if (Array.isArray(currentSession.questions_administered) && currentSession.questions_administered.includes(questionId)) {
+          return NextResponse.json({ error: 'Câu hỏi này đã được ghi nhận câu trả lời.' }, { status: 400 });
+        }
       }
 
       const question = await getQuizQuestionById(questionId);
@@ -117,6 +173,32 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
   } catch (err: any) {
     console.error('Placement test API error:', err);
+    return NextResponse.json({ error: err.message }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    let id = searchParams.get('id') || searchParams.get('sessionId');
+
+    if (!id) {
+      try {
+        const body = await req.json();
+        id = body?.id || body?.sessionId;
+      } catch {
+        // no body provided
+      }
+    }
+
+    if (!id) {
+      return NextResponse.json({ error: 'Thiếu mã lượt làm bài (id)' }, { status: 400 });
+    }
+
+    await deletePlacementTestAttempt(id);
+    return NextResponse.json({ success: true, message: 'Đã xóa lượt làm bài' });
+  } catch (err: any) {
+    console.error('Error deleting placement test attempt:', err);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }

@@ -7,14 +7,26 @@ interface AttemptDetailModalProps {
   isOpen: boolean;
   onClose: () => void;
   session: PlacementTestSession;
+  onDelete?: (sessionId: string) => void;
 }
 
 export default function AttemptDetailModal({
   isOpen,
   onClose,
   session,
+  onDelete,
 }: AttemptDetailModalProps) {
   if (!isOpen) return null;
+
+  const handleDelete = () => {
+    if (
+      window.confirm(
+        `Bạn có chắc chắn muốn xóa bài làm của "${session.student_name || 'Học sinh'}"? Hành động này không thể hoàn tác.`
+      )
+    ) {
+      onDelete?.(session.id);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
@@ -94,7 +106,19 @@ export default function AttemptDetailModal({
           )}
         </div>
 
-        <div className="pt-4 border-t border-[var(--app-border)] flex justify-end">
+        <div className="pt-4 border-t border-[var(--app-border)] flex items-center justify-between">
+          {onDelete ? (
+            <button
+              type="button"
+              onClick={handleDelete}
+              className="px-4 py-2 rounded-full border border-red-500/30 text-[var(--app-primary)] hover:bg-red-500/10 text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5"
+            >
+              <span className="material-symbols-outlined text-base">delete</span>
+              <span>Xóa bài làm</span>
+            </button>
+          ) : (
+            <div />
+          )}
           <button
             type="button"
             onClick={onClose}

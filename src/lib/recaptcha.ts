@@ -20,8 +20,8 @@ export async function verifyRecaptchaToken(
     '6LdivAUuAAAAAMwViH_Z7RGrO8_d8GQC8G9vkfHV';
 
   if (!secretKey) {
-    console.warn('RECAPTCHA_SECRET_KEY not configured. Allowing request.');
-    return { isValid: true, score: 1.0 };
+    console.warn('RECAPTCHA_SECRET_KEY not configured.');
+    return { isValid: false, score: 0, error: 'Chưa cấu hình secret key reCAPTCHA' };
   }
 
   if (!token || !token.trim()) {
@@ -40,6 +40,11 @@ export async function verifyRecaptchaToken(
       }).toString(),
     });
 
+    if (!res.ok) {
+      console.error('Google siteverify returned HTTP status:', res.status);
+      return { isValid: false, score: 0, error: 'Không thể kết nối đến máy chủ xác thực Google' };
+    }
+
     const data: RecaptchaVerifyResult = await res.json();
 
     if (!data.success) {
@@ -47,22 +52,40 @@ export async function verifyRecaptchaToken(
       return {
         isValid: false,
         score: 0,
-        error: 'Xác thực reCAPTCHA không thành công',
+        error: 'Mã xác thực reCAPTCHA không hợp lệ hoặc đã hết hạn',
+      };
+    }
+
+    // Check action match if returned
+    if (data.action && expectedAction && data.action !== expectedAction) {
+      console.warn(`reCAPTCHA action mismatch: expected ${expectedAction}, got ${data.action}`);
+      return {
+        isValid: false,
+        score: data.score ?? 0,
+        error: 'Hành động reCAPTCHA không trùng khớp',
       };
     }
 
     // reCAPTCHA v3 returns a score between 0.0 (bot) and 1.0 (human)
-    const score = data.score ?? 1.0;
-    const isHuman = score >= 0.3; // Standard threshold for reCAPTCHA v3
+    // Threshold 0.5 effectively blocks automated bots and scrapers
+    const score = data.score ?? 0.0;
+    const isHuman = score >= 0.5;
+
+    if (!isHuman) {
+      console.warn(`reCAPTCHA score too low (${score} < 0.5). Request rejected as bot.`);
+      return {
+        isValid: false,
+        score,
+        error: 'Hệ thống phát hiện hành vi tự động bất thường (Bot). Vui lòng thử lại.',
+      };
+    }
 
     return {
-      isValid: isHuman,
+      isValid: true,
       score,
-      error: isHuman ? undefined : 'Hệ thống nghi ngờ hành vi bất thường, vui lòng thử lại.',
     };
   } catch (err: any) {
     console.error('Error verifying reCAPTCHA:', err);
-    // In case of network timeout with Google verification API, log and allow gracefully
-    return { isValid: true, score: 0.5 };
+    return { isValid: false, score: 0, error: 'Lỗi xác thực reCAPTCHA: ' + err.message };
   }
 }

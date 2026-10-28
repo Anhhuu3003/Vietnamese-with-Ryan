@@ -431,20 +431,53 @@ export default function QuestionBankPage() {
               <option value="labeling">Gắn nhãn ảnh</option>
               <option value="hotspot">Điểm nóng ảnh</option>
             </select>
+
+            {/* Quick Add Question Button in Toolbar */}
+            <button
+              onClick={() => {
+                setEditingQuestion(null);
+                setIsEditorOpen(true);
+              }}
+              className="px-4 py-2 rounded-xl bg-[var(--app-primary)] text-white dark:text-black text-xs font-bold shadow-xs hover:opacity-95 cursor-pointer flex items-center space-x-1.5 transition-all shrink-0 ml-auto"
+              title="Thêm câu hỏi mới vào ngân hàng"
+            >
+              <span className="material-symbols-outlined text-base">add</span>
+              <span>Thêm câu hỏi</span>
+            </button>
           </div>
 
           {/* Question Cards Grid */}
           {questions.length === 0 ? (
-            <div className="p-12 text-center rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)]">
-              <span className="material-symbols-outlined text-5xl text-[var(--app-text-secondary)] mb-2">
+            <div className="p-12 text-center rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] space-y-4">
+              <span className="material-symbols-outlined text-5xl text-[var(--app-primary)]">
                 quiz
               </span>
-              <p className="text-sm font-bold text-[var(--app-text-primary)]">
-                Chưa có câu hỏi nào phù hợp với bộ lọc.
-              </p>
-              <p className="text-xs text-[var(--app-text-secondary)] mt-1">
-                Hãy nhấn "Thêm câu hỏi mới" hoặc "+ Tạo câu hỏi mẫu" để bắt đầu.
-              </p>
+              <div>
+                <p className="text-sm font-bold text-[var(--app-text-primary)]">
+                  Chưa có câu hỏi nào phù hợp với bộ lọc.
+                </p>
+                <p className="text-xs text-[var(--app-text-secondary)] mt-1">
+                  Hãy nhấn nút bên dưới hoặc ở thanh công cụ để tạo câu hỏi mới hoặc tạo bộ câu hỏi mẫu.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <button
+                  onClick={() => {
+                    setEditingQuestion(null);
+                    setIsEditorOpen(true);
+                  }}
+                  className="px-5 py-2.5 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-xs font-bold shadow-sm hover:opacity-95 cursor-pointer flex items-center space-x-1.5 transition-all"
+                >
+                  <span className="material-symbols-outlined text-base">add</span>
+                  <span>Thêm câu hỏi mới</span>
+                </button>
+                <button
+                  onClick={handleSeedSampleQuestions}
+                  className="px-4 py-2.5 rounded-full border border-[var(--app-primary)] text-[var(--app-primary)] text-xs font-bold hover:bg-[var(--md-sys-color-primary-container)] cursor-pointer transition-all"
+                >
+                  + Tạo câu hỏi mẫu (A1-C2)
+                </button>
+              </div>
             </div>
           ) : (
             <div className="space-y-3">

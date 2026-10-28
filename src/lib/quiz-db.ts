@@ -507,6 +507,22 @@ export async function getPlacementTestAttempts(filters?: {
   return (data as PlacementTestSession[]) || [];
 }
 
+export async function deletePlacementTestAttempt(id: string): Promise<boolean> {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Database not configured');
+
+  const { error } = await supabase
+    .from('placement_tests')
+    .delete()
+    .eq('id', id);
+
+  if (error) {
+    console.error('Error deleting placement test attempt:', error);
+    throw error;
+  }
+  return true;
+}
+
 export async function startPlacementTestSession(student: {
   student_id?: string;
   student_name?: string;

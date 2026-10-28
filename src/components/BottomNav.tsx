@@ -54,7 +54,7 @@ export default function BottomNav() {
 
         {/* Placement Test Item (BKT xếp lớp) */}
         <Link
-          href="/placement-test"
+          href="/placement-test/attempts"
           className="flex flex-col items-center justify-center flex-1 py-1 text-inherit no-underline group select-none"
         >
           <div

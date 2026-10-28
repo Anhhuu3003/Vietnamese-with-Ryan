@@ -126,7 +126,7 @@ export default function Sidebar() {
 
         {/* Placement Test (BKT xếp lớp) */}
         <Link
-          href="/placement-test"
+          href="/placement-test/attempts"
           title={t.menuPlacementTest}
           className="flex flex-col md:items-center lg:flex-row lg:space-x-3 text-inherit no-underline select-none group"
         >

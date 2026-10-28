@@ -1,35 +1,18 @@
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
+import React, { useState, Suspense } from 'react';
 import Script from 'next/script';
 import { useApp } from '@/context/AppContext';
 import { QuizQuestion, PlacementTestSession } from '@/lib/quiz-db';
 import { CEFRLevel } from '@/lib/cat-engine';
 import QuestionRenderer from '@/components/quiz/QuestionRenderer';
-import AttemptDetailModal from '@/components/quiz/AttemptDetailModal';
 import FullPageLoader from '@/components/FullPageLoader';
-import { formatDateTime } from '@/lib/date-format';
 
 const RECAPTCHA_SITE_KEY =
   process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY || '6LdivAUuAAAAAAAMGpjI_hUjO26USEgA1V_1ubc4';
 
 function PlacementTestContent() {
-  const searchParams = useSearchParams();
-  const takeParam = searchParams.get('take');
-
-  const { authStatus, loadingAuth, showSnackbar, t, lang } = useApp();
-
-  // Mode: 'attempts' (for authenticated user viewing past tests) vs 'take' (for taking the test without login)
-  const [viewMode, setViewMode] = useState<'attempts' | 'take'>('attempts');
-
-  // Attempts state
-  const [attempts, setAttempts] = useState<PlacementTestSession[]>([]);
-  const [loadingAttempts, setLoadingAttempts] = useState(false);
-  const [filterLevel, setFilterLevel] = useState('ALL');
-  const [filterStatus, setFilterStatus] = useState('ALL');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedAttempt, setSelectedAttempt] = useState<PlacementTestSession | null>(null);
+  const { authStatus, loadingAuth, showSnackbar } = useApp();
 
   // Test taker state (Zero login required, only name)
   const [studentNameInput, setStudentNameInput] = useState('');
@@ -43,53 +26,21 @@ function PlacementTestContent() {
   const [isTestComplete, setIsTestComplete] = useState(false);
   const [finalLevel, setFinalLevel] = useState<CEFRLevel | null>(null);
 
-  // Determine initial view mode
-  useEffect(() => {
-    if (takeParam === 'true' || (!loadingAuth && !authStatus.authenticated)) {
-      setViewMode('take');
-    } else {
-      setViewMode('attempts');
-      loadAttempts();
-    }
-  }, [loadingAuth, authStatus.authenticated, takeParam]);
-
-  useEffect(() => {
-    if (viewMode === 'attempts' && authStatus.authenticated) {
-      loadAttempts();
-    }
-  }, [filterLevel, filterStatus, searchQuery, viewMode]);
-
-  async function loadAttempts() {
-    try {
-      setLoadingAttempts(true);
-      const params = new URLSearchParams();
-      if (filterLevel !== 'ALL') params.set('level', filterLevel);
-      if (filterStatus !== 'ALL') params.set('status', filterStatus);
-      if (searchQuery.trim()) params.set('search', searchQuery.trim());
-
-      const res = await fetch(`/api/placement-test?${params.toString()}`);
-      if (res.ok) {
-        const data = await res.json();
-        setAttempts(data.attempts || []);
-      }
-    } catch (err) {
-      console.error('Error loading attempts:', err);
-    } finally {
-      setLoadingAttempts(false);
-    }
-  }
-
-  function handleCopyTakerLink() {
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const link = `${origin}/placement-test?take=true`;
-    navigator.clipboard.writeText(link);
-    showSnackbar('Đã sao chép link làm bài kiểm tra cho học sinh!', 'success');
-  }
-
   async function getRecaptchaToken(): Promise<string | null> {
     if (typeof window === 'undefined') return null;
+
+    // Resilient wait up to 2.5s for grecaptcha script to finish loading
+    let attempts = 0;
+    while (!(window as any).grecaptcha && attempts < 25) {
+      await new Promise((r) => setTimeout(r, 100));
+      attempts++;
+    }
+
     const grecaptcha = (window as any).grecaptcha;
-    if (!grecaptcha) return null;
+    if (!grecaptcha) {
+      console.warn('Google reCAPTCHA script not loaded (possibly blocked by ad-blocker).');
+      return null;
+    }
 
     return new Promise((resolve) => {
       try {
@@ -117,6 +68,15 @@ function PlacementTestContent() {
     try {
       setStarting(true);
       const recaptcha_token = await getRecaptchaToken();
+
+      if (!recaptcha_token && !authStatus.authenticated) {
+        showSnackbar(
+          'Không thể tải mã bảo mật reCAPTCHA. Vui lòng tắt tiện ích chặn quảng cáo và thử lại.',
+          'error'
+        );
+        setStarting(false);
+        return;
+      }
 
       const res = await fetch('/api/placement-test', {
         method: 'POST',
@@ -192,214 +152,28 @@ function PlacementTestContent() {
     }
   }
 
+  function handleRestart() {
+    setSession(null);
+    setCurrentQuestion(null);
+    setCurrentAnswer(null);
+    setLastGradeResult(null);
+    setIsTestComplete(false);
+    setFinalLevel(null);
+  }
+
   if (loadingAuth) {
-    return <FullPageLoader label="Đang tải dữ liệu..." />;
+    return <FullPageLoader label="Đang tải..." />;
   }
 
   // -------------------------------------------------------------
-  // VIEW MODE 1: ATTEMPTS LIST (Menu Placement Test)
+  // COMPLETED SCREEN: Certificate & CEFR scale meter (Full-page)
   // -------------------------------------------------------------
-  if (viewMode === 'attempts' && authStatus.authenticated) {
-    return (
-      <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex-1 flex flex-col">
-        {/* Unified Page Header Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[var(--app-border)] mb-6 sm:mb-8">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-[var(--app-title)] flex items-center space-x-2.5">
-              <span className="material-symbols-outlined text-3xl text-[var(--app-primary)]">
-                quiz
-              </span>
-              <span>{t.menuPlacementTest}</span>
-            </h1>
-            <p className="text-xs sm:text-sm text-[var(--app-text-secondary)] mt-1 font-medium">
-              Lịch sử các lượt kiểm tra xếp lớp (Attempts) và chỉ số năng lực EduCAT IRT
-            </p>
-          </div>
-
-          <div className="flex items-center space-x-3">
-            <button
-              onClick={handleCopyTakerLink}
-              className="px-4 py-2.5 rounded-full border border-[var(--app-border)] bg-[var(--app-card-bg)] text-[var(--app-text-primary)] hover:border-[var(--app-primary)] text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 shadow-2xs"
-              title="Sao chép đường dẫn làm bài cho học sinh"
-            >
-              <span className="material-symbols-outlined text-base text-[var(--app-primary)]">
-                link
-              </span>
-              <span>Sao chép link làm bài</span>
-            </button>
-
-            <button
-              onClick={() => {
-                setViewMode('take');
-                setSession(null);
-                setCurrentQuestion(null);
-                setIsTestComplete(false);
-              }}
-              className="px-5 py-2.5 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-xs font-bold shadow-sm hover:opacity-95 cursor-pointer flex items-center space-x-1.5 transition-all"
-            >
-              <span className="material-symbols-outlined text-base">play_arrow</span>
-              <span>Làm bài test</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Filter and Search Bar */}
-        <div className="p-4 rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] flex flex-wrap items-center gap-3 mb-6 shadow-2xs">
-          <div className="flex-1 min-w-[220px]">
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm kiếm theo tên học sinh..."
-              className="w-full px-3.5 py-2 rounded-xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] text-xs font-semibold outline-none focus:border-[var(--app-primary)]"
-            />
-          </div>
-
-          <select
-            value={filterLevel}
-            onChange={(e) => setFilterLevel(e.target.value)}
-            className="px-3.5 py-2 rounded-xl border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs font-bold"
-          >
-            <option value="ALL">Mọi trình độ (A1 - C2)</option>
-            {['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((lvl) => (
-              <option key={lvl} value={lvl}>
-                Bậc {lvl}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-            className="px-3.5 py-2 rounded-xl border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs font-bold"
-          >
-            <option value="ALL">Mọi trạng thái</option>
-            <option value="completed">Đã hoàn thành</option>
-            <option value="in_progress">Đang làm bài</option>
-          </select>
-        </div>
-
-        {/* Attempts Table / Cards */}
-        {loadingAttempts ? (
-          <div className="p-12 text-center text-xs font-bold text-[var(--app-text-secondary)]">
-            Đang tải danh sách bài làm...
-          </div>
-        ) : attempts.length === 0 ? (
-          <div className="p-12 text-center rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] space-y-3">
-            <span className="material-symbols-outlined text-5xl text-[var(--app-primary)]">
-              assignment_late
-            </span>
-            <p className="text-sm font-bold text-[var(--app-text-primary)]">
-              Chưa có lượt làm bài nào phù hợp.
-            </p>
-            <p className="text-xs text-[var(--app-text-secondary)]">
-              Chia sẻ link làm bài cho học sinh hoặc nhấn "Làm bài test" để tạo lượt kiểm tra mới.
-            </p>
-          </div>
-        ) : (
-          <div className="border border-[var(--app-border)] rounded-2xl bg-[var(--app-card-bg)] overflow-hidden shadow-2xs">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-[var(--md-sys-color-surface-container)] border-b border-[var(--app-border)]">
-                  <tr>
-                    <th className="p-4 font-bold text-[var(--app-text-primary)]">Học sinh</th>
-                    <th className="p-4 font-bold text-[var(--app-text-primary)]">Trình độ CEFR</th>
-                    <th className="p-4 font-bold text-[var(--app-text-primary)]">Năng lực (θ)</th>
-                    <th className="p-4 font-bold text-[var(--app-text-primary)]">Số câu đúng</th>
-                    <th className="p-4 font-bold text-[var(--app-text-primary)]">Thời gian</th>
-                    <th className="p-4 font-bold text-[var(--app-text-primary)]">Trạng thái</th>
-                    <th className="p-4 text-right font-bold text-[var(--app-text-primary)]">Hành động</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--app-border)]">
-                  {attempts.map((att) => {
-                    const isDone = att.status === 'completed';
-                    return (
-                      <tr
-                        key={att.id}
-                        className="hover:bg-[var(--md-sys-color-surface-container-low)] transition-colors"
-                      >
-                        <td className="p-4">
-                          <div className="font-bold text-[var(--app-title)]">
-                            {att.student_name || 'Học sinh'}
-                          </div>
-                          <div className="text-[11px] text-[var(--app-text-secondary)] truncate max-w-[200px]">
-                            {att.student_email || 'Khách vãng lai'}
-                          </div>
-                        </td>
-
-                        <td className="p-4">
-                          <span className="px-3 py-1 rounded-full text-[11px] font-black bg-[var(--app-primary)] text-white dark:text-black shadow-2xs">
-                            {att.estimated_level || 'B1'}
-                          </span>
-                        </td>
-
-                        <td className="p-4 font-bold text-[var(--app-text-primary)]">
-                          {Number(att.current_theta).toFixed(2)}
-                        </td>
-
-                        <td className="p-4 font-semibold text-[var(--app-text-primary)]">
-                          <strong className="text-[var(--app-title)]">{att.score}</strong> /{' '}
-                          {att.questions_administered?.length || 0} câu
-                        </td>
-
-                        <td className="p-4 text-[var(--app-text-secondary)] font-medium">
-                          {att.created_at ? formatDateTime(att.created_at) : 'N/A'}
-                        </td>
-
-                        <td className="p-4">
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                              isDone
-                                ? 'bg-green-500/10 text-green-700 dark:text-green-300'
-                                : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                            }`}
-                          >
-                            {isDone ? 'Hoàn thành' : 'Đang làm'}
-                          </span>
-                        </td>
-
-                        <td className="p-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedAttempt(att)}
-                            className="px-3 py-1.5 rounded-full border border-[var(--app-border)] hover:border-[var(--app-primary)] text-[var(--app-primary)] font-bold text-xs cursor-pointer transition-all"
-                          >
-                            Chi tiết
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* Attempt Detail Modal */}
-        {selectedAttempt && (
-          <AttemptDetailModal
-            isOpen={Boolean(selectedAttempt)}
-            onClose={() => setSelectedAttempt(null)}
-            session={selectedAttempt}
-          />
-        )}
-      </div>
-    );
-  }
-
-  // -------------------------------------------------------------
-  // VIEW MODE 2: TEST TAKER (No login required, student enters Name)
-  // -------------------------------------------------------------
-
-  // Completed Test Screen
   if (isTestComplete && session) {
     const evaluatedLevel = finalLevel || session.estimated_level || 'B1';
 
     return (
-      <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col space-y-6">
-        <div className="p-8 sm:p-12 rounded-3xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-xl text-center space-y-6">
+      <div className="min-h-screen w-full flex flex-col items-center justify-center max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        <div className="w-full p-8 sm:p-12 rounded-3xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-xl text-center space-y-6">
           <div className="w-20 h-20 rounded-full mx-auto flex items-center justify-center text-4xl bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)]">
             <span className="material-symbols-outlined text-5xl">military_tech</span>
           </div>
@@ -481,58 +255,67 @@ function PlacementTestContent() {
             </div>
           </div>
 
-          {/* Actions */}
+          {/* Actions: Clean standalone actions without Classroom or attempts */}
           <div className="flex flex-wrap items-center justify-center gap-4 pt-4">
-            <a
-              href="https://classroom.google.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center space-x-2 px-8 py-3.5 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-sm font-bold shadow-md hover:opacity-95 cursor-pointer"
+            <button
+              type="button"
+              onClick={handleRestart}
+              className="inline-flex items-center space-x-2 px-8 py-3.5 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-sm font-bold shadow-md hover:opacity-95 cursor-pointer transition-all"
             >
-              <span className="material-symbols-outlined text-lg">arrow_back</span>
-              <span>Quay lại Google Classroom</span>
-            </a>
+              <span className="material-symbols-outlined text-lg">refresh</span>
+              <span>Làm lại bài kiểm tra</span>
+            </button>
 
-            {authStatus.authenticated && (
-              <button
-                type="button"
-                onClick={() => setViewMode('attempts')}
-                className="px-6 py-3.5 rounded-full border border-[var(--app-border)] text-xs font-bold hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer"
-              >
-                Về danh sách bài làm
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center space-x-2 px-6 py-3.5 rounded-full border border-[var(--app-border)] bg-[var(--app-card-bg)] text-[var(--app-text-primary)] hover:border-[var(--app-primary)] text-xs font-bold transition-all cursor-pointer shadow-2xs"
+            >
+              <span className="material-symbols-outlined text-base">print</span>
+              <span>In / Lưu kết quả</span>
+            </button>
           </div>
         </div>
       </div>
     );
   }
 
-  // Active Test Question Screen
+  // -------------------------------------------------------------
+  // ACTIVE TEST QUESTION SCREEN (Full-page)
+  // -------------------------------------------------------------
   if (session && currentQuestion) {
     const questionIndex = (session.questions_administered?.length || 0) + 1;
 
     return (
-      <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col space-y-6">
+      <div className="min-h-screen w-full flex flex-col justify-center max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
         <div className="p-5 rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-xs flex items-center justify-between">
           <div className="flex items-center space-x-3">
             <span className="px-3 py-1 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-xs font-black">
               Câu {questionIndex}
             </span>
             <span className="text-xs font-bold text-[var(--app-text-secondary)]">
-              Thí sinh: <strong>{session.student_name}</strong> • Ước lượng: {session.estimated_level}
+              Thí sinh: <strong className="text-[var(--app-title)]">{session.student_name}</strong>
             </span>
           </div>
 
-          <a
-            href="https://classroom.google.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-xs font-bold text-[var(--app-text-secondary)] hover:text-[var(--app-primary)] flex items-center space-x-1"
-          >
-            <span className="material-symbols-outlined text-sm">arrow_back</span>
-            <span>Thoát</span>
-          </a>
+          <div className="flex items-center space-x-3">
+            <span className="px-3 py-1 rounded-full bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)] text-xs font-bold text-[var(--app-text-secondary)]">
+              Ước lượng: <strong className="text-[var(--app-primary)]">{session.estimated_level}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm('Bạn có chắc chắn muốn hủy lượt làm bài này để bắt đầu lại?')) {
+                  handleRestart();
+                }
+              }}
+              className="text-xs font-bold text-[var(--app-text-secondary)] hover:text-[var(--app-primary)] flex items-center space-x-1 cursor-pointer"
+              title="Làm lại từ đầu"
+            >
+              <span className="material-symbols-outlined text-sm">restart_alt</span>
+              <span>Làm lại</span>
+            </button>
+          </div>
         </div>
 
         <div className="p-6 sm:p-8 rounded-3xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-md space-y-5">
@@ -579,9 +362,11 @@ function PlacementTestContent() {
     );
   }
 
-  // Welcome Screen: No login required, simply enters Name to start!
+  // -------------------------------------------------------------
+  // WELCOME SCREEN: Full-page test taker start screen
+  // -------------------------------------------------------------
   return (
-    <div className="w-full max-w-xl mx-auto px-4 sm:px-6 lg:px-8 py-12 flex flex-col items-center justify-center text-center space-y-6">
+    <div className="min-h-screen w-full flex flex-col items-center justify-center max-w-xl mx-auto px-4 sm:px-6 lg:px-8 py-12 text-center space-y-6">
       <div className="w-20 h-20 rounded-3xl bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] flex items-center justify-center shadow-md">
         <span className="material-symbols-outlined text-5xl">quiz</span>
       </div>
@@ -592,7 +377,7 @@ function PlacementTestContent() {
         </h1>
         <p className="text-xs sm:text-sm text-[var(--app-text-secondary)] mt-2 font-medium leading-relaxed">
           Đánh giá năng lực tiếng Việt tự thích ứng thông minh (EduCAT IRT). Không cần đăng nhập tài
-          khoản, chỉ cần nhập Họ và Tên của bạn.
+          khoản, chỉ cần nhập Họ và Tên của bạn để bắt đầu.
         </p>
       </div>
 
@@ -656,18 +441,6 @@ function PlacementTestContent() {
           .
         </p>
       </form>
-
-      <div className="pt-2">
-        <a
-          href="https://classroom.google.com"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-xs font-bold text-[var(--app-text-secondary)] hover:text-[var(--app-primary)] flex items-center space-x-1"
-        >
-          <span className="material-symbols-outlined text-sm">arrow_back</span>
-          <span>Quay lại Google Classroom</span>
-        </a>
-      </div>
     </div>
   );
 }
