@@ -11,9 +11,17 @@ import {
 import QuestionEditorModal from '@/components/quiz/QuestionEditorModal';
 import QuestionPreviewModal from '@/components/quiz/QuestionPreviewModal';
 import FullPageLoader from '@/components/FullPageLoader';
+import {
+  MdFilledButton,
+  MdOutlinedButton,
+  MdIconButton,
+  MdFilledTextField,
+  MdFilledSelect,
+  MdSelectOption,
+} from '@/components/md3';
 
 export default function QuestionBankPage() {
-  const { authStatus, loadingAuth, t } = useApp();
+  const { authStatus, loadingAuth, showSnackbar, t, lang } = useApp();
   const [categories, setCategories] = useState<QuizCategory[]>([]);
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [loading, setLoading] = useState(true);
@@ -29,6 +37,7 @@ export default function QuestionBankPage() {
   const [editingQuestion, setEditingQuestion] = useState<QuizQuestion | null>(null);
   const [previewQuestion, setPreviewQuestion] = useState<QuizQuestion | null>(null);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [editingCategory, setEditingCategory] = useState<QuizCategory | null>(null);
   const [newCatName, setNewCatName] = useState('');
   const [newCatParentId, setNewCatParentId] = useState<string>('');
 
@@ -73,24 +82,25 @@ export default function QuestionBankPage() {
     });
     if (!res.ok) {
       const err = await res.json();
-      throw new Error(err.error || 'Failed to save question');
+      throw new Error(err.error || (lang === 'vi' ? 'Lưu câu hỏi thất bại' : 'Failed to save question'));
     }
     loadData();
   }
 
   async function handleDeleteQuestion(id: string) {
-    if (!confirm('Bạn có chắc chắn muốn xóa câu hỏi này?')) return;
+    if (!confirm(lang === 'vi' ? 'Bạn có chắc chắn muốn xóa câu hỏi này?' : 'Are you sure you want to delete this question?')) return;
     try {
       const res = await fetch(`/api/quiz/questions/${id}`, { method: 'DELETE' });
       if (res.ok) {
+        showSnackbar(lang === 'vi' ? 'Đã xóa câu hỏi thành công!' : 'Question deleted successfully!', 'success');
         loadData();
       }
     } catch (err: any) {
-      alert(`Lỗi xóa câu hỏi: ${err.message}`);
+      showSnackbar(`${lang === 'vi' ? 'Lỗi xóa câu hỏi: ' : 'Error deleting question: '}${err.message}`, 'error');
     }
   }
 
-  async function handleAddCategory(e: React.FormEvent) {
+  async function handleSaveCategory(e: React.FormEvent) {
     e.preventDefault();
     if (!newCatName.trim()) return;
     try {
@@ -98,6 +108,7 @@ export default function QuestionBankPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          id: editingCategory?.id || undefined,
           name: newCatName.trim(),
           parent_id: newCatParentId || null,
         }),
@@ -105,30 +116,63 @@ export default function QuestionBankPage() {
       if (res.ok) {
         setNewCatName('');
         setNewCatParentId('');
+        const wasEditing = Boolean(editingCategory);
+        setEditingCategory(null);
         setIsCategoryModalOpen(false);
+        showSnackbar(
+          wasEditing
+            ? lang === 'vi'
+              ? 'Đã cập nhật danh mục thành công!'
+              : 'Category updated successfully!'
+            : lang === 'vi'
+            ? 'Đã tạo danh mục mới thành công!'
+            : 'Category created successfully!',
+          'success'
+        );
         loadData();
+      } else {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to save category');
       }
     } catch (err: any) {
-      alert(`Lỗi tạo danh mục: ${err.message}`);
+      showSnackbar(
+        `${lang === 'vi' ? 'Lỗi lưu danh mục: ' : 'Error saving category: '}${err.message}`,
+        'error'
+      );
     }
   }
 
   async function handleDeleteCategory(catId: string) {
-    if (!confirm('Xóa danh mục này? Tất cả câu hỏi thuộc danh mục sẽ không bị mất mà trở về danh mục chung.')) return;
+    if (
+      !confirm(
+        lang === 'vi'
+          ? 'Xóa danh mục này? Tất cả câu hỏi thuộc danh mục sẽ không bị mất mà trở về danh mục chung.'
+          : 'Delete this category? All questions in this category will not be lost and will be moved to uncategorized.'
+      )
+    )
+      return;
     try {
       const res = await fetch(`/api/quiz/categories?id=${catId}`, { method: 'DELETE' });
       if (res.ok) {
         if (selectedCategoryId === catId) setSelectedCategoryId('');
+        showSnackbar(lang === 'vi' ? 'Đã xóa danh mục thành công!' : 'Category deleted successfully!', 'success');
         loadData();
       }
     } catch (err: any) {
-      alert(`Lỗi xóa danh mục: ${err.message}`);
+      showSnackbar(`${lang === 'vi' ? 'Lỗi xóa danh mục: ' : 'Error deleting category: '}${err.message}`, 'error');
     }
   }
 
   // Seed sample questions helper for initial testing
   async function handleSeedSampleQuestions() {
-    if (!confirm('Thêm các câu hỏi mẫu chuẩn CEFR (A1-C2) và các dạng câu hỏi phong phú vào Ngân hàng câu hỏi?')) return;
+    if (
+      !confirm(
+        lang === 'vi'
+          ? 'Thêm các câu hỏi mẫu chuẩn CEFR (A1-C2) và các dạng câu hỏi phong phú vào Ngân hàng câu hỏi?'
+          : 'Seed standard CEFR (A1-C2) sample questions with diverse question types into the Question Bank?'
+      )
+    )
+      return;
     try {
       setLoading(true);
       const samples: Array<Partial<QuizQuestion>> = [
@@ -264,15 +308,24 @@ export default function QuestionBankPage() {
       }
 
       await loadData();
+      showSnackbar('Đã khởi tạo câu hỏi mẫu thành công!', 'success');
     } catch (err: any) {
-      alert(`Lỗi seed dữ liệu: ${err.message}`);
+      showSnackbar(`Lỗi seed dữ liệu: ${err.message}`, 'error');
     } finally {
       setLoading(false);
     }
   }
 
-  if (loadingAuth) {
-    return <FullPageLoader label="Đang tải..." />;
+  if (loadingAuth || loading) {
+    return (
+      <FullPageLoader
+        label={
+          lang === 'vi'
+            ? 'Đang tải dữ liệu Ngân hàng câu hỏi...'
+            : 'Loading Question Bank data...'
+        }
+      />
+    );
   }
 
   return (
@@ -287,31 +340,19 @@ export default function QuestionBankPage() {
             <span>{t.menuQuestionBank}</span>
           </h2>
           <p className="text-xs sm:text-sm text-[var(--app-text-secondary)] mt-1 font-medium">
-            Kho lưu trữ câu hỏi phân cấp vô hạn, hỗ trợ 15 định dạng và chuẩn hóa thông số EduCAT IRT
+            {lang === 'vi'
+              ? 'Kho lưu trữ câu hỏi phân cấp vô hạn, hỗ trợ 15 định dạng và chuẩn hóa thông số EduCAT IRT'
+              : 'Infinite hierarchical question repository supporting 15 question types and EduCAT IRT parameters'}
           </p>
         </div>
 
-        <div className="flex items-center space-x-3">
-          {questions.length === 0 && (
-            <button
-              onClick={handleSeedSampleQuestions}
-              className="px-4 py-2 rounded-full border border-[var(--app-primary)] text-[var(--app-primary)] text-xs font-bold hover:bg-[var(--md-sys-color-primary-container)] cursor-pointer transition-all"
-            >
-              + Tạo câu hỏi mẫu (A1-C2)
-            </button>
-          )}
-
-          <button
-            onClick={() => {
-              setEditingQuestion(null);
-              setIsEditorOpen(true);
-            }}
-            className="px-5 py-2.5 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-xs font-bold shadow-sm hover:opacity-95 cursor-pointer flex items-center space-x-1.5 transition-all"
-          >
-            <span className="material-symbols-outlined text-base">add</span>
-            <span>Thêm câu hỏi mới</span>
-          </button>
-        </div>
+        {questions.length === 0 && (
+          <div className="flex items-center space-x-3">
+            <MdOutlinedButton onClick={handleSeedSampleQuestions}>
+              {lang === 'vi' ? '+ Tạo câu hỏi mẫu (A1-C2)' : '+ Generate sample questions (A1-C2)'}
+            </MdOutlinedButton>
+          </div>
+        )}
       </div>
 
       {/* Main Layout: Categories Sidebar (Infinite tree) + Questions Content */}
@@ -323,15 +364,19 @@ export default function QuestionBankPage() {
               <span className="material-symbols-outlined text-base text-[var(--app-primary)]">
                 account_tree
               </span>
-              <span>Danh mục câu hỏi</span>
+              <span>{lang === 'vi' ? 'Danh mục câu hỏi' : 'Question Categories'}</span>
             </h3>
-            <button
-              onClick={() => setIsCategoryModalOpen(true)}
-              className="p-1 rounded-md text-[var(--app-primary)] hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer"
-              title="Thêm danh mục"
+            <MdIconButton
+              onClick={() => {
+                setEditingCategory(null);
+                setNewCatName('');
+                setNewCatParentId('');
+                setIsCategoryModalOpen(true);
+              }}
+              title={lang === 'vi' ? 'Thêm danh mục' : 'Add category'}
             >
               <span className="material-symbols-outlined text-lg">add</span>
-            </button>
+            </MdIconButton>
           </div>
 
           <div className="space-y-1 max-h-[60vh] overflow-y-auto">
@@ -343,7 +388,7 @@ export default function QuestionBankPage() {
                   : 'text-[var(--app-text-primary)] hover:bg-[var(--md-sys-color-surface-container)]'
               }`}
             >
-              <span>Tất cả danh mục</span>
+              <span>{lang === 'vi' ? 'Tất cả danh mục' : 'All Categories'}</span>
               <span className="text-[10px] opacity-70">({questions.length})</span>
             </button>
 
@@ -357,23 +402,39 @@ export default function QuestionBankPage() {
                 }`}
                 onClick={() => setSelectedCategoryId(cat.id)}
               >
-                <div className="flex items-center space-x-2 truncate">
-                  <span className="material-symbols-outlined text-xs">
+                <div className="flex items-center space-x-2 truncate flex-1 min-w-0 pr-2">
+                  <span className="material-symbols-outlined text-xs shrink-0">
                     {cat.parent_id ? 'subdirectory_arrow_right' : 'folder'}
                   </span>
                   <span className="truncate">{cat.name}</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDeleteCategory(cat.id);
-                  }}
-                  className="opacity-0 group-hover:opacity-100 text-red-500 hover:text-red-700 p-0.5 rounded transition-opacity"
-                  title="Xóa danh mục"
-                >
-                  <span className="material-symbols-outlined text-sm">delete</span>
-                </button>
+                <div className="flex items-center space-x-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setEditingCategory(cat);
+                      setNewCatName(cat.name);
+                      setNewCatParentId(cat.parent_id || '');
+                      setIsCategoryModalOpen(true);
+                    }}
+                    className="p-1 rounded-md hover:bg-[var(--md-sys-color-surface-container)] text-[var(--app-primary)] transition-colors cursor-pointer"
+                    title={lang === 'vi' ? 'Sửa danh mục' : 'Edit category'}
+                  >
+                    <span className="material-symbols-outlined text-sm">edit</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteCategory(cat.id);
+                    }}
+                    className="p-1 rounded-md hover:bg-[var(--md-sys-color-surface-container)] text-red-500 hover:text-red-700 transition-colors cursor-pointer"
+                    title={lang === 'vi' ? 'Xóa danh mục' : 'Delete category'}
+                  >
+                    <span className="material-symbols-outlined text-sm">delete</span>
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -385,65 +446,101 @@ export default function QuestionBankPage() {
           <div className="p-4 rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] flex flex-wrap items-center gap-3">
             {/* Search */}
             <div className="flex-1 min-w-[200px]">
-              <input
-                type="text"
+              <MdFilledTextField
+                label={lang === 'vi' ? 'Tìm kiếm nội dung câu hỏi...' : 'Search question content...'}
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm kiếm nội dung câu hỏi..."
-                className="w-full px-3.5 py-2 rounded-xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] text-xs font-medium outline-none focus:border-[var(--app-primary)]"
+                onInput={(e: any) => setSearchQuery(e.target.value)}
+                style={{ width: '100%' }}
               />
             </div>
 
             {/* Level filter */}
-            <select
-              value={selectedLevel}
-              onChange={(e) => setSelectedLevel(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs font-bold"
-            >
-              <option value="ALL">Mọi cấp độ (A1-C2)</option>
-              {['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((lvl) => (
-                <option key={lvl} value={lvl}>
-                  {lvl}
-                </option>
-              ))}
-            </select>
+            <div className="min-w-[150px]">
+              <MdFilledSelect
+                label={lang === 'vi' ? 'Cấp độ' : 'Level'}
+                value={selectedLevel}
+                onChange={(e: any) => setSelectedLevel(e.target.value)}
+                style={{ width: '100%' }}
+              >
+                <MdSelectOption value="ALL">
+                  <div slot="headline">{lang === 'vi' ? 'Mọi cấp độ (A1-C2)' : 'All levels (A1-C2)'}</div>
+                </MdSelectOption>
+                {['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((lvl) => (
+                  <MdSelectOption key={lvl} value={lvl}><div slot="headline">{lvl}</div></MdSelectOption>
+                ))}
+              </MdFilledSelect>
+            </div>
 
             {/* QType filter */}
-            <select
-              value={selectedQtype}
-              onChange={(e) => setSelectedQtype(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs font-bold"
-            >
-              <option value="ALL">Mọi loại câu hỏi (15 loại)</option>
-              <option value="multiple_choice">Trắc nghiệm (1 đáp án)</option>
-              <option value="multi_select">Nhiều đáp án đúng</option>
-              <option value="true_false">Đúng / Sai</option>
-              <option value="fill_in_blanks">Điền chỗ trống</option>
-              <option value="open_ended">Tự luận (AI chấm)</option>
-              <option value="passage">Bài đọc hiểu</option>
-              <option value="drag_and_drop">Kéo thả chữ</option>
-              <option value="dropdown">Dropdown</option>
-              <option value="categorize">Phân loại nhóm</option>
-              <option value="reorder">Sắp xếp thứ tự</option>
-              <option value="match">Nối cột</option>
-              <option value="hot_text">Hot text</option>
-              <option value="match_table_grid">Ma trận tích chọn</option>
-              <option value="labeling">Gắn nhãn ảnh</option>
-              <option value="hotspot">Điểm nóng ảnh</option>
-            </select>
+            <div className="min-w-[180px]">
+              <MdFilledSelect
+                label={lang === 'vi' ? 'Loại câu hỏi' : 'Question type'}
+                value={selectedQtype}
+                onChange={(e: any) => setSelectedQtype(e.target.value)}
+                style={{ width: '100%' }}
+              >
+                <MdSelectOption value="ALL">
+                  <div slot="headline">{lang === 'vi' ? 'Mọi loại câu hỏi (15 loại)' : 'All types (15 types)'}</div>
+                </MdSelectOption>
+                <MdSelectOption value="multiple_choice">
+                  <div slot="headline">{lang === 'vi' ? 'Trắc nghiệm (1 đáp án)' : 'Multiple Choice'}</div>
+                </MdSelectOption>
+                <MdSelectOption value="multi_select">
+                  <div slot="headline">{lang === 'vi' ? 'Nhiều đáp án đúng' : 'Multi-Select'}</div>
+                </MdSelectOption>
+                <MdSelectOption value="true_false">
+                  <div slot="headline">{lang === 'vi' ? 'Đúng / Sai' : 'True / False'}</div>
+                </MdSelectOption>
+                <MdSelectOption value="fill_in_blanks">
+                  <div slot="headline">{lang === 'vi' ? 'Điền chỗ trống' : 'Fill in the Blanks'}</div>
+                </MdSelectOption>
+                <MdSelectOption value="open_ended">
+                  <div slot="headline">{lang === 'vi' ? 'Tự luận (AI chấm)' : 'Open Ended (AI graded)'}</div>
+                </MdSelectOption>
+                <MdSelectOption value="passage">
+                  <div slot="headline">{lang === 'vi' ? 'Bài đọc hiểu' : 'Reading Passage'}</div>
+                </MdSelectOption>
+                <MdSelectOption value="drag_and_drop">
+                  <div slot="headline">{lang === 'vi' ? 'Kéo thả chữ' : 'Drag & Drop'}</div>
+                </MdSelectOption>
+                <MdSelectOption value="dropdown">
+                  <div slot="headline">{lang === 'vi' ? 'Menu thả xuống' : 'Dropdown'}</div>
+                </MdSelectOption>
+                <MdSelectOption value="categorize">
+                  <div slot="headline">{lang === 'vi' ? 'Phân loại nhóm' : 'Categorize'}</div>
+                </MdSelectOption>
+                <MdSelectOption value="reorder">
+                  <div slot="headline">{lang === 'vi' ? 'Sắp xếp thứ tự' : 'Reorder'}</div>
+                </MdSelectOption>
+                <MdSelectOption value="match">
+                  <div slot="headline">{lang === 'vi' ? 'Nối cột' : 'Matching'}</div>
+                </MdSelectOption>
+                <MdSelectOption value="hot_text">
+                  <div slot="headline">{lang === 'vi' ? 'Chọn từ văn bản' : 'Hot Text'}</div>
+                </MdSelectOption>
+                <MdSelectOption value="match_table_grid">
+                  <div slot="headline">{lang === 'vi' ? 'Ma trận tích chọn' : 'Match Table Grid'}</div>
+                </MdSelectOption>
+                <MdSelectOption value="labeling">
+                  <div slot="headline">{lang === 'vi' ? 'Gắn nhãn ảnh' : 'Image Labeling'}</div>
+                </MdSelectOption>
+                <MdSelectOption value="hotspot">
+                  <div slot="headline">{lang === 'vi' ? 'Điểm nóng ảnh' : 'Image Hotspot'}</div>
+                </MdSelectOption>
+              </MdFilledSelect>
+            </div>
 
             {/* Quick Add Question Button in Toolbar */}
-            <button
+            <MdFilledButton
               onClick={() => {
                 setEditingQuestion(null);
                 setIsEditorOpen(true);
               }}
-              className="px-4 py-2 rounded-xl bg-[var(--app-primary)] text-white dark:text-black text-xs font-bold shadow-xs hover:opacity-95 cursor-pointer flex items-center space-x-1.5 transition-all shrink-0 ml-auto"
-              title="Thêm câu hỏi mới vào ngân hàng"
+              title={lang === 'vi' ? 'Thêm câu hỏi mới vào ngân hàng' : 'Add new question to bank'}
             >
-              <span className="material-symbols-outlined text-base">add</span>
-              <span>Thêm câu hỏi</span>
-            </button>
+              <span className="material-symbols-outlined" slot="icon">add</span>
+              {lang === 'vi' ? 'Thêm câu hỏi' : 'Add question'}
+            </MdFilledButton>
           </div>
 
           {/* Question Cards Grid */}
@@ -454,29 +551,29 @@ export default function QuestionBankPage() {
               </span>
               <div>
                 <p className="text-sm font-bold text-[var(--app-text-primary)]">
-                  Chưa có câu hỏi nào phù hợp với bộ lọc.
+                  {lang === 'vi'
+                    ? 'Chưa có câu hỏi nào phù hợp với bộ lọc.'
+                    : 'No questions match the current filters.'}
                 </p>
                 <p className="text-xs text-[var(--app-text-secondary)] mt-1">
-                  Hãy nhấn nút bên dưới hoặc ở thanh công cụ để tạo câu hỏi mới hoặc tạo bộ câu hỏi mẫu.
+                  {lang === 'vi'
+                    ? 'Hãy nhấn nút bên dưới hoặc ở thanh công cụ để tạo câu hỏi mới hoặc tạo bộ câu hỏi mẫu.'
+                    : 'Click the button below or in the toolbar to create a new question or generate sample questions.'}
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                <button
+                <MdFilledButton
                   onClick={() => {
                     setEditingQuestion(null);
                     setIsEditorOpen(true);
                   }}
-                  className="px-5 py-2.5 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-xs font-bold shadow-sm hover:opacity-95 cursor-pointer flex items-center space-x-1.5 transition-all"
                 >
-                  <span className="material-symbols-outlined text-base">add</span>
-                  <span>Thêm câu hỏi mới</span>
-                </button>
-                <button
-                  onClick={handleSeedSampleQuestions}
-                  className="px-4 py-2.5 rounded-full border border-[var(--app-primary)] text-[var(--app-primary)] text-xs font-bold hover:bg-[var(--md-sys-color-primary-container)] cursor-pointer transition-all"
-                >
-                  + Tạo câu hỏi mẫu (A1-C2)
-                </button>
+                  <span className="material-symbols-outlined" slot="icon">add</span>
+                  {lang === 'vi' ? 'Thêm câu hỏi mới' : 'Add new question'}
+                </MdFilledButton>
+                <MdOutlinedButton onClick={handleSeedSampleQuestions}>
+                  {lang === 'vi' ? '+ Tạo câu hỏi mẫu (A1-C2)' : '+ Generate sample questions (A1-C2)'}
+                </MdOutlinedButton>
               </div>
             </div>
           ) : (
@@ -503,7 +600,7 @@ export default function QuestionBankPage() {
                       {q.image_url && (
                         <span className="text-[11px] text-[var(--app-primary)] flex items-center space-x-0.5 font-bold">
                           <span className="material-symbols-outlined text-xs">image</span>
-                          <span>Hình</span>
+                          <span>{lang === 'vi' ? 'Hình' : 'Image'}</span>
                         </span>
                       )}
                     </div>
@@ -515,15 +612,21 @@ export default function QuestionBankPage() {
                     {/* CAT Statistics Badge */}
                     <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--app-text-secondary)] font-medium pt-1">
                       <span>
-                        Độ phân biệt (a): <strong>{Number(q.cat_a).toFixed(2)}</strong>
+                        {lang === 'vi' ? 'Độ phân biệt (a): ' : 'Discrimination (a): '}
+                        <strong>{Number(q.cat_a).toFixed(2)}</strong>
                       </span>
                       <span>•</span>
                       <span>
-                        Độ khó (b): <strong>{Number(q.cat_b).toFixed(2)}</strong>
+                        {lang === 'vi' ? 'Độ khó (b): ' : 'Difficulty (b): '}
+                        <strong>{Number(q.cat_b).toFixed(2)}</strong>
                       </span>
                       <span>•</span>
                       <span>
-                        Đã làm: <strong>{q.times_answered} lần</strong> (Đúng:{' '}
+                        {lang === 'vi' ? 'Đã làm: ' : 'Administered: '}
+                        <strong>
+                          {q.times_answered} {lang === 'vi' ? 'lần' : 'times'}
+                        </strong>{' '}
+                        ({lang === 'vi' ? 'Đúng: ' : 'Correct: '}
                         {q.times_answered > 0
                           ? `${Math.round((q.times_correct / q.times_answered) * 100)}%`
                           : '0%'}
@@ -533,34 +636,34 @@ export default function QuestionBankPage() {
                   </div>
 
                   {/* Actions */}
-                  <div className="flex items-center space-x-2 self-end sm:self-start">
-                    <button
-                      type="button"
+                  <div className="flex items-center space-x-1 self-end sm:self-start">
+                    <MdIconButton
                       onClick={() => setPreviewQuestion(q)}
-                      className="p-2 rounded-xl border border-[var(--app-border)] hover:bg-[var(--md-sys-color-surface-container)] text-[var(--app-primary)] cursor-pointer"
-                      title="Xem trước câu hỏi"
+                      title={lang === 'vi' ? 'Xem trước câu hỏi' : 'Preview question'}
                     >
-                      <span className="material-symbols-outlined text-base">visibility</span>
-                    </button>
-                    <button
-                      type="button"
+                      <span className="material-symbols-outlined text-base text-[var(--app-primary)]">
+                        visibility
+                      </span>
+                    </MdIconButton>
+                    <MdIconButton
                       onClick={() => {
                         setEditingQuestion(q);
                         setIsEditorOpen(true);
                       }}
-                      className="p-2 rounded-xl border border-[var(--app-border)] hover:bg-[var(--md-sys-color-surface-container)] text-[var(--app-primary)] cursor-pointer"
-                      title="Chỉnh sửa"
+                      title={lang === 'vi' ? 'Chỉnh sửa' : 'Edit'}
                     >
-                      <span className="material-symbols-outlined text-base">edit</span>
-                    </button>
-                    <button
-                      type="button"
+                      <span className="material-symbols-outlined text-base text-[var(--app-primary)]">
+                        edit
+                      </span>
+                    </MdIconButton>
+                    <MdIconButton
                       onClick={() => handleDeleteQuestion(q.id)}
-                      className="p-2 rounded-xl border border-[var(--app-border)] hover:bg-[var(--md-sys-color-surface-container)] text-red-600 cursor-pointer"
-                      title="Xóa câu hỏi"
+                      title={lang === 'vi' ? 'Xóa câu hỏi' : 'Delete question'}
                     >
-                      <span className="material-symbols-outlined text-base">delete</span>
-                    </button>
+                      <span className="material-symbols-outlined text-base text-red-600">
+                        delete
+                      </span>
+                    </MdIconButton>
                   </div>
                 </div>
               ))}
@@ -592,60 +695,88 @@ export default function QuestionBankPage() {
         />
       )}
 
-      {/* Category Creation Modal */}
+      {/* Category Creation / Edit Modal */}
       {isCategoryModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-[var(--app-card-bg)] border border-[var(--app-border)] rounded-2xl max-w-md w-full p-6 shadow-2xl">
-            <h3 className="font-bold text-base text-[var(--app-title)] mb-4">
-              Thêm danh mục câu hỏi mới
-            </h3>
-            <form onSubmit={handleAddCategory} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-[var(--app-text-primary)] mb-1">
-                  Tên danh mục *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newCatName}
-                  onChange={(e) => setNewCatName(e.target.value)}
-                  placeholder="Ví dụ: Từ vựng Du lịch, Ngữ pháp Thì..."
-                  className="w-full p-2.5 rounded-xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] text-xs font-semibold outline-none focus:border-[var(--app-primary)]"
-                />
-              </div>
+          <div className="bg-[var(--app-card-bg)] border border-[var(--app-border)] rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-[var(--app-border)]">
+              <h3 className="font-bold text-base text-[var(--app-title)]">
+                {editingCategory
+                  ? lang === 'vi'
+                    ? 'Chỉnh sửa danh mục'
+                    : 'Edit Category'
+                  : lang === 'vi'
+                  ? 'Thêm danh mục câu hỏi mới'
+                  : 'Add new question category'}
+              </h3>
+              <MdIconButton
+                onClick={() => {
+                  setIsCategoryModalOpen(false);
+                  setEditingCategory(null);
+                }}
+              >
+                <span className="material-symbols-outlined text-xl">close</span>
+              </MdIconButton>
+            </div>
+            <form onSubmit={handleSaveCategory} className="space-y-4">
+              <MdFilledTextField
+                label={lang === 'vi' ? 'Tên danh mục *' : 'Category name *'}
+                required
+                value={newCatName}
+                onInput={(e: any) => setNewCatName(e.target.value)}
+                placeholder={
+                  lang === 'vi'
+                    ? 'Ví dụ: Từ vựng Du lịch, Ngữ pháp Thì...'
+                    : 'e.g. Travel Vocabulary, Verb Tenses...'
+                }
+                style={{ width: '100%' }}
+              />
 
-              <div>
-                <label className="block text-xs font-bold text-[var(--app-text-primary)] mb-1">
-                  Danh mục cha (Hỗ trợ phân cấp vô hạn)
-                </label>
-                <select
-                  value={newCatParentId}
-                  onChange={(e) => setNewCatParentId(e.target.value)}
-                  className="w-full p-2.5 rounded-xl border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs font-semibold"
-                >
-                  <option value="">-- Là danh mục gốc (Top Level) --</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
+              <MdFilledSelect
+                label={
+                  lang === 'vi'
+                    ? 'Danh mục cha (Phân cấp vô hạn)'
+                    : 'Parent category (Infinite hierarchy)'
+                }
+                value={newCatParentId}
+                onChange={(e: any) => setNewCatParentId(e.target.value)}
+                style={{ width: '100%' }}
+              >
+                <MdSelectOption value="">
+                  <div slot="headline">
+                    {lang === 'vi'
+                      ? '-- Là danh mục gốc (Top Level) --'
+                      : '-- Top-level category --'}
+                  </div>
+                </MdSelectOption>
+                {categories
+                  .filter((c) => !editingCategory || c.id !== editingCategory.id)
+                  .map((c) => (
+                    <MdSelectOption key={c.id} value={c.id}>
+                      <div slot="headline">{c.name}</div>
+                    </MdSelectOption>
                   ))}
-                </select>
-              </div>
+              </MdFilledSelect>
 
               <div className="flex items-center justify-end space-x-3 pt-3 border-t border-[var(--app-border)]">
-                <button
+                <MdOutlinedButton
                   type="button"
-                  onClick={() => setIsCategoryModalOpen(false)}
-                  className="px-4 py-2 rounded-full border border-[var(--app-border)] text-xs font-bold hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer"
+                  onClick={() => {
+                    setIsCategoryModalOpen(false);
+                    setEditingCategory(null);
+                  }}
                 >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-xs font-bold shadow-sm hover:opacity-95 cursor-pointer"
-                >
-                  Tạo danh mục
-                </button>
+                  {lang === 'vi' ? 'Hủy' : 'Cancel'}
+                </MdOutlinedButton>
+                <MdFilledButton type="submit">
+                  {editingCategory
+                    ? lang === 'vi'
+                      ? 'Cập nhật'
+                      : 'Update'
+                    : lang === 'vi'
+                    ? 'Tạo danh mục'
+                    : 'Create Category'}
+                </MdFilledButton>
               </div>
             </form>
           </div>

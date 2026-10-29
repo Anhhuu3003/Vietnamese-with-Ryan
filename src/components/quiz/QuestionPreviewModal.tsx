@@ -4,6 +4,12 @@ import React, { useState } from 'react';
 import { QuizQuestion } from '@/lib/quiz-db';
 import QuestionRenderer from './QuestionRenderer';
 import { gradeQuestionAnswer, QuestionGradeResult } from '@/lib/quiz-grader';
+import { useApp } from '@/context/AppContext';
+import {
+  MdFilledButton,
+  MdOutlinedButton,
+  MdIconButton,
+} from '@/components/md3';
 
 interface QuestionPreviewModalProps {
   isOpen: boolean;
@@ -16,6 +22,7 @@ export default function QuestionPreviewModal({
   onClose,
   question,
 }: QuestionPreviewModalProps) {
+  const { showSnackbar, lang } = useApp();
   const [testAnswer, setTestAnswer] = useState<any>(null);
   const [gradeResult, setGradeResult] = useState<QuestionGradeResult | null>(null);
   const [checking, setChecking] = useState(false);
@@ -28,7 +35,10 @@ export default function QuestionPreviewModal({
       const res = await gradeQuestionAnswer(question, testAnswer);
       setGradeResult(res);
     } catch (err: any) {
-      alert(`Lỗi kiểm tra đáp án: ${err.message}`);
+      showSnackbar(
+        `${lang === 'vi' ? 'Lỗi kiểm tra đáp án: ' : 'Error checking answer: '}${err.message}`,
+        'error'
+      );
     } finally {
       setChecking(false);
     }
@@ -50,7 +60,7 @@ export default function QuestionPreviewModal({
             </div>
             <div>
               <h3 className="font-bold text-lg text-[var(--app-title)]">
-                Xem trước câu hỏi (Preview)
+                {lang === 'vi' ? 'Xem trước câu hỏi (Preview)' : 'Question Preview'}
               </h3>
               <div className="flex items-center space-x-2 mt-0.5">
                 <span className="px-2 py-0.5 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-[10px] font-bold">
@@ -63,12 +73,9 @@ export default function QuestionPreviewModal({
             </div>
           </div>
 
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)]"
-          >
+          <MdIconButton onClick={onClose}>
             <span className="material-symbols-outlined text-xl">close</span>
-          </button>
+          </MdIconButton>
         </div>
 
         {/* Interactive Question Card */}
@@ -91,23 +98,27 @@ export default function QuestionPreviewModal({
 
           {/* Test Check & Reset Action Buttons */}
           <div className="flex items-center justify-between pt-1">
-            <button
+            <MdOutlinedButton
               type="button"
               onClick={handleReset}
-              className="px-4 py-2 rounded-full border border-[var(--app-border)] text-xs font-bold hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer text-[var(--app-text-secondary)]"
             >
-              Làm lại từ đầu
-            </button>
+              {lang === 'vi' ? 'Làm lại từ đầu' : 'Reset'}
+            </MdOutlinedButton>
 
-            <button
+            <MdFilledButton
               type="button"
               disabled={checking || testAnswer === null || testAnswer === undefined}
               onClick={handleCheckAnswer}
-              className="px-6 py-2.5 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-xs font-bold shadow-sm hover:opacity-95 disabled:opacity-40 cursor-pointer flex items-center space-x-1.5 transition-all"
             >
-              <span className="material-symbols-outlined text-sm">verified</span>
-              <span>{checking ? 'Đang chấm...' : 'Kiểm tra đáp án'}</span>
-            </button>
+              <span className="material-symbols-outlined" slot="icon">verified</span>
+              {checking
+                ? lang === 'vi'
+                  ? 'Đang chấm...'
+                  : 'Checking...'
+                : lang === 'vi'
+                ? 'Kiểm tra đáp án'
+                : 'Check Answer'}
+            </MdFilledButton>
           </div>
 
           {/* Parameters & Solution Accordion */}
@@ -116,22 +127,38 @@ export default function QuestionPreviewModal({
               <span className="material-symbols-outlined text-sm text-[var(--app-primary)]">
                 analytics
               </span>
-              <span>Thông số kỹ thuật EduCAT IRT:</span>
+              <span>
+                {lang === 'vi'
+                  ? 'Thông số kỹ thuật EduCAT IRT:'
+                  : 'EduCAT IRT Technical Parameters:'}
+              </span>
             </div>
             <div className="grid grid-cols-3 gap-2 font-medium text-[var(--app-text-secondary)]">
               <div>
-                Độ phân biệt (a): <strong className="text-[var(--app-text-primary)]">{Number(question.cat_a).toFixed(2)}</strong>
+                {lang === 'vi' ? 'Độ phân biệt (a): ' : 'Discrimination (a): '}
+                <strong className="text-[var(--app-text-primary)]">
+                  {Number(question.cat_a).toFixed(2)}
+                </strong>
               </div>
               <div>
-                Độ khó (b): <strong className="text-[var(--app-text-primary)]">{Number(question.cat_b).toFixed(2)}</strong>
+                {lang === 'vi' ? 'Độ khó (b): ' : 'Difficulty (b): '}
+                <strong className="text-[var(--app-text-primary)]">
+                  {Number(question.cat_b).toFixed(2)}
+                </strong>
               </div>
               <div>
-                Đoán mò (c): <strong className="text-[var(--app-text-primary)]">{Number(question.cat_c).toFixed(2)}</strong>
+                {lang === 'vi' ? 'Đoán mò (c): ' : 'Guessing (c): '}
+                <strong className="text-[var(--app-text-primary)]">
+                  {Number(question.cat_c).toFixed(2)}
+                </strong>
               </div>
             </div>
             {question.explanation && (
               <div className="pt-2 border-t border-[var(--app-border)] text-[var(--app-text-secondary)]">
-                <strong className="text-[var(--app-title)]">Giải thích chi tiết:</strong> {question.explanation}
+                <strong className="text-[var(--app-title)]">
+                  {lang === 'vi' ? 'Giải thích chi tiết: ' : 'Detailed Explanation: '}
+                </strong>
+                {question.explanation}
               </div>
             )}
           </div>

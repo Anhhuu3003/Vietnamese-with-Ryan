@@ -106,7 +106,7 @@ export default function UserProfileView({ user, courses = [], isOwner = false }:
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-[var(--app-primary)] text-white flex items-center justify-center font-bold text-4xl ring-4 ring-[var(--app-card-bg)] shadow-xl">
+                <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-[var(--app-primary)] text-white dark:text-black flex items-center justify-center font-bold text-4xl ring-4 ring-[var(--app-card-bg)] shadow-xl">
                   {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
                 </div>
               )}
@@ -217,7 +217,7 @@ export default function UserProfileView({ user, courses = [], isOwner = false }:
           onClick={() => setActiveTab('courses')}
           className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center space-x-2 ${
             activeTab === 'courses'
-              ? 'bg-[var(--app-primary)] text-white shadow-xs'
+              ? 'bg-[var(--app-primary)] text-white dark:text-black shadow-xs'
               : 'text-[var(--app-text-primary)] hover:bg-[var(--md-sys-color-surface-container)]'
           }`}
         >
@@ -230,7 +230,7 @@ export default function UserProfileView({ user, courses = [], isOwner = false }:
           onClick={() => setActiveTab('about')}
           className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center space-x-2 ${
             activeTab === 'about'
-              ? 'bg-[var(--app-primary)] text-white shadow-xs'
+              ? 'bg-[var(--app-primary)] text-white dark:text-black shadow-xs'
               : 'text-[var(--app-text-primary)] hover:bg-[var(--md-sys-color-surface-container)]'
           }`}
         >

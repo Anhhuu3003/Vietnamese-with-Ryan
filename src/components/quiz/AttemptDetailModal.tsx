@@ -2,6 +2,12 @@
 
 import React from 'react';
 import { PlacementTestSession } from '@/lib/quiz-db';
+import { useApp } from '@/context/AppContext';
+import {
+  MdFilledButton,
+  MdOutlinedButton,
+  MdIconButton,
+} from '@/components/md3';
 
 interface AttemptDetailModalProps {
   isOpen: boolean;
@@ -16,12 +22,18 @@ export default function AttemptDetailModal({
   session,
   onDelete,
 }: AttemptDetailModalProps) {
+  const { lang } = useApp();
+
   if (!isOpen) return null;
+
+  const defaultStudent = lang === 'vi' ? 'Học sinh' : 'Student';
 
   const handleDelete = () => {
     if (
       window.confirm(
-        `Bạn có chắc chắn muốn xóa bài làm của "${session.student_name || 'Học sinh'}"? Hành động này không thể hoàn tác.`
+        lang === 'vi'
+          ? `Bạn có chắc chắn muốn xóa bài làm của "${session.student_name || defaultStudent}"? Hành động này không thể hoàn tác.`
+          : `Are you sure you want to delete the attempt for "${session.student_name || defaultStudent}"? This action cannot be undone.`
       )
     ) {
       onDelete?.(session.id);
@@ -39,31 +51,35 @@ export default function AttemptDetailModal({
             </div>
             <div>
               <h3 className="font-bold text-lg text-[var(--app-title)]">
-                Chi tiết bài làm: {session.student_name || 'Học sinh'}
+                {lang === 'vi' ? 'Chi tiết bài làm: ' : 'Attempt Details: '}
+                {session.student_name || defaultStudent}
               </h3>
               <p className="text-xs text-[var(--app-text-secondary)] font-medium">
-                {session.student_email || 'Khách vãng lai'} • Trình độ: {session.estimated_level} (θ ≈ {Number(session.current_theta).toFixed(2)})
+                {session.student_email || (lang === 'vi' ? 'Khách vãng lai' : 'Guest student')} •{' '}
+                {lang === 'vi' ? 'Trình độ: ' : 'Level: '}
+                {session.estimated_level} (θ ≈ {Number(session.current_theta).toFixed(2)})
               </p>
             </div>
           </div>
 
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)]"
-          >
+          <MdIconButton onClick={onClose}>
             <span className="material-symbols-outlined text-xl">close</span>
-          </button>
+          </MdIconButton>
         </div>
 
         {/* Responses progression */}
         <div className="space-y-4 max-h-[65vh] overflow-y-auto pr-1">
           <div className="text-xs font-bold text-[var(--app-title)] uppercase tracking-wider">
-            Tiến trình thích ứng EduCAT ({session.responses?.length || 0} câu hỏi)
+            {lang === 'vi'
+              ? `Tiến trình thích ứng EduCAT (${session.responses?.length || 0} câu hỏi)`
+              : `EduCAT Adaptive Progression (${session.responses?.length || 0} questions)`}
           </div>
 
-          {(!session.responses || session.responses.length === 0) ? (
+          {!session.responses || session.responses.length === 0 ? (
             <p className="text-xs text-[var(--app-text-secondary)] py-4 text-center">
-              Chưa có dữ liệu câu trả lời cho lượt thi này.
+              {lang === 'vi'
+                ? 'Chưa có dữ liệu câu trả lời cho lượt thi này.'
+                : 'No response data available for this attempt.'}
             </p>
           ) : (
             <div className="space-y-3">
@@ -74,7 +90,7 @@ export default function AttemptDetailModal({
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-[var(--app-title)]">
-                      Lượt {idx + 1}
+                      {lang === 'vi' ? `Lượt ${idx + 1}` : `Item ${idx + 1}`}
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-full font-bold ${
@@ -83,22 +99,40 @@ export default function AttemptDetailModal({
                           : 'bg-red-500/10 text-[var(--app-primary)]'
                       }`}
                     >
-                      {resp.is_correct ? 'Đúng (1.0đ)' : 'Sai (0.0đ)'}
+                      {resp.is_correct
+                        ? lang === 'vi'
+                          ? 'Đúng (1.0đ)'
+                          : 'Correct (1.0 pt)'
+                        : lang === 'vi'
+                        ? 'Sai (0.0đ)'
+                        : 'Incorrect (0.0 pt)'}
                     </span>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2 text-[var(--app-text-secondary)] font-medium">
                     <div>
-                      θ trước câu hỏi: <strong className="text-[var(--app-text-primary)]">{Number(resp.theta_before).toFixed(2)}</strong>
+                      {lang === 'vi' ? 'θ trước câu hỏi: ' : 'θ before item: '}
+                      <strong className="text-[var(--app-text-primary)]">
+                        {Number(resp.theta_before).toFixed(2)}
+                      </strong>
                     </div>
                     <div>
-                      θ sau hiệu chỉnh: <strong className="text-[var(--app-text-primary)]">{Number(resp.theta_after).toFixed(2)}</strong>
+                      {lang === 'vi' ? 'θ sau hiệu chỉnh: ' : 'θ after adjustment: '}
+                      <strong className="text-[var(--app-text-primary)]">
+                        {Number(resp.theta_after).toFixed(2)}
+                      </strong>
                     </div>
                   </div>
 
                   <div className="pt-1 text-[var(--app-text-primary)] truncate">
-                    <span className="text-[var(--app-text-secondary)]">Đáp án học sinh:</span>{' '}
-                    <strong>{typeof resp.student_answer === 'object' ? JSON.stringify(resp.student_answer) : String(resp.student_answer)}</strong>
+                    <span className="text-[var(--app-text-secondary)]">
+                      {lang === 'vi' ? 'Đáp án học sinh:' : 'Student answer:'}
+                    </span>{' '}
+                    <strong>
+                      {typeof resp.student_answer === 'object'
+                        ? JSON.stringify(resp.student_answer)
+                        : String(resp.student_answer)}
+                    </strong>
                   </div>
                 </div>
               ))}
@@ -108,24 +142,22 @@ export default function AttemptDetailModal({
 
         <div className="pt-4 border-t border-[var(--app-border)] flex items-center justify-between">
           {onDelete ? (
-            <button
+            <MdOutlinedButton
               type="button"
               onClick={handleDelete}
-              className="px-4 py-2 rounded-full border border-red-500/30 text-[var(--app-primary)] hover:bg-red-500/10 text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5"
             >
-              <span className="material-symbols-outlined text-base">delete</span>
-              <span>Xóa bài làm</span>
-            </button>
+              <span className="material-symbols-outlined" slot="icon">delete</span>
+              {lang === 'vi' ? 'Xóa bài làm' : 'Delete Attempt'}
+            </MdOutlinedButton>
           ) : (
             <div />
           )}
-          <button
+          <MdFilledButton
             type="button"
             onClick={onClose}
-            className="px-6 py-2.5 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-xs font-bold shadow-sm hover:opacity-95 cursor-pointer"
           >
-            Đóng
-          </button>
+            {lang === 'vi' ? 'Đóng' : 'Close'}
+          </MdFilledButton>
         </div>
       </div>
     </div>

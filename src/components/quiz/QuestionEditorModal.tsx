@@ -7,10 +7,16 @@ import {
   QuestionType,
 } from '@/lib/quiz-db';
 import { CEFR_DIFFICULTY_MAP, CEFRLevel } from '@/lib/cat-engine';
+import { useApp } from '@/context/AppContext';
 import {
   MdFilledButton,
   MdOutlinedButton,
+  MdIconButton,
   MdFilledTextField,
+  MdFilledSelect,
+  MdSelectOption,
+  MdRadio,
+  MdCheckbox,
 } from '@/components/md3';
 
 interface QuestionEditorModalProps {
@@ -28,6 +34,7 @@ export default function QuestionEditorModal({
   initialQuestion,
   categories,
 }: QuestionEditorModalProps) {
+  const { showSnackbar, lang } = useApp();
   const [title, setTitle] = useState(initialQuestion?.title || '');
   const [level, setLevel] = useState<CEFRLevel>(initialQuestion?.level || 'A1');
   const [qtype, setQtype] = useState<QuestionType>(
@@ -74,8 +81,17 @@ export default function QuestionEditorModal({
       } else {
         setImageUrl(data.url);
       }
+      showSnackbar(
+        lang === 'vi'
+          ? 'Đã tải tệp lên Cloudflare R2 thành công!'
+          : 'File uploaded to Cloudflare R2 successfully!',
+        'success'
+      );
     } catch (err: any) {
-      alert(`Lỗi tải file lên R2: ${err.message}`);
+      showSnackbar(
+        `${lang === 'vi' ? 'Lỗi tải file lên R2: ' : 'Error uploading to R2: '}${err.message}`,
+        'error'
+      );
     } finally {
       setUploadingMedia(false);
     }
@@ -84,7 +100,10 @@ export default function QuestionEditorModal({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) {
-      alert('Vui lòng nhập tiêu đề hoặc câu hỏi');
+      showSnackbar(
+        lang === 'vi' ? 'Vui lòng nhập tiêu đề hoặc câu hỏi' : 'Please enter question title or text',
+        'error'
+      );
       return;
     }
 
@@ -104,9 +123,16 @@ export default function QuestionEditorModal({
         cat_c: Number(catC) || 0.0,
         content,
       });
+      showSnackbar(
+        lang === 'vi' ? 'Đã lưu câu hỏi thành công!' : 'Question saved successfully!',
+        'success'
+      );
       onClose();
     } catch (err: any) {
-      alert(`Lỗi lưu câu hỏi: ${err.message}`);
+      showSnackbar(
+        `${lang === 'vi' ? 'Lỗi lưu câu hỏi: ' : 'Error saving question: '}${err.message}`,
+        'error'
+      );
     } finally {
       setSaving(false);
     }
@@ -120,112 +146,137 @@ export default function QuestionEditorModal({
             <span className="material-symbols-outlined text-2xl">
               {initialQuestion ? 'edit_note' : 'add_circle'}
             </span>
-            <span>{initialQuestion ? 'Chỉnh sửa câu hỏi' : 'Thêm câu hỏi mới'}</span>
+            <span>
+              {initialQuestion
+                ? lang === 'vi'
+                  ? 'Chỉnh sửa câu hỏi'
+                  : 'Edit Question'
+                : lang === 'vi'
+                ? 'Thêm câu hỏi mới'
+                : 'Add New Question'}
+            </span>
           </h3>
-          <button
-            onClick={onClose}
-            className="p-1 rounded-full hover:bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)]"
-          >
+          <MdIconButton onClick={onClose}>
             <span className="material-symbols-outlined text-xl">close</span>
-          </button>
+          </MdIconButton>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
           {/* Title / Question text */}
-          <div>
-            <label className="block text-xs font-bold text-[var(--app-text-primary)] mb-1">
-              Tiêu đề / Câu hỏi *
-            </label>
-            <textarea
-              required
-              rows={2}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Nhập nội dung câu hỏi..."
-              className="w-full p-3 rounded-xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] text-sm font-medium outline-none focus:border-[var(--app-primary)]"
-            />
-          </div>
+          <MdFilledTextField
+            type="textarea"
+            rows={2}
+            required
+            label={lang === 'vi' ? 'Tiêu đề / Câu hỏi *' : 'Title / Question *'}
+            value={title}
+            onInput={(e: any) => setTitle(e.target.value)}
+            style={{ width: '100%' }}
+          />
 
           {/* Level, QType & Category grid */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-[var(--app-text-primary)] mb-1">
-                Cấp độ (CEFR)
-              </label>
-              <select
-                value={level}
-                onChange={(e) => {
-                  const newLvl = e.target.value as CEFRLevel;
-                  setLevel(newLvl);
-                  setCatB(CEFR_DIFFICULTY_MAP[newLvl] ?? 0.0);
-                }}
-                className="w-full p-2.5 rounded-xl border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs font-semibold"
-              >
-                {(['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as CEFRLevel[]).map((lvl) => (
-                  <option key={lvl} value={lvl}>
-                    {lvl}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <MdFilledSelect
+              label={lang === 'vi' ? 'Cấp độ (CEFR)' : 'Level (CEFR)'}
+              value={level}
+              onChange={(e: any) => {
+                const newLvl = e.target.value as CEFRLevel;
+                setLevel(newLvl);
+                setCatB(CEFR_DIFFICULTY_MAP[newLvl] ?? 0.0);
+              }}
+              style={{ width: '100%' }}
+            >
+              {(['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as CEFRLevel[]).map((lvl) => (
+                <MdSelectOption key={lvl} value={lvl}>
+                  <div slot="headline">{lvl}</div>
+                </MdSelectOption>
+              ))}
+            </MdFilledSelect>
 
-            <div>
-              <label className="block text-xs font-bold text-[var(--app-text-primary)] mb-1">
-                Loại câu hỏi
-              </label>
-              <select
-                value={qtype}
-                onChange={(e) => setQtype(e.target.value as QuestionType)}
-                className="w-full p-2.5 rounded-xl border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs font-semibold"
-              >
-                <option value="multiple_choice">1. Multiple Choice (Trắc nghiệm 1 đáp án)</option>
-                <option value="multi_select">2. Multi-Select (Nhiều đáp án đúng)</option>
-                <option value="true_false">3. True / False (Đúng hoặc sai)</option>
-                <option value="fill_in_blanks">4. Fill in the blanks (Điền chỗ trống)</option>
-                <option value="open_ended">5. Open Ended (Tự luận - AI chấm)</option>
-                <option value="passage">6. Passage (Đọc hiểu kèm câu hỏi)</option>
-                <option value="drag_and_drop">7. Drag and Drop (Kéo thả chữ)</option>
-                <option value="dropdown">8. Dropdown (Chọn từ danh sách)</option>
-                <option value="categorize">9. Categorize (Phân loại nhóm)</option>
-                <option value="reorder">10. Reorder (Sắp xếp thứ tự)</option>
-                <option value="match">11. Match (Nối cột)</option>
-                <option value="hot_text">12. Hot text (Tô sáng câu/từ)</option>
-                <option value="match_table_grid">13. Match Table Grid (Bảng ma trận)</option>
-                <option value="labeling">14. Labeling (Gắn nhãn hình ảnh)</option>
-                <option value="hotspot">15. Hotspot (Điểm nóng hình ảnh)</option>
-              </select>
-            </div>
+            <MdFilledSelect
+              label={lang === 'vi' ? 'Loại câu hỏi' : 'Question Type'}
+              value={qtype}
+              onChange={(e: any) => setQtype(e.target.value as QuestionType)}
+              style={{ width: '100%' }}
+            >
+              <MdSelectOption value="multiple_choice">
+                <div slot="headline">1. Multiple Choice</div>
+              </MdSelectOption>
+              <MdSelectOption value="multi_select">
+                <div slot="headline">2. Multi-Select</div>
+              </MdSelectOption>
+              <MdSelectOption value="true_false">
+                <div slot="headline">3. True / False</div>
+              </MdSelectOption>
+              <MdSelectOption value="fill_in_blanks">
+                <div slot="headline">4. Fill in blanks</div>
+              </MdSelectOption>
+              <MdSelectOption value="open_ended">
+                <div slot="headline">5. Open Ended</div>
+              </MdSelectOption>
+              <MdSelectOption value="passage">
+                <div slot="headline">6. Passage</div>
+              </MdSelectOption>
+              <MdSelectOption value="drag_and_drop">
+                <div slot="headline">7. Drag and Drop</div>
+              </MdSelectOption>
+              <MdSelectOption value="dropdown">
+                <div slot="headline">8. Dropdown</div>
+              </MdSelectOption>
+              <MdSelectOption value="categorize">
+                <div slot="headline">9. Categorize</div>
+              </MdSelectOption>
+              <MdSelectOption value="reorder">
+                <div slot="headline">10. Reorder</div>
+              </MdSelectOption>
+              <MdSelectOption value="match">
+                <div slot="headline">11. Match</div>
+              </MdSelectOption>
+              <MdSelectOption value="hot_text">
+                <div slot="headline">12. Hot text</div>
+              </MdSelectOption>
+              <MdSelectOption value="match_table_grid">
+                <div slot="headline">13. Match Table Grid</div>
+              </MdSelectOption>
+              <MdSelectOption value="labeling">
+                <div slot="headline">14. Labeling</div>
+              </MdSelectOption>
+              <MdSelectOption value="hotspot">
+                <div slot="headline">15. Hotspot</div>
+              </MdSelectOption>
+            </MdFilledSelect>
 
-            <div>
-              <label className="block text-xs font-bold text-[var(--app-text-primary)] mb-1">
-                Danh mục
-              </label>
-              <select
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-                className="w-full p-2.5 rounded-xl border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs font-semibold"
-              >
-                <option value="">-- Không phân loại --</option>
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <MdFilledSelect
+              label={lang === 'vi' ? 'Danh mục' : 'Category'}
+              value={categoryId}
+              onChange={(e: any) => setCategoryId(e.target.value)}
+              style={{ width: '100%' }}
+            >
+              <MdSelectOption value="">
+                <div slot="headline">{lang === 'vi' ? '-- Không phân loại --' : '-- Uncategorized --'}</div>
+              </MdSelectOption>
+              {categories.map((cat) => (
+                <MdSelectOption key={cat.id} value={cat.id}>
+                  <div slot="headline">{cat.name}</div>
+                </MdSelectOption>
+              ))}
+            </MdFilledSelect>
           </div>
 
           {/* R2 Media Attachments */}
           <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--app-border)] space-y-3">
             <span className="text-xs font-bold text-[var(--app-title)] flex items-center space-x-1.5">
               <span className="material-symbols-outlined text-sm">cloud_upload</span>
-              <span>Đính kèm Media (Lưu Cloudflare R2)</span>
+              <span>
+                {lang === 'vi'
+                  ? 'Đính kèm Media (Lưu Cloudflare R2)'
+                  : 'Media Attachments (Cloudflare R2)'}
+              </span>
             </span>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-[var(--app-text-secondary)] mb-1">
-                  Hình ảnh (Image)
+                  {lang === 'vi' ? 'Hình ảnh (Image)' : 'Image'}
                 </label>
                 <input
                   type="file"
@@ -238,13 +289,16 @@ export default function QuestionEditorModal({
                 />
                 {imageUrl && (
                   <div className="mt-1 flex items-center space-x-2 text-xs text-green-600 font-semibold truncate">
-                    <span>Đã tải: {imageUrl.split('/').pop()}</span>
+                    <span>
+                      {lang === 'vi' ? 'Đã tải: ' : 'Uploaded: '}
+                      {imageUrl.split('/').pop()}
+                    </span>
                     <button
                       type="button"
                       onClick={() => setImageUrl('')}
                       className="text-red-500 hover:underline"
                     >
-                      Xóa
+                      {lang === 'vi' ? 'Xóa' : 'Remove'}
                     </button>
                   </div>
                 )}
@@ -252,7 +306,7 @@ export default function QuestionEditorModal({
 
               <div>
                 <label className="block text-xs font-semibold text-[var(--app-text-secondary)] mb-1">
-                  Âm thanh (Audio)
+                  {lang === 'vi' ? 'Âm thanh (Audio)' : 'Audio'}
                 </label>
                 <input
                   type="file"
@@ -265,13 +319,16 @@ export default function QuestionEditorModal({
                 />
                 {audioUrl && (
                   <div className="mt-1 flex items-center space-x-2 text-xs text-green-600 font-semibold truncate">
-                    <span>Đã tải: {audioUrl.split('/').pop()}</span>
+                    <span>
+                      {lang === 'vi' ? 'Đã tải: ' : 'Uploaded: '}
+                      {audioUrl.split('/').pop()}
+                    </span>
                     <button
                       type="button"
                       onClick={() => setAudioUrl('')}
                       className="text-red-500 hover:underline"
                     >
-                      Xóa
+                      {lang === 'vi' ? 'Xóa' : 'Remove'}
                     </button>
                   </div>
                 )}
@@ -282,83 +339,89 @@ export default function QuestionEditorModal({
           {/* Type-specific Options Builder */}
           <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)] space-y-3">
             <h4 className="text-xs font-bold text-[var(--app-title)]">
-              Cấu hình đáp án & Nội dung chi tiết
+              {lang === 'vi'
+                ? 'Cấu hình đáp án & Nội dung chi tiết'
+                : 'Configure Answers & Content Details'}
             </h4>
-            {renderTypeEditor(qtype, content, setContent)}
+            {renderTypeEditor(qtype, content, setContent, lang)}
           </div>
 
           {/* Explanation */}
-          <div>
-            <label className="block text-xs font-bold text-[var(--app-text-primary)] mb-1">
-              Giải thích đáp án (Hiển thị sau khi nộp bài)
-            </label>
-            <textarea
-              rows={2}
-              value={explanation}
-              onChange={(e) => setExplanation(e.target.value)}
-              placeholder="Giải thích vì sao đáp án đúng..."
-              className="w-full p-2.5 rounded-xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] text-xs font-medium outline-none focus:border-[var(--app-primary)]"
-            />
-          </div>
+          <MdFilledTextField
+            type="textarea"
+            rows={2}
+            label={
+              lang === 'vi'
+                ? 'Giải thích đáp án (Hiển thị sau khi nộp bài)'
+                : 'Answer Explanation (Shown after quiz completion)'
+            }
+            value={explanation}
+            onInput={(e: any) => setExplanation(e.target.value)}
+            style={{ width: '100%' }}
+          />
 
           {/* CAT Parameters Accordion / Fields */}
           <div className="pt-2 border-t border-[var(--app-border)]">
             <details className="text-xs text-[var(--app-text-secondary)] cursor-pointer">
               <summary className="font-bold text-[var(--app-text-primary)] mb-2">
-                Thông số EduCAT IRT (Tự động thích ứng)
+                {lang === 'vi'
+                  ? 'Thông số EduCAT IRT (Tự động thích ứng)'
+                  : 'EduCAT IRT Parameters (Adaptive Testing)'}
               </summary>
               <div className="grid grid-cols-3 gap-3 p-3 bg-[var(--md-sys-color-surface-container-low)] rounded-xl border border-[var(--app-border)]">
-                <div>
-                  <label className="block font-semibold mb-1">Độ phân biệt (a)</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={catA}
-                    onChange={(e) => setCatA(parseFloat(e.target.value))}
-                    className="w-full p-2 rounded-lg border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1">Độ khó (b)</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={catB}
-                    onChange={(e) => setCatB(parseFloat(e.target.value))}
-                    className="w-full p-2 rounded-lg border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1">Đoán mò (c)</label>
-                  <input
-                    type="number"
-                    step="0.05"
-                    value={catC}
-                    onChange={(e) => setCatC(parseFloat(e.target.value))}
-                    className="w-full p-2 rounded-lg border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs font-bold"
-                  />
-                </div>
+                <MdFilledTextField
+                  type="number"
+                  step="0.1"
+                  label={lang === 'vi' ? 'Độ phân biệt (a)' : 'Discrimination (a)'}
+                  value={String(catA)}
+                  onInput={(e: any) => setCatA(parseFloat(e.target.value) || 1.0)}
+                  style={{ width: '100%' }}
+                />
+                <MdFilledTextField
+                  type="number"
+                  step="0.1"
+                  label={lang === 'vi' ? 'Độ khó (b)' : 'Difficulty (b)'}
+                  value={String(catB)}
+                  onInput={(e: any) => setCatB(parseFloat(e.target.value) || 0.0)}
+                  style={{ width: '100%' }}
+                />
+                <MdFilledTextField
+                  type="number"
+                  step="0.05"
+                  label={lang === 'vi' ? 'Đoán mò (c)' : 'Guessing (c)'}
+                  value={String(catC)}
+                  onInput={(e: any) => setCatC(parseFloat(e.target.value) || 0.0)}
+                  style={{ width: '100%' }}
+                />
               </div>
             </details>
           </div>
 
           {/* Buttons */}
           <div className="flex items-center justify-end space-x-3 pt-4 border-t border-[var(--app-border)]">
-            <button
+            <MdOutlinedButton
               type="button"
               disabled={saving}
               onClick={onClose}
-              className="px-5 py-2.5 rounded-full border border-[var(--app-border)] text-xs font-bold hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer"
             >
-              Hủy
-            </button>
-            <button
+              {lang === 'vi' ? 'Hủy' : 'Cancel'}
+            </MdOutlinedButton>
+            <MdFilledButton
               type="submit"
               disabled={saving || uploadingMedia}
-              className="px-6 py-2.5 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-xs font-bold shadow-sm hover:opacity-95 disabled:opacity-50 cursor-pointer"
             >
-              {saving ? 'Đang lưu...' : initialQuestion ? 'Cập nhật' : 'Thêm mới'}
-            </button>
+              {saving
+                ? lang === 'vi'
+                  ? 'Đang lưu...'
+                  : 'Saving...'
+                : initialQuestion
+                ? lang === 'vi'
+                  ? 'Cập nhật'
+                  : 'Update'
+                : lang === 'vi'
+                ? 'Thêm mới'
+                : 'Create'}
+            </MdFilledButton>
           </div>
         </form>
       </div>
@@ -366,7 +429,12 @@ export default function QuestionEditorModal({
   );
 }
 
-function renderTypeEditor(qtype: QuestionType, content: any, setContent: (c: any) => void) {
+function renderTypeEditor(
+  qtype: QuestionType,
+  content: any,
+  setContent: (c: any) => void,
+  lang: string
+) {
   switch (qtype) {
     case 'multiple_choice':
     case 'multi_select': {
@@ -379,39 +447,40 @@ function renderTypeEditor(qtype: QuestionType, content: any, setContent: (c: any
 
       return (
         <div className="space-y-2">
-          <label className="block text-xs font-semibold">Các phương án lựa chọn:</label>
+          <label className="block text-xs font-semibold">
+            {lang === 'vi' ? 'Các phương án lựa chọn:' : 'Answer Choices:'}
+          </label>
           {options.map((opt, idx) => (
             <div key={opt.id} className="flex items-center space-x-2">
-              <input
-                type={qtype === 'multiple_choice' ? 'radio' : 'checkbox'}
-                name="correct_choice"
-                checked={
-                  qtype === 'multiple_choice'
-                    ? content.correctAnswer === opt.id
-                    : (content.correctAnswers || []).includes(opt.id)
-                }
-                onChange={() => {
-                  if (qtype === 'multiple_choice') {
+              {qtype === 'multiple_choice' ? (
+                <MdRadio
+                  name="correct_choice"
+                  checked={content.correctAnswer === opt.id}
+                  onChange={() => {
                     setContent({ ...content, options, correctAnswer: opt.id });
-                  } else {
+                  }}
+                />
+              ) : (
+                <MdCheckbox
+                  checked={(content.correctAnswers || []).includes(opt.id)}
+                  onChange={() => {
                     const curr: string[] = content.correctAnswers || [];
                     const next = curr.includes(opt.id)
                       ? curr.filter((x) => x !== opt.id)
                       : [...curr, opt.id];
                     setContent({ ...content, options, correctAnswers: next });
-                  }
-                }}
-              />
-              <input
-                type="text"
-                placeholder={`Phương án ${idx + 1}`}
+                  }}
+                />
+              )}
+              <MdFilledTextField
+                placeholder={lang === 'vi' ? `Phương án ${idx + 1}` : `Choice ${idx + 1}`}
                 value={opt.text}
-                onChange={(e) => {
+                onInput={(e: any) => {
                   const newOpts = [...options];
                   newOpts[idx] = { ...opt, text: e.target.value };
                   setContent({ ...content, options: newOpts });
                 }}
-                className="flex-1 p-2 rounded-lg border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs font-medium"
+                style={{ flex: 1 }}
               />
             </div>
           ))}
@@ -422,24 +491,24 @@ function renderTypeEditor(qtype: QuestionType, content: any, setContent: (c: any
     case 'true_false': {
       return (
         <div className="flex items-center space-x-4">
-          <span className="text-xs font-semibold">Đáp án đúng:</span>
+          <span className="text-xs font-semibold">
+            {lang === 'vi' ? 'Đáp án đúng:' : 'Correct answer:'}
+          </span>
           <label className="flex items-center space-x-1.5 text-xs font-bold cursor-pointer">
-            <input
-              type="radio"
+            <MdRadio
               name="tf_correct"
               checked={content.correctAnswer === true}
               onChange={() => setContent({ ...content, correctAnswer: true })}
             />
-            <span>Đúng (True)</span>
+            <span>{lang === 'vi' ? 'Đúng (True)' : 'True'}</span>
           </label>
           <label className="flex items-center space-x-1.5 text-xs font-bold cursor-pointer">
-            <input
-              type="radio"
+            <MdRadio
               name="tf_correct"
               checked={content.correctAnswer === false}
               onChange={() => setContent({ ...content, correctAnswer: false })}
             />
-            <span>Sai (False)</span>
+            <span>{lang === 'vi' ? 'Sai (False)' : 'False'}</span>
           </label>
         </div>
       );
@@ -448,13 +517,16 @@ function renderTypeEditor(qtype: QuestionType, content: any, setContent: (c: any
     case 'fill_in_blanks': {
       return (
         <div className="space-y-2">
-          <label className="block text-xs font-semibold">
-            Nội dung câu có chỗ trống (Đánh dấu bằng {'{{đáp án đúng | đáp án đúng 2}}'}):
-          </label>
-          <textarea
+          <MdFilledTextField
+            type="textarea"
             rows={3}
+            label={
+              lang === 'vi'
+                ? 'Nội dung câu có chỗ trống (Đánh dấu bằng {{đáp án đúng | đáp án đúng 2}}):'
+                : 'Sentence with blanks (Mark with {{correct answer | alternative}}):'
+            }
             value={content.text || ''}
-            onChange={(e) => {
+            onInput={(e: any) => {
               const text = e.target.value;
               // Extract blanks
               const regex = /\{\{([^}]+)\}\}/g;
@@ -465,8 +537,12 @@ function renderTypeEditor(qtype: QuestionType, content: any, setContent: (c: any
               }
               setContent({ ...content, text, blanks });
             }}
-            placeholder="Ví dụ: Thủ đô của Việt Nam là {{Hà Nội | Ha Noi}}, có diện tích lớn."
-            className="w-full p-2.5 rounded-lg border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs font-medium"
+            placeholder={
+              lang === 'vi'
+                ? 'Ví dụ: Thủ đô của Việt Nam là {{Hà Nội | Ha Noi}}, có diện tích lớn.'
+                : 'e.g. The capital of Vietnam is {{Hà Nội | Hanoi}}.'
+            }
+            style={{ width: '100%' }}
           />
         </div>
       );
@@ -476,33 +552,42 @@ function renderTypeEditor(qtype: QuestionType, content: any, setContent: (c: any
       return (
         <div className="space-y-2">
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold mb-1">Số từ tối thiểu</label>
-              <input
-                type="number"
-                value={content.minWords || 10}
-                onChange={(e) => setContent({ ...content, minWords: parseInt(e.target.value) || 5 })}
-                className="w-full p-2 rounded-lg border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs font-bold"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold mb-1">Số từ tối đa</label>
-              <input
-                type="number"
-                value={content.maxWords || 150}
-                onChange={(e) => setContent({ ...content, maxWords: parseInt(e.target.value) || 200 })}
-                className="w-full p-2 rounded-lg border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs font-bold"
-              />
-            </div>
+            <MdFilledTextField
+              type="number"
+              label={lang === 'vi' ? 'Số từ tối thiểu' : 'Min words'}
+              value={String(content.minWords || 10)}
+              onInput={(e: any) =>
+                setContent({ ...content, minWords: parseInt(e.target.value) || 5 })
+              }
+              style={{ width: '100%' }}
+            />
+            <MdFilledTextField
+              type="number"
+              label={lang === 'vi' ? 'Số từ tối đa' : 'Max words'}
+              value={String(content.maxWords || 150)}
+              onInput={(e: any) =>
+                setContent({ ...content, maxWords: parseInt(e.target.value) || 200 })
+              }
+              style={{ width: '100%' }}
+            />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1">Đáp án mẫu / Tiêu chí AI Gemini chấm</label>
-            <textarea
+            <MdFilledTextField
+              type="textarea"
               rows={2}
+              label={
+                lang === 'vi'
+                  ? 'Đáp án mẫu / Tiêu chí AI Gemini chấm'
+                  : 'Sample Answer / AI Gemini Grading Rubric'
+              }
               value={content.sampleAnswer || ''}
-              onChange={(e) => setContent({ ...content, sampleAnswer: e.target.value })}
-              placeholder="Nhập dàn ý hoặc các ý chính để AI chấm điểm..."
-              className="w-full p-2 rounded-lg border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs font-medium"
+              onInput={(e: any) => setContent({ ...content, sampleAnswer: e.target.value })}
+              placeholder={
+                lang === 'vi'
+                  ? 'Nhập dàn ý hoặc các ý chính để AI chấm điểm...'
+                  : 'Enter key points or rubric criteria for Gemini AI evaluation...'
+              }
+              style={{ width: '100%' }}
             />
           </div>
         </div>
@@ -512,11 +597,12 @@ function renderTypeEditor(qtype: QuestionType, content: any, setContent: (c: any
     default:
       return (
         <div className="space-y-2">
-          <label className="block text-xs font-semibold">Cấu hình JSON chi tiết:</label>
-          <textarea
+          <MdFilledTextField
+            type="textarea"
             rows={4}
+            label={lang === 'vi' ? 'Cấu hình JSON chi tiết:' : 'Detailed JSON Configuration:'}
             value={typeof content === 'object' ? JSON.stringify(content, null, 2) : content}
-            onChange={(e) => {
+            onInput={(e: any) => {
               try {
                 setContent(JSON.parse(e.target.value));
               } catch {
@@ -524,7 +610,7 @@ function renderTypeEditor(qtype: QuestionType, content: any, setContent: (c: any
               }
             }}
             placeholder="{}"
-            className="w-full p-2 font-mono text-xs rounded-lg border border-[var(--app-border)] bg-[var(--app-card-bg)]"
+            style={{ width: '100%' }}
           />
         </div>
       );

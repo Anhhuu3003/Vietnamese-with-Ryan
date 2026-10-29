@@ -11,6 +11,7 @@ import {
 import QuestionRenderer from '@/components/quiz/QuestionRenderer';
 import FullPageLoader from '@/components/FullPageLoader';
 import StudentActivityLogin from '@/components/auth/StudentActivityLogin';
+import { MdFilledButton, MdOutlinedButton } from '@/components/md3';
 
 function QuizPageContent() {
   const searchParams = useSearchParams();
@@ -18,7 +19,7 @@ function QuizPageContent() {
   const activityId = searchParams.get('activityId');
   const courseWorkId = searchParams.get('courseWorkId');
 
-  const { authStatus, loadingAuth, showSnackbar } = useApp();
+  const { authStatus, loadingAuth, showSnackbar, lang, setLang, toggleTheme, isDark } = useApp();
 
   const [activity, setActivity] = useState<ClassQuizActivity | null>(null);
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
@@ -69,7 +70,7 @@ function QuizPageContent() {
 
       const res = await fetch(`/api/quiz/activities?${params.toString()}`);
       if (!res.ok) {
-        throw new Error('Không tìm thấy bài kiểm tra này.');
+        throw new Error(lang === 'vi' ? 'Không tìm thấy bài kiểm tra này.' : 'Quiz not found.');
       }
       const data = await res.json();
       setActivity(data.activity);
@@ -79,7 +80,7 @@ function QuizPageContent() {
         setTimeLeftSeconds(data.activity.time_limit_minutes * 60);
       }
     } catch (err: any) {
-      setError(err.message || 'Lỗi tải bài kiểm tra.');
+      setError(err.message || (lang === 'vi' ? 'Lỗi tải bài kiểm tra.' : 'Error loading quiz.'));
     } finally {
       setLoading(false);
     }
@@ -88,7 +89,7 @@ function QuizPageContent() {
   async function handleSubmitQuiz() {
     if (!activity) return;
     const studentEmail = authStatus.user?.email || 'student@vietnamesewithryan.com';
-    const studentName = authStatus.user?.name || 'Học sinh';
+    const studentName = authStatus.user?.name || (lang === 'vi' ? 'Học sinh' : 'Student');
 
     try {
       setSubmitting(true);
@@ -107,13 +108,19 @@ function QuizPageContent() {
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'Nộp bài thất bại.');
+        throw new Error(data.error || (lang === 'vi' ? 'Nộp bài thất bại.' : 'Failed to submit quiz.'));
       }
 
       setSubmittedResult(data);
-      showSnackbar('Đã nộp bài kiểm tra thành công!', 'success');
+      showSnackbar(
+        lang === 'vi' ? 'Đã nộp bài kiểm tra thành công!' : 'Quiz submitted successfully!',
+        'success'
+      );
     } catch (err: any) {
-      showSnackbar(`Lỗi nộp bài: ${err.message}`, 'error');
+      showSnackbar(
+        `${lang === 'vi' ? 'Lỗi nộp bài: ' : 'Error submitting quiz: '}${err.message}`,
+        'error'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -124,7 +131,7 @@ function QuizPageContent() {
     const returnUrl = `/quiz?classId=${classId || ''}&activityId=${activityId || ''}&courseWorkId=${courseWorkId || ''}`;
     return (
       <StudentActivityLogin
-        activityTitle="Bài kiểm tra (Quiz)"
+        activityTitle={lang === 'vi' ? 'Bài kiểm tra (Quiz)' : 'Quiz Assessment'}
         activityType="quiz"
         classId={classId}
         returnTo={returnUrl}
@@ -133,7 +140,11 @@ function QuizPageContent() {
   }
 
   if (loading || loadingAuth) {
-    return <FullPageLoader label="Đang tải bài kiểm tra..." />;
+    return (
+      <FullPageLoader
+        label={lang === 'vi' ? 'Đang tải bài kiểm tra...' : 'Loading quiz...'}
+      />
+    );
   }
 
   if (error || !activity) {
@@ -143,7 +154,7 @@ function QuizPageContent() {
           error
         </span>
         <h2 className="text-xl font-bold text-[var(--app-title)] mb-2">
-          {error || 'Bài kiểm tra không tồn tại'}
+          {error || (lang === 'vi' ? 'Bài kiểm tra không tồn tại' : 'Quiz does not exist')}
         </h2>
         <a
           href="https://classroom.google.com"
@@ -152,7 +163,7 @@ function QuizPageContent() {
           className="inline-flex items-center space-x-2 px-6 py-3 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-xs font-bold shadow-md hover:opacity-95 mt-4"
         >
           <span className="material-symbols-outlined text-base">arrow_back</span>
-          <span>Quay lại Google Classroom</span>
+          <span>{lang === 'vi' ? 'Quay lại Google Classroom' : 'Back to Google Classroom'}</span>
         </a>
       </div>
     );
@@ -190,7 +201,13 @@ function QuizPageContent() {
           </div>
 
           <h2 className="text-2xl sm:text-3xl font-extrabold text-[var(--app-title)]">
-            {isPassed ? 'Hoàn thành xuất sắc!' : 'Đã nộp bài kiểm tra'}
+            {isPassed
+              ? lang === 'vi'
+                ? 'Hoàn thành xuất sắc!'
+                : 'Great job!'
+              : lang === 'vi'
+              ? 'Đã nộp bài kiểm tra'
+              : 'Quiz Submitted'}
           </h2>
 
           <div className="flex flex-wrap items-center justify-center gap-6 py-4 border-y border-[var(--app-border)] max-w-md mx-auto">
@@ -199,7 +216,7 @@ function QuizPageContent() {
                 {submittedResult.score} / {submittedResult.total_points}
               </div>
               <div className="text-xs text-[var(--app-text-secondary)] font-semibold">
-                Điểm số
+                {lang === 'vi' ? 'Điểm số' : 'Score'}
               </div>
             </div>
             <div>
@@ -207,7 +224,7 @@ function QuizPageContent() {
                 {submittedResult.percentage}%
               </div>
               <div className="text-xs text-[var(--app-text-secondary)] font-semibold">
-                Tỷ lệ chính xác
+                {lang === 'vi' ? 'Tỷ lệ chính xác' : 'Accuracy'}
               </div>
             </div>
             {submittedResult.submission?.estimated_theta !== undefined && (
@@ -216,7 +233,7 @@ function QuizPageContent() {
                   {Number(submittedResult.submission.estimated_theta).toFixed(2)}
                 </div>
                 <div className="text-xs text-[var(--app-text-secondary)] font-semibold">
-                  Năng lực (EduCAT θ)
+                  {lang === 'vi' ? 'Năng lực (EduCAT θ)' : 'Proficiency (EduCAT θ)'}
                 </div>
               </div>
             )}
@@ -227,17 +244,21 @@ function QuizPageContent() {
               href="https://classroom.google.com"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center space-x-2 px-8 py-3.5 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-sm font-bold shadow-md hover:opacity-95 transition-all cursor-pointer"
+              className="no-underline"
             >
-              <span className="material-symbols-outlined text-lg">arrow_back</span>
-              <span>Quay lại Google Classroom</span>
+              <MdFilledButton>
+                <span className="material-symbols-outlined" slot="icon">arrow_back</span>
+                {lang === 'vi' ? 'Quay lại Google Classroom' : 'Back to Google Classroom'}
+              </MdFilledButton>
             </a>
           </div>
         </div>
 
         {/* Detailed Question Review */}
         <div className="space-y-4">
-          <h3 className="font-bold text-lg text-[var(--app-title)]">Chi tiết câu trả lời & Giải thích:</h3>
+          <h3 className="font-bold text-lg text-[var(--app-title)]">
+            {lang === 'vi' ? 'Chi tiết câu trả lời & Giải thích:' : 'Answer Details & Explanations:'}
+          </h3>
           {questions.map((q, idx) => {
             const qResult = submittedResult.results?.[q.id];
             return (
@@ -247,7 +268,7 @@ function QuizPageContent() {
               >
                 <div className="flex items-center justify-between pb-2 border-b border-[var(--app-border)]">
                   <span className="font-bold text-sm text-[var(--app-title)]">
-                    Câu hỏi {idx + 1} ({q.level})
+                    {lang === 'vi' ? `Câu hỏi ${idx + 1}` : `Question ${idx + 1}`} ({q.level})
                   </span>
                   <span
                     className={`px-3 py-1 rounded-full text-xs font-bold ${
@@ -256,7 +277,15 @@ function QuizPageContent() {
                         : 'bg-red-500/10 text-red-700 dark:text-red-300'
                     }`}
                   >
-                    {qResult?.isCorrect ? 'Đúng' : 'Chưa đúng'} ({qResult?.score ?? 0}đ)
+                    {qResult?.isCorrect
+                      ? lang === 'vi'
+                        ? 'Đúng'
+                        : 'Correct'
+                      : lang === 'vi'
+                      ? 'Chưa đúng'
+                      : 'Incorrect'}{' '}
+                    ({qResult?.score ?? 0}
+                    {lang === 'vi' ? 'đ' : ' pts'})
                   </span>
                 </div>
 
@@ -280,7 +309,7 @@ function QuizPageContent() {
   // Active Quiz View
   return (
     <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex flex-col space-y-6">
-      {/* Top Banner with Quiz Title & Prominent Back Button */}
+      {/* Top Banner with Quiz Title, Language Toggle & Back Button */}
       <div className="p-6 rounded-3xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-black text-[var(--app-title)]">
@@ -293,7 +322,45 @@ function QuizPageContent() {
           )}
         </div>
 
-        <div className="flex items-center space-x-4 self-end sm:self-auto">
+        <div className="flex items-center space-x-3 self-end sm:self-auto flex-wrap gap-y-2">
+          {/* Language Switcher */}
+          <div className="flex items-center rounded-full p-0.5 border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] text-xs">
+            <button
+              type="button"
+              onClick={() => setLang('vi')}
+              className={`px-2.5 py-1 rounded-full font-bold transition-all ${
+                lang === 'vi'
+                  ? 'bg-[var(--app-primary)] text-white dark:text-black shadow-2xs'
+                  : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)]'
+              }`}
+            >
+              VI
+            </button>
+            <button
+              type="button"
+              onClick={() => setLang('en')}
+              className={`px-2.5 py-1 rounded-full font-bold transition-all ${
+                lang === 'en'
+                  ? 'bg-[var(--app-primary)] text-white dark:text-black shadow-2xs'
+                  : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)]'
+              }`}
+            >
+              EN
+            </button>
+          </div>
+
+          {/* Theme Switcher */}
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="w-8 h-8 rounded-full border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] flex items-center justify-center text-[var(--app-text-primary)] hover:border-[var(--app-primary)] transition-all cursor-pointer"
+            title={isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
+          >
+            <span className="material-symbols-outlined text-sm">
+              {isDark ? 'light_mode' : 'dark_mode'}
+            </span>
+          </button>
+
           {timeLeftSeconds !== null && (
             <div className="flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--app-primary)] font-black text-sm border border-[var(--app-border)]">
               <span className="material-symbols-outlined text-base">timer</span>
@@ -308,10 +375,12 @@ function QuizPageContent() {
             href="https://classroom.google.com"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-full border border-[var(--app-border)] bg-[var(--app-card-bg)] text-[var(--app-text-primary)] hover:bg-[var(--md-sys-color-surface-container)] text-xs font-bold transition-all"
+            className="no-underline"
           >
-            <span className="material-symbols-outlined text-sm">arrow_back</span>
-            <span>Google Classroom</span>
+            <MdOutlinedButton>
+              <span className="material-symbols-outlined" slot="icon">arrow_back</span>
+              Google Classroom
+            </MdOutlinedButton>
           </a>
         </div>
       </div>
@@ -330,7 +399,7 @@ function QuizPageContent() {
                   : 'bg-[var(--app-card-bg)] border border-[var(--app-border)] text-[var(--app-text-primary)] hover:border-[var(--app-primary)]'
               }`}
             >
-              {p.title || `Phần ${idx + 1}`}
+              {p.title || (lang === 'vi' ? `Phần ${idx + 1}` : `Part ${idx + 1}`)}
             </button>
           ))}
         </div>
@@ -357,7 +426,7 @@ function QuizPageContent() {
           >
             <div className="flex items-center justify-between pb-3 border-b border-[var(--app-border)]">
               <span className="font-bold text-sm text-[var(--app-primary)]">
-                Câu {idx + 1}
+                {lang === 'vi' ? `Câu ${idx + 1}` : `Question ${idx + 1}`}
               </span>
               <span className="px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)] text-[11px] font-bold border border-[var(--app-border)]">
                 {q.level}
@@ -381,24 +450,25 @@ function QuizPageContent() {
       {/* Submit Action Bar */}
       <div className="p-6 rounded-3xl bg-[var(--app-card-bg)] border border-[var(--app-border)] flex items-center justify-between shadow-md">
         <span className="text-xs text-[var(--app-text-secondary)] font-semibold">
-          Đã trả lời: {Object.keys(answers).length} / {questions.length} câu hỏi
+          {lang === 'vi'
+            ? `Đã trả lời: ${Object.keys(answers).length} / ${questions.length} câu hỏi`
+            : `Answered: ${Object.keys(answers).length} / ${questions.length} questions`}
         </span>
 
-        <button
+        <MdFilledButton
           type="button"
           disabled={submitting}
           onClick={handleSubmitQuiz}
-          className="px-8 py-3 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-sm font-bold shadow-md hover:opacity-95 disabled:opacity-50 cursor-pointer transition-all flex items-center space-x-2"
         >
           {submitting ? (
-            <span>Đang nộp bài...</span>
+            <span>{lang === 'vi' ? 'Đang nộp bài...' : 'Submitting...'}</span>
           ) : (
             <>
-              <span>Nộp bài kiểm tra</span>
-              <span className="material-symbols-outlined text-base">send</span>
+              <span className="material-symbols-outlined" slot="icon">send</span>
+              <span>{lang === 'vi' ? 'Nộp bài kiểm tra' : 'Submit Quiz'}</span>
             </>
           )}
-        </button>
+        </MdFilledButton>
       </div>
     </div>
   );
@@ -406,7 +476,7 @@ function QuizPageContent() {
 
 export default function QuizPage() {
   return (
-    <Suspense fallback={<FullPageLoader label="Đang tải..." />}>
+    <Suspense fallback={<FullPageLoader label="Loading..." />}>
       <QuizPageContent />
     </Suspense>
   );

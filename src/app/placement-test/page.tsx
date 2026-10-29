@@ -1,18 +1,30 @@
 'use client';
 
-import React, { useState, Suspense } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import Script from 'next/script';
 import { useApp } from '@/context/AppContext';
 import { QuizQuestion, PlacementTestSession } from '@/lib/quiz-db';
 import { CEFRLevel } from '@/lib/cat-engine';
 import QuestionRenderer from '@/components/quiz/QuestionRenderer';
 import FullPageLoader from '@/components/FullPageLoader';
+import {
+  MdFilledButton,
+  MdOutlinedButton,
+  MdFilledTextField,
+} from '@/components/md3';
 
 const RECAPTCHA_SITE_KEY =
   process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY || '6LdivAUuAAAAAAAMGpjI_hUjO26USEgA1V_1ubc4';
 
 function PlacementTestContent() {
-  const { authStatus, loadingAuth, showSnackbar } = useApp();
+  const { authStatus, loadingAuth, showSnackbar, lang, setLang, toggleTheme, isDark } = useApp();
+
+  useEffect(() => {
+    document.title =
+      lang === 'vi'
+        ? 'Bài kiểm tra trình độ | Vietnamese with Ryan'
+        : 'Placement Test | Vietnamese with Ryan';
+  }, [lang]);
 
   // Test taker state (Zero login required, only name)
   const [studentNameInput, setStudentNameInput] = useState('');
@@ -63,7 +75,7 @@ function PlacementTestContent() {
 
   async function handleStartTest(e?: React.FormEvent) {
     if (e) e.preventDefault();
-    const resolvedName = studentNameInput.trim() || authStatus.user?.name || 'Học sinh';
+    const resolvedName = studentNameInput.trim() || authStatus.user?.name || (lang === 'vi' ? 'Học sinh' : 'Student');
 
     try {
       setStarting(true);
@@ -71,7 +83,9 @@ function PlacementTestContent() {
 
       if (!recaptcha_token && !authStatus.authenticated) {
         showSnackbar(
-          'Không thể tải mã bảo mật reCAPTCHA. Vui lòng tắt tiện ích chặn quảng cáo và thử lại.',
+          lang === 'vi'
+            ? 'Không thể tải mã bảo mật reCAPTCHA. Vui lòng tắt tiện ích chặn quảng cáo và thử lại.'
+            : 'Could not load reCAPTCHA security token. Please disable ad-blockers and try again.',
           'error'
         );
         setStarting(false);
@@ -92,7 +106,7 @@ function PlacementTestContent() {
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'Không thể khởi động bài kiểm tra xếp lớp.');
+        throw new Error(data.error || (lang === 'vi' ? 'Không thể khởi động bài kiểm tra xếp lớp.' : 'Unable to start placement test.'));
       }
 
       setSession(data.session);
@@ -101,7 +115,7 @@ function PlacementTestContent() {
       setLastGradeResult(null);
       setIsTestComplete(false);
     } catch (err: any) {
-      showSnackbar(`Lỗi: ${err.message}`, 'error');
+      showSnackbar(`${lang === 'vi' ? 'Lỗi: ' : 'Error: '}${err.message}`, 'error');
     } finally {
       setStarting(false);
     }
@@ -111,7 +125,12 @@ function PlacementTestContent() {
     if (!session || !currentQuestion) return;
 
     if (currentAnswer === null || currentAnswer === undefined || currentAnswer === '') {
-      showSnackbar('Vui lòng chọn hoặc nhập câu trả lời trước khi tiếp tục.', 'error');
+      showSnackbar(
+        lang === 'vi'
+          ? 'Vui lòng chọn hoặc nhập câu trả lời trước khi tiếp tục.'
+          : 'Please select or enter an answer before continuing.',
+        'error'
+      );
       return;
     }
 
@@ -130,7 +149,7 @@ function PlacementTestContent() {
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'Lỗi gửi câu trả lời.');
+        throw new Error(data.error || (lang === 'vi' ? 'Lỗi gửi câu trả lời.' : 'Error submitting answer.'));
       }
 
       setSession(data.session);
@@ -139,14 +158,19 @@ function PlacementTestContent() {
       if (data.isComplete) {
         setIsTestComplete(true);
         setFinalLevel(data.finalLevel || data.session?.estimated_level || 'B1');
-        showSnackbar('Đã hoàn thành bài kiểm tra xếp lớp thích ứng!', 'success');
+        showSnackbar(
+          lang === 'vi'
+            ? 'Đã hoàn thành bài kiểm tra xếp lớp thích ứng!'
+            : 'Adaptive placement test completed successfully!',
+          'success'
+        );
       } else {
         setCurrentQuestion(data.nextQuestion);
         setCurrentAnswer(null);
         setLastGradeResult(null);
       }
     } catch (err: any) {
-      showSnackbar(`Lỗi: ${err.message}`, 'error');
+      showSnackbar(`${lang === 'vi' ? 'Lỗi: ' : 'Error: '}${err.message}`, 'error');
     } finally {
       setAnswering(false);
     }
@@ -162,8 +186,48 @@ function PlacementTestContent() {
   }
 
   if (loadingAuth) {
-    return <FullPageLoader label="Đang tải..." />;
+    return <FullPageLoader label={lang === 'vi' ? 'Đang tải...' : 'Loading...'} />;
   }
+
+  const LanguageAndThemeControls = (
+    <div className="w-full flex items-center justify-end space-x-2 pb-2">
+      <div className="flex items-center space-x-1 px-1.5 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)]">
+        <button
+          type="button"
+          className={`text-xs font-bold px-2 py-0.5 rounded-full transition-colors cursor-pointer ${
+            lang === 'vi'
+              ? 'bg-[var(--app-primary)] text-white dark:text-black shadow-2xs'
+              : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text)]'
+          }`}
+          onClick={() => setLang('vi')}
+        >
+          VI
+        </button>
+        <button
+          type="button"
+          className={`text-xs font-bold px-2 py-0.5 rounded-full transition-colors cursor-pointer ${
+            lang === 'en'
+              ? 'bg-[var(--app-primary)] text-white dark:text-black shadow-2xs'
+              : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text)]'
+          }`}
+          onClick={() => setLang('en')}
+        >
+          EN
+        </button>
+      </div>
+
+      <button
+        type="button"
+        onClick={toggleTheme}
+        className="p-1.5 rounded-full hover:bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)] transition-colors cursor-pointer flex items-center justify-center"
+        title={lang === 'vi' ? 'Đổi giao diện Sáng / Tối' : 'Toggle Dark / Light mode'}
+      >
+        <span className="material-symbols-outlined text-base">
+          {isDark ? 'light_mode' : 'dark_mode'}
+        </span>
+      </button>
+    </div>
+  );
 
   // -------------------------------------------------------------
   // COMPLETED SCREEN: Certificate & CEFR scale meter (Full-page)
@@ -173,6 +237,7 @@ function PlacementTestContent() {
 
     return (
       <div className="min-h-screen w-full flex flex-col items-center justify-center max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        {LanguageAndThemeControls}
         <div className="w-full p-8 sm:p-12 rounded-3xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-xl text-center space-y-6">
           <div className="w-20 h-20 rounded-full mx-auto flex items-center justify-center text-4xl bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)]">
             <span className="material-symbols-outlined text-5xl">military_tech</span>
@@ -180,23 +245,24 @@ function PlacementTestContent() {
 
           <div>
             <h1 className="text-2xl sm:text-4xl font-extrabold text-[var(--app-title)]">
-              Chứng Nhận Trình Độ Tiếng Việt
+              {lang === 'vi' ? 'Chứng Nhận Trình Độ Tiếng Việt' : 'Certificate of Vietnamese Proficiency'}
             </h1>
             <p className="text-xs sm:text-sm text-[var(--app-text-secondary)] mt-2 font-medium">
-              Thí sinh: <strong>{session.student_name}</strong> • Chuẩn hóa theo EduCAT IRT & MFI
+              {lang === 'vi' ? 'Thí sinh: ' : 'Candidate: '}<strong>{session.student_name}</strong>
+              {lang === 'vi' ? ' • Chuẩn hóa theo EduCAT IRT & MFI' : ' • Standardized via EduCAT IRT & MFI'}
             </p>
           </div>
 
           {/* CEFR Level Badge */}
           <div className="inline-flex flex-col items-center justify-center p-6 rounded-3xl bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)] min-w-[220px]">
             <span className="text-xs font-bold text-[var(--app-text-secondary)] uppercase tracking-wider mb-1">
-              Khung Tham Chiếu Châu Âu (CEFR)
+              {lang === 'vi' ? 'Khung Tham Chiếu Châu Âu (CEFR)' : 'Common European Framework (CEFR)'}
             </span>
             <span className="text-5xl font-black px-6 py-2 rounded-2xl bg-[var(--app-primary)] text-white dark:text-black shadow-md">
               {evaluatedLevel}
             </span>
             <span className="text-xs font-semibold text-[var(--app-text-primary)] mt-3">
-              Chỉ số năng lực θ: <strong>{Number(session.current_theta).toFixed(2)}</strong>
+              {lang === 'vi' ? 'Chỉ số năng lực θ: ' : 'Ability Index θ: '}<strong>{Number(session.current_theta).toFixed(2)}</strong>
             </span>
           </div>
 
@@ -231,23 +297,23 @@ function PlacementTestContent() {
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 max-w-lg mx-auto pt-2 text-left">
             <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--app-border)]">
               <span className="text-[11px] text-[var(--app-text-secondary)] font-semibold block">
-                Số câu đã làm
+                {lang === 'vi' ? 'Số câu đã làm' : 'Questions Answered'}
               </span>
               <span className="text-lg font-black text-[var(--app-title)]">
-                {session.questions_administered?.length || 0} câu
+                {session.questions_administered?.length || 0} {lang === 'vi' ? 'câu' : 'questions'}
               </span>
             </div>
             <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--app-border)]">
               <span className="text-[11px] text-[var(--app-text-secondary)] font-semibold block">
-                Số câu đúng
+                {lang === 'vi' ? 'Số câu đúng' : 'Correct Answers'}
               </span>
               <span className="text-lg font-black text-[var(--app-primary)]">
-                {session.score} câu
+                {session.score} {lang === 'vi' ? 'câu' : 'correct'}
               </span>
             </div>
             <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--app-border)] col-span-2 sm:col-span-1">
               <span className="text-[11px] text-[var(--app-text-secondary)] font-semibold block">
-                Độ chuẩn xác EduCAT
+                {lang === 'vi' ? 'Độ chuẩn xác EduCAT' : 'EduCAT Precision'}
               </span>
               <span className="text-lg font-black text-[var(--app-title)]">
                 ≥ 95%
@@ -257,23 +323,21 @@ function PlacementTestContent() {
 
           {/* Actions: Clean standalone actions without Classroom or attempts */}
           <div className="flex flex-wrap items-center justify-center gap-4 pt-4">
-            <button
+            <MdFilledButton
               type="button"
               onClick={handleRestart}
-              className="inline-flex items-center space-x-2 px-8 py-3.5 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-sm font-bold shadow-md hover:opacity-95 cursor-pointer transition-all"
             >
-              <span className="material-symbols-outlined text-lg">refresh</span>
-              <span>Làm lại bài kiểm tra</span>
-            </button>
+              <span className="material-symbols-outlined" slot="icon">refresh</span>
+              {lang === 'vi' ? 'Làm lại bài kiểm tra' : 'Retake Placement Test'}
+            </MdFilledButton>
 
-            <button
+            <MdOutlinedButton
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center space-x-2 px-6 py-3.5 rounded-full border border-[var(--app-border)] bg-[var(--app-card-bg)] text-[var(--app-text-primary)] hover:border-[var(--app-primary)] text-xs font-bold transition-all cursor-pointer shadow-2xs"
             >
-              <span className="material-symbols-outlined text-base">print</span>
-              <span>In / Lưu kết quả</span>
-            </button>
+              <span className="material-symbols-outlined" slot="icon">print</span>
+              {lang === 'vi' ? 'In / Lưu kết quả' : 'Print / Save Results'}
+            </MdOutlinedButton>
           </div>
         </div>
       </div>
@@ -288,32 +352,33 @@ function PlacementTestContent() {
 
     return (
       <div className="min-h-screen w-full flex flex-col justify-center max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        {LanguageAndThemeControls}
         <div className="p-5 rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-xs flex items-center justify-between">
           <div className="flex items-center space-x-3">
             <span className="px-3 py-1 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-xs font-black">
-              Câu {questionIndex}
+              {lang === 'vi' ? `Câu ${questionIndex}` : `Question ${questionIndex}`}
             </span>
             <span className="text-xs font-bold text-[var(--app-text-secondary)]">
-              Thí sinh: <strong className="text-[var(--app-title)]">{session.student_name}</strong>
+              {lang === 'vi' ? 'Thí sinh: ' : 'Candidate: '}<strong className="text-[var(--app-title)]">{session.student_name}</strong>
             </span>
           </div>
 
           <div className="flex items-center space-x-3">
             <span className="px-3 py-1 rounded-full bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)] text-xs font-bold text-[var(--app-text-secondary)]">
-              Ước lượng: <strong className="text-[var(--app-primary)]">{session.estimated_level}</strong>
+              {lang === 'vi' ? 'Ước lượng: ' : 'Estimated: '}<strong className="text-[var(--app-primary)]">{session.estimated_level}</strong>
             </span>
             <button
               type="button"
               onClick={() => {
-                if (window.confirm('Bạn có chắc chắn muốn hủy lượt làm bài này để bắt đầu lại?')) {
+                if (window.confirm(lang === 'vi' ? 'Bạn có chắc chắn muốn hủy lượt làm bài này để bắt đầu lại?' : 'Are you sure you want to cancel this attempt and start over?')) {
                   handleRestart();
                 }
               }}
               className="text-xs font-bold text-[var(--app-text-secondary)] hover:text-[var(--app-primary)] flex items-center space-x-1 cursor-pointer"
-              title="Làm lại từ đầu"
+              title={lang === 'vi' ? 'Làm lại từ đầu' : 'Restart from beginning'}
             >
               <span className="material-symbols-outlined text-sm">restart_alt</span>
-              <span>Làm lại</span>
+              <span>{lang === 'vi' ? 'Làm lại' : 'Restart'}</span>
             </button>
           </div>
         </div>
@@ -321,7 +386,7 @@ function PlacementTestContent() {
         <div className="p-6 sm:p-8 rounded-3xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-md space-y-5">
           <div className="flex items-center justify-between pb-3 border-b border-[var(--app-border)]">
             <span className="font-bold text-sm text-[var(--app-title)]">
-              Nội dung câu hỏi
+              {lang === 'vi' ? 'Nội dung câu hỏi' : 'Question Content'}
             </span>
             <span className="px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)] text-[11px] font-bold border border-[var(--app-border)]">
               {currentQuestion.level}
@@ -342,21 +407,20 @@ function PlacementTestContent() {
         </div>
 
         <div className="flex justify-end">
-          <button
+          <MdFilledButton
             type="button"
             disabled={answering || currentAnswer === null || currentAnswer === undefined}
             onClick={handleSubmitAnswer}
-            className="px-8 py-3.5 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-sm font-bold shadow-md hover:opacity-95 disabled:opacity-50 cursor-pointer flex items-center space-x-2 transition-all"
           >
             {answering ? (
-              <span>Đang tính toán CAT...</span>
+              <span>{lang === 'vi' ? 'Đang tính toán CAT...' : 'Calculating CAT...'}</span>
             ) : (
               <>
-                <span>Tiếp tục câu tiếp theo</span>
-                <span className="material-symbols-outlined text-base">arrow_forward</span>
+                <span>{lang === 'vi' ? 'Tiếp tục câu tiếp theo' : 'Continue to next question'}</span>
+                <span className="material-symbols-outlined" slot="icon">arrow_forward</span>
               </>
             )}
-          </button>
+          </MdFilledButton>
         </div>
       </div>
     );
@@ -367,79 +431,44 @@ function PlacementTestContent() {
   // -------------------------------------------------------------
   return (
     <div className="min-h-screen w-full flex flex-col items-center justify-center max-w-xl mx-auto px-4 sm:px-6 lg:px-8 py-12 text-center space-y-6">
+      {LanguageAndThemeControls}
       <div className="w-20 h-20 rounded-3xl bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] flex items-center justify-center shadow-md">
         <span className="material-symbols-outlined text-5xl">quiz</span>
       </div>
 
-      <div>
-        <h1 className="text-3xl sm:text-4xl font-extrabold text-[var(--app-title)]">
-          Bài Kiểm Tra Xếp Lớp (Placement Test)
-        </h1>
-        <p className="text-xs sm:text-sm text-[var(--app-text-secondary)] mt-2 font-medium leading-relaxed">
-          Đánh giá năng lực tiếng Việt tự thích ứng thông minh (EduCAT IRT). Không cần đăng nhập tài
-          khoản, chỉ cần nhập Họ và Tên của bạn để bắt đầu.
-        </p>
-      </div>
+      <h1 className="text-3xl sm:text-4xl font-extrabold text-[var(--app-title)]">
+        {lang === 'vi' ? 'Bài kiểm tra trình độ' : 'Placement Test'}
+      </h1>
 
       {/* Name Input Form */}
       <form
         onSubmit={handleStartTest}
         className="w-full p-6 sm:p-8 rounded-3xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-md space-y-5 text-left"
       >
-        <div>
-          <label className="block text-xs font-bold text-[var(--app-text-primary)] mb-1.5">
-            Họ và tên của bạn *
-          </label>
-          <input
-            type="text"
-            required
-            autoFocus
-            value={studentNameInput}
-            onChange={(e) => setStudentNameInput(e.target.value)}
-            placeholder="Ví dụ: Nguyễn Văn An, John Smith..."
-            className="w-full p-3.5 rounded-xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] text-sm font-bold outline-none focus:border-[var(--app-primary)] transition-all"
-          />
-          <span className="text-[11px] text-[var(--app-text-secondary)] mt-1 block">
-            Tên này sẽ được in trên chứng chỉ kết quả CEFR sau khi hoàn thành.
-          </span>
-        </div>
+        <MdFilledTextField
+          label={lang === 'vi' ? 'Họ và tên của bạn *' : 'Your Full Name *'}
+          required
+          autoFocus
+          value={studentNameInput}
+          onInput={(e: any) => setStudentNameInput(e.target.value)}
+          placeholder={lang === 'vi' ? 'Ví dụ: Nguyễn Văn An, John Smith...' : 'e.g. John Smith, Nguyen Van An...'}
+          style={{ width: '100%' }}
+        />
 
-        <button
+        <MdFilledButton
           type="submit"
           disabled={starting || !studentNameInput.trim()}
-          className="w-full py-4 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-sm font-bold shadow-md hover:opacity-95 disabled:opacity-50 cursor-pointer flex items-center justify-center space-x-2 transition-all"
+          style={{ width: '100%' }}
         >
           {starting ? (
-            <span>Đang chuẩn bị câu hỏi thích ứng...</span>
+            <span>{lang === 'vi' ? 'Đang chuẩn bị câu hỏi thích ứng...' : 'Preparing adaptive test questions...'}</span>
           ) : (
             <>
-              <span>Bắt đầu làm bài kiểm tra</span>
-              <span className="material-symbols-outlined text-lg">play_arrow</span>
+              <span className="material-symbols-outlined" slot="icon">play_arrow</span>
+              <span>{lang === 'vi' ? 'Bắt đầu làm bài kiểm tra' : 'Start Placement Test'}</span>
             </>
           )}
-        </button>
-
-        <p className="text-[10px] text-[var(--app-text-secondary)] text-center leading-relaxed">
-          Được bảo vệ bởi Google reCAPTCHA v3 và tuân theo{' '}
-          <a
-            href="https://policies.google.com/privacy"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline hover:text-[var(--app-primary)]"
-          >
-            Chính sách bảo mật
-          </a>{' '}
-          và{' '}
-          <a
-            href="https://policies.google.com/terms"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline hover:text-[var(--app-primary)]"
-          >
-            Điều khoản dịch vụ
-          </a>
-          .
-        </p>
+        </MdFilledButton>
       </form>
     </div>
   );

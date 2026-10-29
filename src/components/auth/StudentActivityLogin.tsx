@@ -71,7 +71,11 @@ export default function StudentActivityLogin({
         <div className="space-y-3 pt-1">
           <div className="w-16 h-16 rounded-2xl bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center font-black text-2xl shadow-md mx-auto">
             <span className="material-symbols-outlined text-3xl">
-              {activityType === 'attendance' ? 'fact_check' : 'style'}
+              {activityType === 'attendance'
+                ? 'fact_check'
+                : activityType === 'quiz' || activityType === 'placement_test'
+                ? 'quiz'
+                : 'style'}
             </span>
           </div>
           <div>

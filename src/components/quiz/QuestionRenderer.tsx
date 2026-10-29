@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react';
 import { QuizQuestion } from '@/lib/quiz-db';
-import { MdFilledButton } from '@/components/md3';
+import { useApp } from '@/context/AppContext';
+import { MdFilledButton, MdFilledTextField } from '@/components/md3';
 
 interface QuestionRendererProps {
   question: QuizQuestion;
@@ -24,6 +25,7 @@ export default function QuestionRenderer({
   disabled = false,
   result,
 }: QuestionRendererProps) {
+  const { lang } = useApp();
   const content = question.content || {};
 
   return (
@@ -51,7 +53,7 @@ export default function QuestionRenderer({
 
       {/* Question Type Specific Renderer */}
       <div className="pt-2">
-        {renderQuestionBody(question, content, value, onChange, disabled)}
+        {renderQuestionBody(question, content, value, onChange, disabled, lang)}
       </div>
 
       {/* Feedback / Explanation display (if graded or review mode) */}
@@ -64,11 +66,23 @@ export default function QuestionRenderer({
           }`}
         >
           <div className="flex items-center space-x-2 font-bold text-sm">
-            <span className={`material-symbols-outlined text-lg ${result.isCorrect ? 'text-green-600 dark:text-green-400' : 'text-[var(--app-primary)]'}`}>
+            <span
+              className={`material-symbols-outlined text-lg ${
+                result.isCorrect ? 'text-green-600 dark:text-green-400' : 'text-[var(--app-primary)]'
+              }`}
+            >
               {result.isCorrect ? 'check_circle' : 'cancel'}
             </span>
             <span className="text-[var(--app-title)]">
-              {result.isCorrect ? 'Chính xác' : 'Chưa chính xác'} (Điểm: {result.score ?? 0})
+              {result.isCorrect
+                ? lang === 'vi'
+                  ? 'Chính xác'
+                  : 'Correct'
+                : lang === 'vi'
+                ? 'Chưa chính xác'
+                : 'Incorrect'}{' '}
+              ({lang === 'vi' ? 'Điểm: ' : 'Score: '}
+              {result.score ?? 0})
             </span>
           </div>
           {result.feedback && (
@@ -76,7 +90,8 @@ export default function QuestionRenderer({
           )}
           {result.explanation && (
             <p className="text-xs mt-1 text-[var(--app-text-secondary)]">
-              <strong>Giải thích:</strong> {result.explanation}
+              <strong>{lang === 'vi' ? 'Giải thích: ' : 'Explanation: '}</strong>
+              {result.explanation}
             </p>
           )}
         </div>
@@ -90,7 +105,8 @@ function renderQuestionBody(
   content: any,
   value: any,
   onChange: (val: any) => void,
-  disabled: boolean
+  disabled: boolean,
+  lang: string
 ) {
   switch (question.qtype) {
     case 'multiple_choice': {
@@ -144,7 +160,7 @@ function renderQuestionBody(
       return (
         <div className="space-y-2.5">
           <p className="text-xs text-[var(--app-text-secondary)] font-medium mb-1">
-            (Có thể chọn nhiều phương án)
+            {lang === 'vi' ? '(Có thể chọn nhiều phương án)' : '(Select all that apply)'}
           </p>
           {options.map((opt) => {
             const isSelected = selectedArr.includes(opt.id);
@@ -181,8 +197,8 @@ function renderQuestionBody(
       return (
         <div className="grid grid-cols-2 gap-4">
           {[
-            { val: true, label: 'Đúng (True)', icon: 'check_circle' },
-            { val: false, label: 'Sai (False)', icon: 'cancel' },
+            { val: true, label: lang === 'vi' ? 'Đúng (True)' : 'True', icon: 'check_circle' },
+            { val: false, label: lang === 'vi' ? 'Sai (False)' : 'False', icon: 'cancel' },
           ].map((item) => {
             const isSelected = value === item.val;
             return (
@@ -231,7 +247,11 @@ function renderQuestionBody(
                       [currentIdx]: e.target.value,
                     })
                   }
-                  placeholder={`[chỗ trống ${currentIdx + 1}]`}
+                  placeholder={
+                    lang === 'vi'
+                      ? `[chỗ trống ${currentIdx + 1}]`
+                      : `[blank ${currentIdx + 1}]`
+                  }
                   className="mx-1.5 px-3 py-1.5 rounded-lg border-2 border-[var(--app-primary)] bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-primary)] font-semibold text-sm outline-none focus:ring-2 focus:ring-[var(--app-primary)]/40 transition-all inline-block w-40 text-center"
                 />
               );
@@ -256,17 +276,24 @@ function renderQuestionBody(
               {content.prompt}
             </p>
           )}
-          <textarea
+          <MdFilledTextField
+            type="textarea"
             rows={5}
             disabled={disabled}
             value={textVal}
-            onChange={(e) => onChange(e.target.value)}
-            placeholder="Nhập câu trả lời tự luận của bạn tại đây..."
-            className="w-full p-4 rounded-xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-primary)] text-sm outline-none focus:border-[var(--app-primary)] focus:ring-2 focus:ring-[var(--app-primary)]/20 transition-all"
+            onInput={(e: any) => onChange(e.target.value)}
+            placeholder={
+              lang === 'vi'
+                ? 'Nhập câu trả lời tự luận của bạn tại đây...'
+                : 'Enter your open-ended response here...'
+            }
+            style={{ width: '100%' }}
           />
           <div className="flex items-center justify-between text-xs text-[var(--app-text-secondary)] font-semibold px-1">
             <span>
-              Giới hạn từ: {minWords} - {maxWords} từ
+              {lang === 'vi'
+                ? `Giới hạn từ: ${minWords} - ${maxWords} từ`
+                : `Word limit: ${minWords} - ${maxWords} words`}
             </span>
             <span
               className={
@@ -275,7 +302,7 @@ function renderQuestionBody(
                   : 'text-[var(--app-text-primary)]'
               }
             >
-              {wordCount} từ
+              {wordCount} {lang === 'vi' ? 'từ' : 'words'}
             </span>
           </div>
         </div>
@@ -292,7 +319,9 @@ function renderQuestionBody(
           <div className="p-5 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--app-border)] text-sm leading-relaxed whitespace-pre-wrap font-medium">
             <h4 className="font-bold text-base text-[var(--app-title)] mb-3 flex items-center space-x-2">
               <span className="material-symbols-outlined text-lg">article</span>
-              <span>Đoạn văn đọc hiểu (Reading Passage)</span>
+              <span>
+                {lang === 'vi' ? 'Đoạn văn đọc hiểu (Reading Passage)' : 'Reading Passage'}
+              </span>
             </h4>
             {content.passageText || content.text}
           </div>
@@ -305,14 +334,15 @@ function renderQuestionBody(
                 className="p-4 rounded-xl border border-[var(--app-border)] bg-[var(--app-card-bg)]"
               >
                 <div className="font-bold text-sm text-[var(--app-text-primary)] mb-3">
-                  Câu {cIdx + 1}: {child.title}
+                  {lang === 'vi' ? `Câu ${cIdx + 1}` : `Question ${cIdx + 1}`}: {child.title}
                 </div>
                 {renderQuestionBody(
                   child,
                   child.content,
                   currentAnswers[child.id],
                   (val) => onChange({ ...currentAnswers, [child.id]: val }),
-                  disabled
+                  disabled,
+                  lang
                 )}
               </div>
             ))}
@@ -324,12 +354,15 @@ function renderQuestionBody(
     case 'drag_and_drop': {
       const items: string[] = content.items || [];
       const slots: Record<string, string> = content.slots || {};
-      const currentMap: Record<string, string> = typeof value === 'object' && value !== null ? value : {};
+      const currentMap: Record<string, string> =
+        typeof value === 'object' && value !== null ? value : {};
 
       return (
         <div className="space-y-4">
           <p className="text-xs text-[var(--app-text-secondary)] font-medium">
-            Chọn các từ bên dưới và gắn vào chỗ trống tương ứng:
+            {lang === 'vi'
+              ? 'Chọn các từ bên dưới và gắn vào chỗ trống tương ứng:'
+              : 'Select words below and place into the corresponding slots:'}
           </p>
           <div className="flex flex-wrap gap-2 p-3 bg-[var(--md-sys-color-surface-container)] rounded-xl border border-[var(--app-border)]">
             {items.map((item, idx) => (
@@ -355,7 +388,9 @@ function renderQuestionBody(
                   onChange={(e) => onChange({ ...currentMap, [slotKey]: e.target.value })}
                   className="p-2.5 rounded-xl border border-[var(--app-border)] bg-[var(--app-card-bg)] text-[var(--app-text-primary)] text-sm outline-none focus:border-[var(--app-primary)] flex-1"
                 >
-                  <option value="">-- Chọn từ tương ứng --</option>
+                  <option value="">
+                    {lang === 'vi' ? '-- Chọn từ tương ứng --' : '-- Select corresponding word --'}
+                  </option>
                   {items.map((item, idx) => (
                     <option key={idx} value={item}>
                       {item}
@@ -385,7 +420,9 @@ function renderQuestionBody(
                 onChange={(e) => onChange({ ...currentMap, [key]: e.target.value })}
                 className="p-2.5 rounded-xl border border-[var(--app-border)] bg-[var(--app-card-bg)] text-[var(--app-text-primary)] text-sm outline-none focus:border-[var(--app-primary)] flex-1"
               >
-                <option value="">-- Chọn đáp án --</option>
+                <option value="">
+                  {lang === 'vi' ? '-- Chọn đáp án --' : '-- Select an answer --'}
+                </option>
                 {(data.options || []).map((opt, oIdx) => (
                   <option key={oIdx} value={opt}>
                     {opt}
@@ -406,7 +443,9 @@ function renderQuestionBody(
       return (
         <div className="space-y-4">
           <p className="text-xs text-[var(--app-text-secondary)] font-medium">
-            Chọn nhóm phù hợp cho từng mục:
+            {lang === 'vi'
+              ? 'Chọn nhóm phù hợp cho từng mục:'
+              : 'Select the appropriate group for each item:'}
           </p>
           <div className="space-y-2.5">
             {items.map((item) => (
@@ -423,7 +462,9 @@ function renderQuestionBody(
                   onChange={(e) => onChange({ ...currentMap, [item.id]: e.target.value })}
                   className="p-2 rounded-lg border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] text-xs font-semibold outline-none focus:border-[var(--app-primary)]"
                 >
-                  <option value="">-- Chọn nhóm --</option>
+                  <option value="">
+                    {lang === 'vi' ? '-- Chọn nhóm --' : '-- Select group --'}
+                  </option>
                   {categories.map((cat, cIdx) => (
                     <option key={cIdx} value={cat}>
                       {cat}
@@ -455,7 +496,9 @@ function renderQuestionBody(
       return (
         <div className="space-y-2">
           <p className="text-xs text-[var(--app-text-secondary)] font-medium mb-1">
-            Sử dụng nút mũi tên để sắp xếp lại các mục theo thứ tự chính xác:
+            {lang === 'vi'
+              ? 'Sử dụng nút mũi tên để sắp xếp lại các mục theo thứ tự chính xác:'
+              : 'Use arrow buttons to rearrange items into the correct order:'}
           </p>
           {order.map((item, idx) => (
             <div
@@ -500,7 +543,9 @@ function renderQuestionBody(
       return (
         <div className="space-y-3">
           <p className="text-xs text-[var(--app-text-secondary)] font-medium">
-            Nối các cặp ở cột trái với đáp án tương ứng ở cột phải:
+            {lang === 'vi'
+              ? 'Nối các cặp ở cột trái với đáp án tương ứng ở cột phải:'
+              : 'Match items on the left with corresponding options on the right:'}
           </p>
           {pairs.map((pair, pIdx) => (
             <div
@@ -516,7 +561,9 @@ function renderQuestionBody(
                 onChange={(e) => onChange({ ...currentMap, [pair.left]: e.target.value })}
                 className="p-2 rounded-lg border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] text-xs font-semibold outline-none focus:border-[var(--app-primary)]"
               >
-                <option value="">-- Chọn đáp án nối --</option>
+                <option value="">
+                  {lang === 'vi' ? '-- Chọn đáp án nối --' : '-- Select match --'}
+                </option>
                 {rightOptions.map((opt, oIdx) => (
                   <option key={oIdx} value={opt}>
                     {opt}
@@ -545,7 +592,9 @@ function renderQuestionBody(
       return (
         <div className="p-5 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] leading-loose">
           <p className="text-xs text-[var(--app-text-secondary)] font-medium mb-3">
-            Nhấn vào các từ/câu để tô sáng (chọn đáp án):
+            {lang === 'vi'
+              ? 'Nhấn vào các từ/câu để tô sáng (chọn đáp án):'
+              : 'Click words/phrases to highlight (select answers):'}
           </p>
           <div className="flex flex-wrap gap-1.5">
             {tokens.map((token, idx) => {
@@ -582,7 +631,9 @@ function renderQuestionBody(
           <table className="w-full text-sm text-left">
             <thead className="bg-[var(--md-sys-color-surface-container)] border-b border-[var(--app-border)]">
               <tr>
-                <th className="p-3 font-bold text-[var(--app-text-primary)]">Mục</th>
+                <th className="p-3 font-bold text-[var(--app-text-primary)]">
+                  {lang === 'vi' ? 'Mục' : 'Item'}
+                </th>
                 {columns.map((col, cIdx) => (
                   <th
                     key={cIdx}
@@ -630,7 +681,9 @@ function renderQuestionBody(
       return (
         <div className="space-y-4">
           <p className="text-xs text-[var(--app-text-secondary)] font-medium">
-            Chọn nhãn chính xác cho từng vị trí được đánh dấu trên hình ảnh:
+            {lang === 'vi'
+              ? 'Chọn nhãn chính xác cho từng vị trí được đánh dấu trên hình ảnh:'
+              : 'Select the correct label for each marked position on the image:'}
           </p>
           <div className="space-y-2.5">
             {pins.map((pin) => (
@@ -643,7 +696,7 @@ function renderQuestionBody(
                     {pin.id}
                   </span>
                   <span className="text-xs text-[var(--app-text-secondary)] font-medium">
-                    (Vị trí {pin.id})
+                    {lang === 'vi' ? `(Vị trí ${pin.id})` : `(Position ${pin.id})`}
                   </span>
                 </div>
                 <select
@@ -652,7 +705,9 @@ function renderQuestionBody(
                   onChange={(e) => onChange({ ...currentPins, [pin.id]: e.target.value })}
                   className="p-2 rounded-lg border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] text-xs font-semibold outline-none focus:border-[var(--app-primary)]"
                 >
-                  <option value="">-- Chọn nhãn --</option>
+                  <option value="">
+                    {lang === 'vi' ? '-- Chọn nhãn --' : '-- Select label --'}
+                  </option>
                   {availableLabels.map((lbl, lIdx) => (
                     <option key={lIdx} value={lbl}>
                       {lbl}
@@ -682,7 +737,9 @@ function renderQuestionBody(
       return (
         <div className="space-y-3">
           <p className="text-xs text-[var(--app-text-secondary)] font-medium">
-            Chọn điểm nóng / khu vực chính xác:
+            {lang === 'vi'
+              ? 'Chọn điểm nóng / khu vực chính xác:'
+              : 'Select the correct hotspot / region:'}
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {hotspots.map((hs) => {
@@ -702,7 +759,7 @@ function renderQuestionBody(
                   <span className="material-symbols-outlined text-sm">
                     {isSelected ? 'check_circle' : 'adjust'}
                   </span>
-                  <span>{hs.name || `Khu vực ${hs.id}`}</span>
+                  <span>{hs.name || (lang === 'vi' ? `Khu vực ${hs.id}` : `Region ${hs.id}`)}</span>
                 </button>
               );
             })}

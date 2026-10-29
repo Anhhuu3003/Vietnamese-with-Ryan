@@ -7,9 +7,17 @@ import { PlacementTestSession } from '@/lib/quiz-db';
 import AttemptDetailModal from '@/components/quiz/AttemptDetailModal';
 import FullPageLoader from '@/components/FullPageLoader';
 import { formatDateTime } from '@/lib/date-format';
+import {
+  MdFilledButton,
+  MdOutlinedButton,
+  MdIconButton,
+  MdFilledTextField,
+  MdFilledSelect,
+  MdSelectOption,
+} from '@/components/md3';
 
 export default function PlacementTestAttemptsPage() {
-  const { authStatus, loadingAuth, showSnackbar, t } = useApp();
+  const { authStatus, loadingAuth, showSnackbar, t, lang } = useApp();
 
   const [attempts, setAttempts] = useState<PlacementTestSession[]>([]);
   const [loadingAttempts, setLoadingAttempts] = useState(true);
@@ -46,12 +54,20 @@ export default function PlacementTestAttemptsPage() {
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
     const link = `${origin}/placement-test`;
     navigator.clipboard.writeText(link);
-    showSnackbar('Đã sao chép link làm bài kiểm tra cho học sinh (/placement-test)!', 'success');
+    showSnackbar(
+      lang === 'vi'
+        ? 'Đã sao chép link làm bài kiểm tra cho học sinh (/placement-test)!'
+        : 'Copied test link for students (/placement-test)!',
+      'success'
+    );
   }
 
   async function handleDeleteAttempt(id: string, studentName?: string | null) {
+    const defaultStudent = lang === 'vi' ? 'Học sinh' : 'Student';
     const confirmed = window.confirm(
-      `Bạn có chắc chắn muốn xóa lượt làm bài của "${studentName || 'Học sinh'}" không? Hành động này không thể hoàn tác.`
+      lang === 'vi'
+        ? `Bạn có chắc chắn muốn xóa lượt làm bài của "${studentName || defaultStudent}" không? Hành động này không thể hoàn tác.`
+        : `Are you sure you want to delete the attempt for "${studentName || defaultStudent}"? This action cannot be undone.`
     );
     if (!confirmed) return;
 
@@ -68,19 +84,29 @@ export default function PlacementTestAttemptsPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'Xóa bài làm thất bại');
+        throw new Error(data.error || (lang === 'vi' ? 'Xóa bài làm thất bại' : 'Failed to delete attempt'));
       }
-      showSnackbar('Đã xóa lượt làm bài thành công!', 'success');
+      showSnackbar(
+        lang === 'vi' ? 'Đã xóa lượt làm bài thành công!' : 'Deleted attempt successfully!',
+        'success'
+      );
     } catch (err: any) {
       console.error('Error deleting attempt:', err);
       // Rollback on error
       setAttempts(previousAttempts);
-      showSnackbar(`Lỗi khi xóa lượt làm bài: ${err.message}`, 'error');
+      showSnackbar(
+        `${lang === 'vi' ? 'Lỗi khi xóa lượt làm bài: ' : 'Error deleting attempt: '}${err.message}`,
+        'error'
+      );
     }
   }
 
-  if (loadingAuth) {
-    return <FullPageLoader label="Đang tải dữ liệu..." />;
+  if (loadingAuth || loadingAttempts) {
+    return (
+      <FullPageLoader
+        label={lang === 'vi' ? 'Đang tải danh sách bài làm...' : 'Loading test attempts...'}
+      />
+    );
   }
 
   return (
@@ -92,31 +118,35 @@ export default function PlacementTestAttemptsPage() {
             <span className="material-symbols-outlined text-3xl text-[var(--app-primary)]">
               quiz
             </span>
-            <span>{t.menuPlacementTest} - Danh sách bài làm (Attempts)</span>
+            <span>
+              {t.menuPlacementTest} - {lang === 'vi' ? 'Danh sách bài làm (Attempts)' : 'Test Attempts'}
+            </span>
           </h1>
           <p className="text-xs sm:text-sm text-[var(--app-text-secondary)] mt-1 font-medium">
-            Theo dõi kết quả đánh giá năng lực EduCAT IRT của toàn bộ học sinh
+            {lang === 'vi'
+              ? 'Theo dõi kết quả đánh giá năng lực EduCAT IRT của toàn bộ học sinh'
+              : 'Track EduCAT IRT adaptive proficiency assessment results for all students'}
           </p>
         </div>
 
         <div className="flex items-center space-x-3">
-          <button
+          <MdOutlinedButton
             onClick={handleCopyTakerLink}
-            className="px-4 py-2.5 rounded-full border border-[var(--app-border)] bg-[var(--app-card-bg)] text-[var(--app-text-primary)] hover:border-[var(--app-primary)] text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 shadow-2xs"
-            title="Sao chép đường dẫn làm bài cho học sinh (/placement-test)"
+            title={
+              lang === 'vi'
+                ? 'Sao chép đường dẫn làm bài cho học sinh (/placement-test)'
+                : 'Copy test link for students (/placement-test)'
+            }
           >
-            <span className="material-symbols-outlined text-base text-[var(--app-primary)]">
-              link
-            </span>
-            <span>Sao chép link làm bài</span>
-          </button>
+            <span className="material-symbols-outlined" slot="icon">link</span>
+            {lang === 'vi' ? 'Sao chép link làm bài' : 'Copy test link'}
+          </MdOutlinedButton>
 
-          <Link
-            href="/placement-test"
-            className="px-5 py-2.5 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-xs font-bold shadow-sm hover:opacity-95 cursor-pointer flex items-center space-x-1.5 transition-all no-underline"
-          >
-            <span className="material-symbols-outlined text-base">play_arrow</span>
-            <span>Làm bài test</span>
+          <Link href="/placement-test" className="no-underline">
+            <MdFilledButton>
+              <span className="material-symbols-outlined" slot="icon">play_arrow</span>
+              {lang === 'vi' ? 'Làm bài test' : 'Take test'}
+            </MdFilledButton>
           </Link>
         </div>
       </div>
@@ -124,54 +154,65 @@ export default function PlacementTestAttemptsPage() {
       {/* Filter and Search Bar */}
       <div className="p-4 rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] flex flex-wrap items-center gap-3 mb-6 shadow-2xs">
         <div className="flex-1 min-w-[220px]">
-          <input
-            type="text"
+          <MdFilledTextField
+            label={lang === 'vi' ? 'Tìm kiếm theo tên học sinh...' : 'Search by student name...'}
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm kiếm theo tên học sinh..."
-            className="w-full px-3.5 py-2 rounded-xl border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container)] text-xs font-semibold outline-none focus:border-[var(--app-primary)]"
+            onInput={(e: any) => setSearchQuery(e.target.value)}
+            style={{ width: '100%' }}
           />
         </div>
 
-        <select
-          value={filterLevel}
-          onChange={(e) => setFilterLevel(e.target.value)}
-          className="px-3.5 py-2 rounded-xl border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs font-bold"
-        >
-          <option value="ALL">Mọi trình độ (A1 - C2)</option>
-          {['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((lvl) => (
-            <option key={lvl} value={lvl}>
-              Bậc {lvl}
-            </option>
-          ))}
-        </select>
+        <div className="min-w-[170px]">
+          <MdFilledSelect
+            label={lang === 'vi' ? 'Trình độ' : 'Level'}
+            value={filterLevel}
+            onChange={(e: any) => setFilterLevel(e.target.value)}
+            style={{ width: '100%' }}
+          >
+            <MdSelectOption value="ALL">
+              <div slot="headline">{lang === 'vi' ? 'Mọi trình độ (A1 - C2)' : 'All levels (A1 - C2)'}</div>
+            </MdSelectOption>
+            {['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((lvl) => (
+              <MdSelectOption key={lvl} value={lvl}>
+                <div slot="headline">{lang === 'vi' ? `Bậc ${lvl}` : `Level ${lvl}`}</div>
+              </MdSelectOption>
+            ))}
+          </MdFilledSelect>
+        </div>
 
-        <select
-          value={filterStatus}
-          onChange={(e) => setFilterStatus(e.target.value)}
-          className="px-3.5 py-2 rounded-xl border border-[var(--app-border)] bg-[var(--app-card-bg)] text-xs font-bold"
-        >
-          <option value="ALL">Mọi trạng thái</option>
-          <option value="completed">Đã hoàn thành</option>
-          <option value="in_progress">Đang làm bài</option>
-        </select>
+        <div className="min-w-[170px]">
+          <MdFilledSelect
+            label={lang === 'vi' ? 'Trạng thái' : 'Status'}
+            value={filterStatus}
+            onChange={(e: any) => setFilterStatus(e.target.value)}
+            style={{ width: '100%' }}
+          >
+            <MdSelectOption value="ALL">
+              <div slot="headline">{lang === 'vi' ? 'Mọi trạng thái' : 'All statuses'}</div>
+            </MdSelectOption>
+            <MdSelectOption value="completed">
+              <div slot="headline">{lang === 'vi' ? 'Đã hoàn thành' : 'Completed'}</div>
+            </MdSelectOption>
+            <MdSelectOption value="in_progress">
+              <div slot="headline">{lang === 'vi' ? 'Đang làm bài' : 'In progress'}</div>
+            </MdSelectOption>
+          </MdFilledSelect>
+        </div>
       </div>
 
       {/* Attempts Table / Cards */}
-      {loadingAttempts ? (
-        <div className="p-12 text-center text-xs font-bold text-[var(--app-text-secondary)]">
-          Đang tải danh sách bài làm...
-        </div>
-      ) : attempts.length === 0 ? (
+      {attempts.length === 0 ? (
         <div className="p-12 text-center rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] space-y-3">
           <span className="material-symbols-outlined text-5xl text-[var(--app-primary)]">
             assignment_late
           </span>
           <p className="text-sm font-bold text-[var(--app-text-primary)]">
-            Chưa có lượt làm bài nào phù hợp.
+            {lang === 'vi' ? 'Chưa có lượt làm bài nào phù hợp.' : 'No matching test attempts found.'}
           </p>
           <p className="text-xs text-[var(--app-text-secondary)]">
-            Chia sẻ link `/placement-test` cho học sinh hoặc nhấn "Làm bài test" để tạo lượt kiểm tra mới.
+            {lang === 'vi'
+              ? 'Chia sẻ link `/placement-test` cho học sinh hoặc nhấn "Làm bài test" để tạo lượt kiểm tra mới.'
+              : 'Share the `/placement-test` link with students or click "Take test" to start a new assessment.'}
           </p>
         </div>
       ) : (
@@ -180,13 +221,27 @@ export default function PlacementTestAttemptsPage() {
             <table className="w-full text-left text-xs">
               <thead className="bg-[var(--md-sys-color-surface-container)] border-b border-[var(--app-border)]">
                 <tr>
-                  <th className="p-4 font-bold text-[var(--app-text-primary)]">Học sinh</th>
-                  <th className="p-4 font-bold text-[var(--app-text-primary)]">Trình độ CEFR</th>
-                  <th className="p-4 font-bold text-[var(--app-text-primary)]">Năng lực (θ)</th>
-                  <th className="p-4 font-bold text-[var(--app-text-primary)]">Số câu đúng</th>
-                  <th className="p-4 font-bold text-[var(--app-text-primary)]">Thời gian</th>
-                  <th className="p-4 font-bold text-[var(--app-text-primary)]">Trạng thái</th>
-                  <th className="p-4 text-right font-bold text-[var(--app-text-primary)]">Hành động</th>
+                  <th className="p-4 font-bold text-[var(--app-text-primary)]">
+                    {lang === 'vi' ? 'Học sinh' : 'Student'}
+                  </th>
+                  <th className="p-4 font-bold text-[var(--app-text-primary)]">
+                    {lang === 'vi' ? 'Trình độ CEFR' : 'CEFR Level'}
+                  </th>
+                  <th className="p-4 font-bold text-[var(--app-text-primary)]">
+                    {lang === 'vi' ? 'Năng lực (θ)' : 'Ability (θ)'}
+                  </th>
+                  <th className="p-4 font-bold text-[var(--app-text-primary)]">
+                    {lang === 'vi' ? 'Số câu đúng' : 'Score'}
+                  </th>
+                  <th className="p-4 font-bold text-[var(--app-text-primary)]">
+                    {lang === 'vi' ? 'Thời gian' : 'Date'}
+                  </th>
+                  <th className="p-4 font-bold text-[var(--app-text-primary)]">
+                    {lang === 'vi' ? 'Trạng thái' : 'Status'}
+                  </th>
+                  <th className="p-4 text-right font-bold text-[var(--app-text-primary)]">
+                    {lang === 'vi' ? 'Hành động' : 'Actions'}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--app-border)]">
@@ -199,10 +254,10 @@ export default function PlacementTestAttemptsPage() {
                     >
                       <td className="p-4">
                         <div className="font-bold text-[var(--app-title)]">
-                          {att.student_name || 'Học sinh'}
+                          {att.student_name || (lang === 'vi' ? 'Học sinh' : 'Student')}
                         </div>
                         <div className="text-[11px] text-[var(--app-text-secondary)] truncate max-w-[200px]">
-                          {att.student_email || 'Khách vãng lai'}
+                          {att.student_email || (lang === 'vi' ? 'Khách vãng lai' : 'Guest student')}
                         </div>
                       </td>
 
@@ -218,7 +273,7 @@ export default function PlacementTestAttemptsPage() {
 
                       <td className="p-4 font-semibold text-[var(--app-text-primary)]">
                         <strong className="text-[var(--app-title)]">{att.score}</strong> /{' '}
-                        {att.questions_administered?.length || 0} câu
+                        {att.questions_administered?.length || 0} {lang === 'vi' ? 'câu' : 'questions'}
                       </td>
 
                       <td className="p-4 text-[var(--app-text-secondary)] font-medium">
@@ -233,27 +288,31 @@ export default function PlacementTestAttemptsPage() {
                               : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
                           }`}
                         >
-                          {isDone ? 'Hoàn thành' : 'Đang làm'}
+                          {isDone
+                            ? lang === 'vi'
+                              ? 'Hoàn thành'
+                              : 'Completed'
+                            : lang === 'vi'
+                            ? 'Đang làm'
+                            : 'In progress'}
                         </span>
                       </td>
 
                       <td className="p-4 text-right">
-                        <div className="flex items-center justify-end space-x-2">
-                          <button
-                            type="button"
+                        <div className="flex items-center justify-end space-x-1">
+                          <MdOutlinedButton
                             onClick={() => setSelectedAttempt(att)}
-                            className="px-3 py-1.5 rounded-full border border-[var(--app-border)] hover:border-[var(--app-primary)] text-[var(--app-primary)] font-bold text-xs cursor-pointer transition-all"
                           >
-                            Chi tiết
-                          </button>
-                          <button
-                            type="button"
+                            {lang === 'vi' ? 'Chi tiết' : 'Details'}
+                          </MdOutlinedButton>
+                          <MdIconButton
                             onClick={() => handleDeleteAttempt(att.id, att.student_name)}
-                            className="p-1.5 rounded-full border border-red-500/20 text-[var(--app-primary)] hover:bg-red-500/10 cursor-pointer transition-all flex items-center justify-center"
-                            title="Xóa lượt làm bài này"
+                            title={lang === 'vi' ? 'Xóa lượt làm bài này' : 'Delete this attempt'}
                           >
-                            <span className="material-symbols-outlined text-base">delete</span>
-                          </button>
+                            <span className="material-symbols-outlined text-base text-[var(--app-primary)]">
+                              delete
+                            </span>
+                          </MdIconButton>
                         </div>
                       </td>
                     </tr>
