@@ -13,7 +13,6 @@ export default function BottomNav() {
   const isTemplatesActive = pathname.startsWith('/template-classes');
   const isPlacementTestActive = pathname.startsWith('/placement-test');
   const isAdminActive = pathname.startsWith('/admin');
-  const isProfileActive = pathname.startsWith('/profile');
   const isSettingsActive = pathname.startsWith('/settings');
 
   // Do not render bottom nav when unauthenticated
@@ -136,33 +135,6 @@ export default function BottomNav() {
             </span>
           </Link>
         )}
-
-        {/* Profile Item */}
-        <Link
-          href="/profile"
-          className="flex flex-col items-center justify-center flex-1 py-1 text-inherit no-underline group select-none"
-        >
-          <div
-            className={`w-16 h-8 rounded-full transition-all flex items-center justify-center ${
-              isProfileActive
-                ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)]'
-                : 'text-[var(--app-text-secondary)] group-hover:text-[var(--app-text)]'
-            }`}
-          >
-            <span className="material-symbols-outlined text-2xl leading-none">
-              account_circle
-            </span>
-          </div>
-          <span
-            className={`text-xs tracking-tight mt-1 leading-tight transition-colors ${
-              isProfileActive
-                ? 'font-bold text-[var(--app-primary)]'
-                : 'font-medium text-[var(--app-text-secondary)] opacity-80'
-            }`}
-          >
-            {t.menuProfile}
-          </span>
-        </Link>
 
         {/* Settings Item */}
         <Link

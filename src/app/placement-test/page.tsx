@@ -33,39 +33,39 @@ const STAR_LEVEL_INFO: Record<
   }
 > = {
   1: {
+    level: 'Pre A1',
+    titleVi: 'Pre A1 - Tiền Bậc 1',
+    titleEn: 'Pre A1 - Absolute Beginner',
+    descVi: 'Chưa từng học tiếng Việt hoặc chỉ mới bắt đầu làm quen với bảng chữ cái.',
+    descEn: 'Have never studied Vietnamese or just getting started with the alphabet.',
+  },
+  2: {
     level: 'A1',
     titleVi: 'A1 - Mới bắt đầu',
     titleEn: 'A1 - Beginner',
-    descVi: 'Chưa biết hoặc chỉ mới biết một vài từ vựng, câu chào hỏi đơn giản.',
-    descEn: 'Know very basic greetings and simple everyday words.',
+    descVi: 'Biết một vài từ vựng cơ bản và câu chào hỏi, giới thiệu bản thân đơn giản.',
+    descEn: 'Know basic greetings, personal introductions, and everyday simple words.',
   },
-  2: {
+  3: {
     level: 'A2',
     titleVi: 'A2 - Sơ cấp',
     titleEn: 'A2 - Elementary',
     descVi: 'Giao tiếp được những câu ngắn trong mua sắm, gia đình, tình huống quen thuộc.',
     descEn: 'Can communicate in routine, familiar daily situations and simple sentences.',
   },
-  3: {
+  4: {
     level: 'B1',
     titleVi: 'B1 - Trung cấp',
     titleEn: 'B1 - Intermediate',
     descVi: 'Hiểu được ý chính, có thể tự diễn đạt suy nghĩ, sở thích và trải nghiệm.',
     descEn: 'Can understand main ideas and express opinions, travel topics and experiences.',
   },
-  4: {
+  5: {
     level: 'B2',
     titleVi: 'B2 - Trung cao cấp',
     titleEn: 'B2 - Upper-Intermediate',
     descVi: 'Giao tiếp tự tin, trôi chảy; hiểu văn bản phức tạp và thảo luận chuyên đề.',
     descEn: 'Can interact fluently and understand complex or technical discussions.',
-  },
-  5: {
-    level: 'C1',
-    titleVi: 'C1 - Cao cấp',
-    titleEn: 'C1 - Advanced',
-    descVi: 'Sử dụng tiếng Việt thành thạo, linh hoạt trong học thuật và đời sống.',
-    descEn: 'Can use Vietnamese fluently and flexibly for academic and professional purposes.',
   },
 };
 
@@ -83,6 +83,12 @@ function PlacementTestContent() {
   const [studentNameInput, setStudentNameInput] = useState('');
   const [selfRating, setSelfRating] = useState<number>(1);
   const [hoverRating, setHoverRating] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (authStatus.user?.name && !studentNameInput) {
+      setStudentNameInput(authStatus.user.name);
+    }
+  }, [authStatus.user?.name]);
   const [session, setSession] = useState<PlacementTestSession | null>(null);
   const [prevConfidence, setPrevConfidence] = useState<number>(0);
   const [currentQuestion, setCurrentQuestion] = useState<QuizQuestion | null>(null);

@@ -252,7 +252,7 @@ export default function QuestionEditorModal({
               }}
               style={{ width: '100%' }}
             >
-              {(['Pre A1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as CEFRLevel[]).map((lvl) => (
+              {(['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as CEFRLevel[]).map((lvl) => (
                 <MdSelectOption key={lvl} value={lvl}>
                   <div slot="headline">{lvl}</div>
                 </MdSelectOption>

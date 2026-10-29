@@ -186,7 +186,7 @@ export default function QuestionBankPage() {
       const samples: Array<Partial<QuizQuestion>> = [
         {
           title: 'Từ nào sau đây dùng để chào một người bạn khi gặp mặt?',
-          level: 'Pre A1',
+          level: 'A1',
           qtype: 'multiple_choice',
           content: {
             layout: 'vertical',
@@ -201,7 +201,7 @@ export default function QuestionBankPage() {
             correctAnswer: '1',
           },
           cat_a: 1.0,
-          cat_b: -3.0,
+          cat_b: -2.0,
           cat_c: 0.25,
           explanation: '"Xin chào" là từ chào hỏi cơ bản nhất trong tiếng Việt.',
         },
@@ -494,7 +494,7 @@ export default function QuestionBankPage() {
                 <MdSelectOption value="ALL">
                   <div slot="headline">{lang === 'vi' ? 'Tất cả cấp độ' : 'All levels'}</div>
                 </MdSelectOption>
-                {['Pre A1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((lvl) => (
+                {['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((lvl) => (
                   <MdSelectOption key={lvl} value={lvl}><div slot="headline">{lvl}</div></MdSelectOption>
                 ))}
               </MdFilledSelect>

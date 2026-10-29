@@ -588,21 +588,21 @@ export async function startPlacementTestSession(student: {
   if (!supabase) throw new Error('Database not configured');
 
   // Map 1-5 stars to CEFR level & initial theta:
-  // 1 star = A1 (theta = -2.0)
-  // 2 stars = A2 (theta = -1.0)
-  // 3 stars = B1 (theta = 0.0)
-  // 4 stars = B2 (theta = 1.0)
-  // 5 stars = C1 (theta = 2.0)
+  // 1 star = Pre A1 (theta = -3.0)
+  // 2 stars = A1 (theta = -2.0)
+  // 3 stars = A2 (theta = -1.0)
+  // 4 stars = B1 (theta = 0.0)
+  // 5 stars = B2 (theta = 1.0)
   const star = Math.max(1, Math.min(5, Number(student.self_rating) || 1));
   const STAR_TO_LEVEL: Record<number, CEFRLevel> = {
-    1: 'A1',
-    2: 'A2',
-    3: 'B1',
-    4: 'B2',
-    5: 'C1',
+    1: 'Pre A1',
+    2: 'A1',
+    3: 'A2',
+    4: 'B1',
+    5: 'B2',
   };
-  const initialLevel: CEFRLevel = STAR_TO_LEVEL[star] || 'A1';
-  const initialTheta: number = CEFR_DIFFICULTY_MAP[initialLevel] ?? -2.0;
+  const initialLevel: CEFRLevel = STAR_TO_LEVEL[star] || 'Pre A1';
+  const initialTheta: number = CEFR_DIFFICULTY_MAP[initialLevel] ?? -3.0;
 
   const email =
     student.student_email ||

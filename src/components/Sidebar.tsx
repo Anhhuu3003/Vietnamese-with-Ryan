@@ -24,7 +24,6 @@ export default function Sidebar() {
   const isPlacementTestActive = pathname.startsWith('/placement-test');
   const isQuestionBankActive = pathname.startsWith('/question-bank');
   const isAdminActive = pathname.startsWith('/admin');
-  const isProfileActive = pathname.startsWith('/profile');
   const isSettingsActive = pathname.startsWith('/settings');
 
   // Do not render sidebar when unauthenticated
@@ -226,39 +225,6 @@ export default function Sidebar() {
             </span>
           </Link>
         )}
-
-        {/* Profile */}
-        <Link
-          href="/profile"
-          title={t.menuProfile}
-          className="flex flex-col md:items-center lg:flex-row lg:space-x-3 text-inherit no-underline select-none group"
-        >
-          <div
-            className={`flex items-center justify-center transition-all ${
-              isProfileActive
-                ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] shadow-xs'
-                : 'text-[var(--app-text-primary)] opacity-75 group-hover:opacity-100 group-hover:bg-[var(--md-sys-color-surface-container)]'
-            } md:w-14 md:h-8 md:rounded-full lg:w-auto lg:h-auto lg:px-4 lg:py-3 lg:rounded-full lg:flex-1`}
-          >
-            <span
-              className={`material-symbols-outlined text-2xl flex-shrink-0 ${
-                isProfileActive ? 'text-[var(--app-primary)]' : ''
-              }`}
-            >
-              account_circle
-            </span>
-            <span className="hidden lg:inline truncate flex-1 ml-3 font-semibold text-sm">
-              {t.menuProfile}
-            </span>
-          </div>
-          <span
-            className={`hidden md:block lg:hidden text-[10px] font-semibold mt-1 tracking-tight truncate max-w-[64px] text-center ${
-              isProfileActive ? 'text-[var(--app-primary)] font-bold' : 'text-[var(--app-text-secondary)]'
-            }`}
-          >
-            {t.menuProfile}
-          </span>
-        </Link>
 
         {/* Settings */}
         <Link
