@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { QuizPart, QuizQuestion } from '@/lib/quiz-db';
+import { QuizPart, QuizQuestion, getQuestionTypeLabel } from '@/lib/quiz-db';
 import { useApp } from '@/context/AppContext';
 import {
   MdFilledButton,
@@ -9,6 +9,7 @@ import {
   MdIconButton,
   MdFilledTextField,
   MdCheckbox,
+  MdAssistChip,
 } from '@/components/md3';
 
 interface CreateQuizActivityModalProps {
@@ -342,13 +343,11 @@ export default function CreateQuizActivityModal({
                                 onClick={(e: any) => e.stopPropagation()}
                                 onChange={() => toggleQuestionInPart(activePartIndex, q.id)}
                               />
-                              <span className="px-1.5 py-0.5 rounded bg-[var(--app-primary)] text-white dark:text-black text-[10px] font-bold shrink-0">
-                                {q.level}
-                              </span>
-                              <span className="truncate">{q.title}</span>
+                              <MdAssistChip className="md-chip-level shrink-0" label={q.level} />
+                              <span className="truncate font-medium">{q.title}</span>
                             </div>
-                            <span className="text-[10px] text-[var(--app-text-secondary)] font-medium ml-2 shrink-0">
-                              {q.qtype}
+                            <span className="text-xs font-semibold text-[var(--app-text-secondary)] ml-2 shrink-0">
+                              {getQuestionTypeLabel(q.qtype, lang)}
                             </span>
                           </div>
                         );

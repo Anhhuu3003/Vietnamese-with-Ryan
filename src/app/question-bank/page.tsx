@@ -7,6 +7,7 @@ import {
   QuizQuestion,
   QuestionType,
   CEFRLevel,
+  getQuestionTypeLabel,
 } from '@/lib/quiz-db';
 import QuestionEditorModal from '@/components/quiz/QuestionEditorModal';
 import QuestionPreviewModal from '@/components/quiz/QuestionPreviewModal';
@@ -18,6 +19,8 @@ import {
   MdFilledTextField,
   MdFilledSelect,
   MdSelectOption,
+  MdChipSet,
+  MdAssistChip,
 } from '@/components/md3';
 
 export default function QuestionBankPage() {
@@ -177,6 +180,27 @@ export default function QuestionBankPage() {
       setLoading(true);
       const samples: Array<Partial<QuizQuestion>> = [
         {
+          title: 'Từ nào sau đây dùng để chào một người bạn khi gặp mặt?',
+          level: 'Pre A1',
+          qtype: 'multiple_choice',
+          content: {
+            layout: 'vertical',
+            shuffle_options: true,
+            marks: 1.0,
+            options: [
+              { id: '1', text: 'Xin chào' },
+              { id: '2', text: 'Ăn cơm' },
+              { id: '3', text: 'Đi ngủ' },
+              { id: '4', text: 'Cảm ơn' },
+            ],
+            correctAnswer: '1',
+          },
+          cat_a: 1.0,
+          cat_b: -3.0,
+          cat_c: 0.25,
+          explanation: '"Xin chào" là từ chào hỏi cơ bản nhất trong tiếng Việt.',
+        },
+        {
           title: 'Chọn lời chào phù hợp nhất vào buổi sáng:',
           level: 'A1',
           qtype: 'multiple_choice',
@@ -197,8 +221,13 @@ export default function QuestionBankPage() {
         {
           title: 'Những từ nào sau đây là danh từ chỉ phương tiện giao thông?',
           level: 'A2',
-          qtype: 'multi_select',
+          qtype: 'multiple_choice',
           content: {
+            multiple_answers: true,
+            allow_partial_grading: true,
+            layout: 'vertical',
+            shuffle_options: true,
+            marks: 1.0,
             options: [
               { id: '1', text: 'Xe máy' },
               { id: '2', text: 'Xe buýt' },
@@ -339,11 +368,6 @@ export default function QuestionBankPage() {
             </span>
             <span>{t.menuQuestionBank}</span>
           </h2>
-          <p className="text-xs sm:text-sm text-[var(--app-text-secondary)] mt-1 font-medium">
-            {lang === 'vi'
-              ? 'Kho lưu trữ câu hỏi phân cấp vô hạn, hỗ trợ 15 định dạng và chuẩn hóa thông số EduCAT IRT'
-              : 'Infinite hierarchical question repository supporting 15 question types and EduCAT IRT parameters'}
-          </p>
         </div>
 
         {questions.length === 0 && (
@@ -463,9 +487,9 @@ export default function QuestionBankPage() {
                 style={{ width: '100%' }}
               >
                 <MdSelectOption value="ALL">
-                  <div slot="headline">{lang === 'vi' ? 'Mọi cấp độ (A1-C2)' : 'All levels (A1-C2)'}</div>
+                  <div slot="headline">{lang === 'vi' ? 'Mọi cấp độ (Pre A1-C2)' : 'All levels (Pre A1-C2)'}</div>
                 </MdSelectOption>
-                {['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((lvl) => (
+                {['Pre A1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((lvl) => (
                   <MdSelectOption key={lvl} value={lvl}><div slot="headline">{lvl}</div></MdSelectOption>
                 ))}
               </MdFilledSelect>
@@ -480,13 +504,10 @@ export default function QuestionBankPage() {
                 style={{ width: '100%' }}
               >
                 <MdSelectOption value="ALL">
-                  <div slot="headline">{lang === 'vi' ? 'Mọi loại câu hỏi (15 loại)' : 'All types (15 types)'}</div>
+                  <div slot="headline">{lang === 'vi' ? 'Mọi loại câu hỏi' : 'All types'}</div>
                 </MdSelectOption>
                 <MdSelectOption value="multiple_choice">
-                  <div slot="headline">{lang === 'vi' ? 'Trắc nghiệm (1 đáp án)' : 'Multiple Choice'}</div>
-                </MdSelectOption>
-                <MdSelectOption value="multi_select">
-                  <div slot="headline">{lang === 'vi' ? 'Nhiều đáp án đúng' : 'Multi-Select'}</div>
+                  <div slot="headline">{lang === 'vi' ? 'Trắc nghiệm' : 'Multiple Choice'}</div>
                 </MdSelectOption>
                 <MdSelectOption value="true_false">
                   <div slot="headline">{lang === 'vi' ? 'Đúng / Sai' : 'True / False'}</div>
@@ -581,29 +602,36 @@ export default function QuestionBankPage() {
               {questions.map((q) => (
                 <div
                   key={q.id}
-                  className="p-5 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] hover:shadow-md transition-all flex flex-col sm:flex-row sm:items-start justify-between gap-4"
+                  className="group p-5 rounded-2xl border border-[var(--app-border)] bg-[var(--app-card-bg)] hover:shadow-md transition-all flex flex-col sm:flex-row sm:items-start justify-between gap-4"
                 >
                   <div className="space-y-2 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="px-2.5 py-0.5 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-[11px] font-bold">
-                        {q.level}
-                      </span>
-                      <span className="px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-primary)] text-[11px] font-semibold border border-[var(--app-border)]">
-                        {q.qtype}
-                      </span>
+                    <MdChipSet className="flex-wrap items-center">
+                      <MdAssistChip
+                        className="md-chip-level pointer-events-none cursor-default select-none"
+                        label={q.level}
+                      >
+                        <span className="material-symbols-outlined" slot="icon">signal_cellular_alt</span>
+                      </MdAssistChip>
+
+                      <MdAssistChip
+                        className="md-chip-qtype pointer-events-none cursor-default select-none"
+                        label={getQuestionTypeLabel(q.qtype, lang)}
+                      >
+                        <span className="material-symbols-outlined" slot="icon">quiz</span>
+                      </MdAssistChip>
+
                       {q.audio_url && (
-                        <span className="text-[11px] text-[var(--app-primary)] flex items-center space-x-0.5 font-bold">
-                          <span className="material-symbols-outlined text-xs">volume_up</span>
-                          <span>Audio</span>
-                        </span>
+                        <MdAssistChip className="md-chip-meta pointer-events-none cursor-default select-none" label="Audio">
+                          <span className="material-symbols-outlined" slot="icon">volume_up</span>
+                        </MdAssistChip>
                       )}
+
                       {q.image_url && (
-                        <span className="text-[11px] text-[var(--app-primary)] flex items-center space-x-0.5 font-bold">
-                          <span className="material-symbols-outlined text-xs">image</span>
-                          <span>{lang === 'vi' ? 'Hình' : 'Image'}</span>
-                        </span>
+                        <MdAssistChip className="md-chip-meta pointer-events-none cursor-default select-none" label={lang === 'vi' ? 'Hình ảnh' : 'Image'}>
+                          <span className="material-symbols-outlined" slot="icon">image</span>
+                        </MdAssistChip>
                       )}
-                    </div>
+                    </MdChipSet>
 
                     <h4 className="font-bold text-sm sm:text-base text-[var(--app-title)] leading-snug">
                       {q.title}
@@ -635,8 +663,8 @@ export default function QuestionBankPage() {
                     </div>
                   </div>
 
-                  {/* Actions */}
-                  <div className="flex items-center space-x-1 self-end sm:self-start">
+                  {/* Actions (visible on hover) */}
+                  <div className="flex items-center space-x-1 self-end sm:self-start opacity-0 group-hover:opacity-100 transition-opacity duration-200">
                     <MdIconButton
                       onClick={() => setPreviewQuestion(q)}
                       title={lang === 'vi' ? 'Xem trước câu hỏi' : 'Preview question'}

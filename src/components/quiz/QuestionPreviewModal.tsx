@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { QuizQuestion } from '@/lib/quiz-db';
+import { QuizQuestion, getQuestionTypeLabel } from '@/lib/quiz-db';
 import QuestionRenderer from './QuestionRenderer';
 import { gradeQuestionAnswer, QuestionGradeResult } from '@/lib/quiz-grader';
 import { useApp } from '@/context/AppContext';
@@ -9,6 +9,8 @@ import {
   MdFilledButton,
   MdOutlinedButton,
   MdIconButton,
+  MdChipSet,
+  MdAssistChip,
 } from '@/components/md3';
 
 interface QuestionPreviewModalProps {
@@ -62,14 +64,14 @@ export default function QuestionPreviewModal({
               <h3 className="font-bold text-lg text-[var(--app-title)]">
                 {lang === 'vi' ? 'Xem trước câu hỏi (Preview)' : 'Question Preview'}
               </h3>
-              <div className="flex items-center space-x-2 mt-0.5">
-                <span className="px-2 py-0.5 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-[10px] font-bold">
-                  {question.level}
-                </span>
-                <span className="px-2 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)] text-[10px] font-bold border border-[var(--app-border)]">
-                  {question.qtype}
-                </span>
-              </div>
+              <MdChipSet className="mt-1">
+                <MdAssistChip className="md-chip-level" label={question.level}>
+                  <span className="material-symbols-outlined" slot="icon">signal_cellular_alt</span>
+                </MdAssistChip>
+                <MdAssistChip className="md-chip-qtype" label={getQuestionTypeLabel(question.qtype, lang)}>
+                  <span className="material-symbols-outlined" slot="icon">quiz</span>
+                </MdAssistChip>
+              </MdChipSet>
             </div>
           </div>
 

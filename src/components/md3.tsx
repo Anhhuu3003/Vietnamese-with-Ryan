@@ -37,7 +37,10 @@ import { MdFilledSelect as MdFilledSelectEl } from '@material/web/select/filled-
 import { MdOutlinedSelect as MdOutlinedSelectEl } from '@material/web/select/outlined-select.js';
 import { MdSelectOption as MdSelectOptionEl } from '@material/web/select/select-option.js';
 
+import { MdAssistChip as MdAssistChipEl } from '@material/web/chips/assist-chip.js';
 import { MdFilterChip as MdFilterChipEl } from '@material/web/chips/filter-chip.js';
+import { MdInputChip as MdInputChipEl } from '@material/web/chips/input-chip.js';
+import { MdSuggestionChip as MdSuggestionChipEl } from '@material/web/chips/suggestion-chip.js';
 import { MdChipSet as MdChipSetEl } from '@material/web/chips/chip-set.js';
 
 // Wrapped React Components with native DOM event listeners
@@ -222,6 +225,12 @@ export const MdSelectOption = createComponent({
   react: React,
 });
 
+export const MdAssistChip = createComponent({
+  tagName: 'md-assist-chip',
+  elementClass: MdAssistChipEl,
+  react: React,
+});
+
 export const MdFilterChip = createComponent({
   tagName: 'md-filter-chip',
   elementClass: MdFilterChipEl,
@@ -229,6 +238,21 @@ export const MdFilterChip = createComponent({
   events: {
     onChange: 'change',
   },
+});
+
+export const MdInputChip = createComponent({
+  tagName: 'md-input-chip',
+  elementClass: MdInputChipEl,
+  react: React,
+  events: {
+    onRemove: 'remove',
+  },
+});
+
+export const MdSuggestionChip = createComponent({
+  tagName: 'md-suggestion-chip',
+  elementClass: MdSuggestionChipEl,
+  react: React,
 });
 
 export const MdChipSet = createComponent({

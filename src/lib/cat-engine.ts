@@ -13,15 +13,28 @@ export interface CATItem {
   times_correct: number;
 }
 
-export type CEFRLevel = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
+export type CEFRLevel = 'Pre A1' | 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
+
+export const ALL_CEFR_LEVELS: CEFRLevel[] = ['Pre A1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 
 export const CEFR_DIFFICULTY_MAP: Record<CEFRLevel, number> = {
+  'Pre A1': -3.0,
   A1: -2.0,
   A2: -1.0,
   B1: 0.0,
   B2: 1.0,
   C1: 2.0,
   C2: 2.5,
+};
+
+export const CEFR_INTERVALS: Record<CEFRLevel, { min: number; max: number }> = {
+  'Pre A1': { min: -Infinity, max: -2.2 },
+  A1: { min: -2.2, max: -1.5 },
+  A2: { min: -1.5, max: -0.5 },
+  B1: { min: -0.5, max: 0.5 },
+  B2: { min: 0.5, max: 1.5 },
+  C1: { min: 1.5, max: 2.3 },
+  C2: { min: 2.3, max: Infinity },
 };
 
 /**
@@ -142,12 +155,69 @@ export function estimateAbilityMAP(
  * Map ability theta to CEFR Level
  */
 export function thetaToCEFR(theta: number): CEFRLevel {
+  if (theta < -2.2) return 'Pre A1';
   if (theta < -1.5) return 'A1';
   if (theta < -0.5) return 'A2';
   if (theta < 0.5) return 'B1';
   if (theta < 1.5) return 'B2';
   if (theta < 2.3) return 'C1';
   return 'C2';
+}
+
+/**
+ * Calculates EduCAT Dynamic Confidence Level (0% to 100%)
+ * 
+ * In Computerized Adaptive Testing (CAT) and EduCAT, confidence reflects the measurement
+ * certainty of the examinee's latent ability theta and CEFR classification.
+ * 
+ * It can dynamically increase (when responses confirm ability and lower standard error)
+ * or decrease (when an unexpected answer creates conflict, shifting theta near a boundary).
+ */
+export function calculateCATConfidence(
+  theta: number,
+  standardError: number,
+  questionsAnswered: number,
+  prevTheta?: number,
+  isTestComplete: boolean = false
+): number {
+  if (isTestComplete) return 100;
+  if (questionsAnswered <= 0) return 0;
+
+  // 1. Information & Standard Error Precision (target SE <= 0.32)
+  const seInitial = 1.0;
+  const seTarget = 0.32;
+  const invSe = 1 / Math.max(0.15, standardError);
+  const invInitial = 1 / seInitial;
+  const invTarget = 1 / seTarget;
+  const seProgress = Math.max(0, Math.min(1.0, (invSe - invInitial) / (invTarget - invInitial)));
+
+  // 2. Classification Boundary Certainty
+  const currentLevel = thetaToCEFR(theta);
+  const interval = CEFR_INTERVALS[currentLevel];
+  let distToBoundary = 0.5;
+  if (interval.min === -Infinity) {
+    distToBoundary = Math.max(0, interval.max - theta);
+  } else if (interval.max === Infinity) {
+    distToBoundary = Math.max(0, theta - interval.min);
+  } else {
+    distToBoundary = Math.min(theta - interval.min, interval.max - theta);
+  }
+  const boundaryCertainty = Math.max(0.1, Math.min(1.0, distToBoundary / 0.35));
+
+  // 3. Step Convergence Stability
+  let stability = 0.8;
+  if (prevTheta !== undefined && questionsAnswered >= 2) {
+    const deltaTheta = Math.abs(theta - prevTheta);
+    stability = Math.max(0.2, Math.min(1.0, 1.0 - deltaTheta / 0.7));
+  }
+
+  // Initial ramp factor across early questions
+  const ramp = Math.min(1.0, questionsAnswered / 2.0);
+
+  const rawScore = (seProgress * 0.55 + boundaryCertainty * 0.25 + stability * 0.20) * ramp;
+  const percentage = Math.round(rawScore * 100);
+
+  return Math.max(10, Math.min(99, percentage));
 }
 
 /**

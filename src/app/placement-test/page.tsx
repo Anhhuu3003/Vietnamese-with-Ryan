@@ -11,6 +11,7 @@ import {
   MdFilledButton,
   MdOutlinedButton,
   MdFilledTextField,
+  MdAssistChip,
 } from '@/components/md3';
 
 const RECAPTCHA_SITE_KEY =
@@ -29,6 +30,7 @@ function PlacementTestContent() {
   // Test taker state (Zero login required, only name)
   const [studentNameInput, setStudentNameInput] = useState('');
   const [session, setSession] = useState<PlacementTestSession | null>(null);
+  const [prevConfidence, setPrevConfidence] = useState<number>(0);
   const [currentQuestion, setCurrentQuestion] = useState<QuizQuestion | null>(null);
   const [currentAnswer, setCurrentAnswer] = useState<any>(null);
   const [lastGradeResult, setLastGradeResult] = useState<any | null>(null);
@@ -110,6 +112,7 @@ function PlacementTestContent() {
       }
 
       setSession(data.session);
+      setPrevConfidence(0);
       setCurrentQuestion(data.currentQuestion);
       setCurrentAnswer(null);
       setLastGradeResult(null);
@@ -152,6 +155,7 @@ function PlacementTestContent() {
         throw new Error(data.error || (lang === 'vi' ? 'Lỗi gửi câu trả lời.' : 'Error submitting answer.'));
       }
 
+      setPrevConfidence(session?.confidence ?? 0);
       setSession(data.session);
       setLastGradeResult(data.gradeResult);
 
@@ -178,6 +182,7 @@ function PlacementTestContent() {
 
   function handleRestart() {
     setSession(null);
+    setPrevConfidence(0);
     setCurrentQuestion(null);
     setCurrentAnswer(null);
     setLastGradeResult(null);
@@ -266,9 +271,10 @@ function PlacementTestContent() {
             </span>
           </div>
 
-          {/* Scale Meter */}
-          <div className="max-w-md mx-auto pt-4">
-            <div className="flex items-center justify-between text-xs font-bold text-[var(--app-text-secondary)] mb-2 px-1">
+          {/* Scale Meter (Pre A1 to C2) */}
+          <div className="max-w-lg mx-auto pt-4">
+            <div className="flex items-center justify-between text-[11px] font-bold text-[var(--app-text-secondary)] mb-2 px-1">
+              <span>Pre A1</span>
               <span>A1</span>
               <span>A2</span>
               <span>B1</span>
@@ -276,8 +282,8 @@ function PlacementTestContent() {
               <span>C1</span>
               <span>C2</span>
             </div>
-            <div className="grid grid-cols-6 gap-1 h-3 rounded-full overflow-hidden bg-[var(--md-sys-color-surface-container)] p-0.5 border border-[var(--app-border)]">
-              {['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((lvl) => {
+            <div className="grid grid-cols-7 gap-1 h-3.5 rounded-full overflow-hidden bg-[var(--md-sys-color-surface-container)] p-0.5 border border-[var(--app-border)]">
+              {['Pre A1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((lvl) => {
                 const isCurrent = evaluatedLevel === lvl;
                 return (
                   <div
@@ -316,7 +322,7 @@ function PlacementTestContent() {
                 {lang === 'vi' ? 'Độ chuẩn xác EduCAT' : 'EduCAT Precision'}
               </span>
               <span className="text-lg font-black text-[var(--app-title)]">
-                ≥ 95%
+                {session.confidence ? `${session.confidence}%` : '≥ 95%'}
               </span>
             </div>
           </div>
@@ -349,9 +355,14 @@ function PlacementTestContent() {
   // -------------------------------------------------------------
   if (session && currentQuestion) {
     const questionIndex = (session.questions_administered?.length || 0) + 1;
+    const currentConfidence = session.confidence ?? 0;
+    const confidenceDiff =
+      session.questions_administered && session.questions_administered.length > 0
+        ? currentConfidence - prevConfidence
+        : 0;
 
     return (
-      <div className="min-h-screen w-full flex flex-col justify-center max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      <div className="min-h-screen w-full flex flex-col justify-center max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-5">
         {LanguageAndThemeControls}
         <div className="p-5 rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-xs flex items-center justify-between">
           <div className="flex items-center space-x-3">
@@ -383,14 +394,67 @@ function PlacementTestContent() {
           </div>
         </div>
 
+        {/* Dynamic EduCAT Adaptive Progress & Confidence Bar */}
+        <div className="p-4 sm:p-5 rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-xs space-y-2.5">
+          <div className="flex items-center justify-between text-xs font-bold">
+            <div className="flex items-center space-x-2 text-[var(--app-title)]">
+              <span className="material-symbols-outlined text-lg text-[var(--app-primary)]">
+                psychology
+              </span>
+              <span>
+                {lang === 'vi' ? 'Tiến trình hội tụ thích ứng (EduCAT)' : 'Adaptive Confidence (EduCAT)'}
+              </span>
+            </div>
+
+            <div className="flex items-center space-x-2">
+              {session.questions_administered && session.questions_administered.length > 0 && confidenceDiff !== 0 && (
+                <span
+                  className={`text-[11px] font-bold px-2 py-0.5 rounded-full flex items-center space-x-0.5 ${
+                    confidenceDiff > 0
+                      ? 'bg-green-500/10 text-green-700 dark:text-green-300'
+                      : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-xs">
+                    {confidenceDiff > 0 ? 'trending_up' : 'trending_down'}
+                  </span>
+                  <span>{confidenceDiff > 0 ? `+${confidenceDiff}%` : `${confidenceDiff}%`}</span>
+                </span>
+              )}
+              <span className="text-sm font-black text-[var(--app-primary)]">
+                {currentConfidence}%
+              </span>
+            </div>
+          </div>
+
+          {/* Animated Progress Bar */}
+          <div className="w-full bg-[var(--md-sys-color-surface-container)] rounded-full h-3 overflow-hidden border border-[var(--app-border)] p-0.5">
+            <div
+              className="h-full rounded-full bg-[var(--app-primary)] transition-all duration-700 ease-out shadow-xs"
+              style={{ width: `${Math.max(4, currentConfidence)}%` }}
+            />
+          </div>
+
+          <div className="flex items-center justify-between text-[11px] text-[var(--app-text-secondary)]">
+            <span>
+              {lang === 'vi'
+                ? 'Độ tin cậy đo lường tự động tăng/giảm theo độ nhất quán của câu trả lời'
+                : 'Measurement confidence dynamically adjusts based on response consistency'}
+            </span>
+            <span className="font-semibold text-[var(--app-text-primary)]">
+              {lang === 'vi' ? 'Hội tụ: ≥ 90%' : 'Convergence: ≥ 90%'}
+            </span>
+          </div>
+        </div>
+
         <div className="p-6 sm:p-8 rounded-3xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-md space-y-5">
           <div className="flex items-center justify-between pb-3 border-b border-[var(--app-border)]">
             <span className="font-bold text-sm text-[var(--app-title)]">
               {lang === 'vi' ? 'Nội dung câu hỏi' : 'Question Content'}
             </span>
-            <span className="px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)] text-[11px] font-bold border border-[var(--app-border)]">
-              {currentQuestion.level}
-            </span>
+            <MdAssistChip className="md-chip-level" label={currentQuestion.level}>
+              <span className="material-symbols-outlined" slot="icon">signal_cellular_alt</span>
+            </MdAssistChip>
           </div>
 
           <h3 className="font-bold text-lg text-[var(--app-title)] leading-snug">

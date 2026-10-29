@@ -15,36 +15,58 @@ export async function gradeQuestionAnswer(
   const content = question.content || {};
 
   switch (question.qtype) {
-    case 'multiple_choice': {
-      const isCorrect = String(studentAnswer).trim() === String(content.correctAnswer || '').trim();
-      return {
-        isCorrect,
-        score: isCorrect ? 1.0 : 0.0,
-        explanation: question.explanation || undefined,
-      };
-    }
-
+    case 'multiple_choice':
     case 'multi_select': {
-      const studentArr: string[] = Array.isArray(studentAnswer) ? studentAnswer : [];
-      const correctArr: string[] = Array.isArray(content.correctAnswers) ? content.correctAnswers : [];
-      
+      const isMulti = Boolean(content.multiple_answers) || question.qtype === 'multi_select';
+      const marks = Number(content.marks) > 0 ? Number(content.marks) : 1.0;
+
+      if (!isMulti) {
+        const isCorrect = String(studentAnswer).trim() === String(content.correctAnswer || '').trim();
+        return {
+          isCorrect,
+          score: isCorrect ? marks : 0.0,
+          explanation: question.explanation || undefined,
+        };
+      }
+
+      // Multi-select grading
+      const studentArr: string[] = Array.isArray(studentAnswer)
+        ? studentAnswer
+        : studentAnswer ? [String(studentAnswer)] : [];
+      const correctArr: string[] = Array.isArray(content.correctAnswers)
+        ? content.correctAnswers
+        : content.correctAnswer ? [String(content.correctAnswer)] : [];
+
       const sSet = new Set(studentArr.map((s) => String(s).trim()));
       const cSet = new Set(correctArr.map((c) => String(c).trim()));
 
-      if (cSet.size === 0) return { isCorrect: true, score: 1.0 };
+      if (cSet.size === 0) return { isCorrect: true, score: marks };
 
-      // Calculate precision and recall
+      const allowPartial = content.allow_partial_grading !== false;
+
+      if (!allowPartial) {
+        // Strict grading: exact match required
+        const isExact = sSet.size === cSet.size && [...sSet].every((x) => cSet.has(x));
+        return {
+          isCorrect: isExact,
+          score: isExact ? marks : 0.0,
+          explanation: question.explanation || undefined,
+        };
+      }
+
+      // Partial grading
       let correctMatches = 0;
       for (const item of sSet) {
         if (cSet.has(item)) correctMatches++;
       }
       const mistakes = sSet.size - correctMatches;
-      const score = Math.max(0, (correctMatches - mistakes * 0.5) / cSet.size);
-      const isCorrect = score >= 0.99;
+      const ratio = Math.max(0, (correctMatches - mistakes * 0.5) / cSet.size);
+      const score = Math.round(ratio * marks * 100) / 100;
+      const isCorrect = ratio >= 0.99;
 
       return {
         isCorrect,
-        score: Math.round(score * 100) / 100,
+        score,
         explanation: question.explanation || undefined,
       };
     }

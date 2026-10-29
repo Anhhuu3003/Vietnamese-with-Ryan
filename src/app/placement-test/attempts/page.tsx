@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
 import { useApp } from '@/context/AppContext';
 import { PlacementTestSession } from '@/lib/quiz-db';
 import AttemptDetailModal from '@/components/quiz/AttemptDetailModal';
@@ -14,6 +13,7 @@ import {
   MdFilledTextField,
   MdFilledSelect,
   MdSelectOption,
+  MdAssistChip,
 } from '@/components/md3';
 
 export default function PlacementTestAttemptsPage() {
@@ -112,57 +112,29 @@ export default function PlacementTestAttemptsPage() {
   return (
     <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex-1 flex flex-col">
       {/* Unified Page Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[var(--app-border)] mb-6 sm:mb-8">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[var(--app-title)] flex items-center space-x-2.5">
-            <span className="material-symbols-outlined text-3xl text-[var(--app-primary)]">
-              quiz
-            </span>
-            <span>
-              {t.menuPlacementTest} - {lang === 'vi' ? 'Danh sách bài làm (Attempts)' : 'Test Attempts'}
-            </span>
-          </h1>
-          <p className="text-xs sm:text-sm text-[var(--app-text-secondary)] mt-1 font-medium">
-            {lang === 'vi'
-              ? 'Theo dõi kết quả đánh giá năng lực EduCAT IRT của toàn bộ học sinh'
-              : 'Track EduCAT IRT adaptive proficiency assessment results for all students'}
-          </p>
-        </div>
-
-        <div className="flex items-center space-x-3">
-          <MdOutlinedButton
-            onClick={handleCopyTakerLink}
-            title={
-              lang === 'vi'
-                ? 'Sao chép đường dẫn làm bài cho học sinh (/placement-test)'
-                : 'Copy test link for students (/placement-test)'
-            }
-          >
-            <span className="material-symbols-outlined" slot="icon">link</span>
-            {lang === 'vi' ? 'Sao chép link làm bài' : 'Copy test link'}
-          </MdOutlinedButton>
-
-          <Link href="/placement-test" className="no-underline">
-            <MdFilledButton>
-              <span className="material-symbols-outlined" slot="icon">play_arrow</span>
-              {lang === 'vi' ? 'Làm bài test' : 'Take test'}
-            </MdFilledButton>
-          </Link>
-        </div>
+      <div className="pb-6 border-b border-[var(--app-border)] mb-6 sm:mb-8">
+        <h1 className="text-2xl sm:text-3xl font-bold text-[var(--app-title)] flex items-center space-x-2.5">
+          <span className="material-symbols-outlined text-3xl text-[var(--app-primary)]">
+            quiz
+          </span>
+          <span>
+            {lang === 'vi' ? 'BKT xếp lớp' : 'Placement Test'}
+          </span>
+        </h1>
       </div>
 
       {/* Filter and Search Bar */}
       <div className="p-4 rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] flex flex-wrap items-center gap-3 mb-6 shadow-2xs">
-        <div className="flex-1 min-w-[220px]">
+        <div className="w-full sm:w-64">
           <MdFilledTextField
-            label={lang === 'vi' ? 'Tìm kiếm theo tên học sinh...' : 'Search by student name...'}
+            label={lang === 'vi' ? 'Tìm theo tên học sinh...' : 'Search student name...'}
             value={searchQuery}
             onInput={(e: any) => setSearchQuery(e.target.value)}
             style={{ width: '100%' }}
           />
         </div>
 
-        <div className="min-w-[170px]">
+        <div className="min-w-[150px]">
           <MdFilledSelect
             label={lang === 'vi' ? 'Trình độ' : 'Level'}
             value={filterLevel}
@@ -170,9 +142,9 @@ export default function PlacementTestAttemptsPage() {
             style={{ width: '100%' }}
           >
             <MdSelectOption value="ALL">
-              <div slot="headline">{lang === 'vi' ? 'Mọi trình độ (A1 - C2)' : 'All levels (A1 - C2)'}</div>
+              <div slot="headline">{lang === 'vi' ? 'Mọi trình độ (Pre A1 - C2)' : 'All levels (Pre A1 - C2)'}</div>
             </MdSelectOption>
-            {['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((lvl) => (
+            {['Pre A1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((lvl) => (
               <MdSelectOption key={lvl} value={lvl}>
                 <div slot="headline">{lang === 'vi' ? `Bậc ${lvl}` : `Level ${lvl}`}</div>
               </MdSelectOption>
@@ -180,7 +152,7 @@ export default function PlacementTestAttemptsPage() {
           </MdFilledSelect>
         </div>
 
-        <div className="min-w-[170px]">
+        <div className="min-w-[160px]">
           <MdFilledSelect
             label={lang === 'vi' ? 'Trạng thái' : 'Status'}
             value={filterStatus}
@@ -198,6 +170,20 @@ export default function PlacementTestAttemptsPage() {
             </MdSelectOption>
           </MdFilledSelect>
         </div>
+
+        <div className="w-full sm:w-auto sm:ml-auto">
+          <MdOutlinedButton
+            onClick={handleCopyTakerLink}
+            title={
+              lang === 'vi'
+                ? 'Sao chép đường dẫn làm bài cho học sinh (/placement-test)'
+                : 'Copy test link for students (/placement-test)'
+            }
+          >
+            <span className="material-symbols-outlined" slot="icon">link</span>
+            {lang === 'vi' ? 'Sao chép đường dẫn làm bài' : 'Copy test link'}
+          </MdOutlinedButton>
+        </div>
       </div>
 
       {/* Attempts Table / Cards */}
@@ -211,8 +197,8 @@ export default function PlacementTestAttemptsPage() {
           </p>
           <p className="text-xs text-[var(--app-text-secondary)]">
             {lang === 'vi'
-              ? 'Chia sẻ link `/placement-test` cho học sinh hoặc nhấn "Làm bài test" để tạo lượt kiểm tra mới.'
-              : 'Share the `/placement-test` link with students or click "Take test" to start a new assessment.'}
+              ? 'Nhấn "Sao chép đường dẫn làm bài" để gửi đường dẫn cho học sinh tham gia kiểm tra.'
+              : 'Click "Copy test link" to share the assessment link with students.'}
           </p>
         </div>
       ) : (
@@ -262,9 +248,12 @@ export default function PlacementTestAttemptsPage() {
                       </td>
 
                       <td className="p-4">
-                        <span className="px-3 py-1 rounded-full text-[11px] font-black bg-[var(--app-primary)] text-white dark:text-black shadow-2xs">
-                          {att.estimated_level || 'B1'}
-                        </span>
+                        <MdAssistChip
+                          className="md-chip-level pointer-events-none cursor-default select-none"
+                          label={att.estimated_level || 'B1'}
+                        >
+                          <span className="material-symbols-outlined" slot="icon">signal_cellular_alt</span>
+                        </MdAssistChip>
                       </td>
 
                       <td className="p-4 font-bold text-[var(--app-text-primary)]">
@@ -281,21 +270,22 @@ export default function PlacementTestAttemptsPage() {
                       </td>
 
                       <td className="p-4">
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                        <MdAssistChip
+                          className="md-chip-meta pointer-events-none cursor-default select-none"
+                          label={
                             isDone
-                              ? 'bg-green-500/10 text-green-700 dark:text-green-300'
-                              : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                          }`}
+                              ? lang === 'vi'
+                                ? 'Hoàn thành'
+                                : 'Completed'
+                              : lang === 'vi'
+                              ? 'Đang làm'
+                              : 'In progress'
+                          }
                         >
-                          {isDone
-                            ? lang === 'vi'
-                              ? 'Hoàn thành'
-                              : 'Completed'
-                            : lang === 'vi'
-                            ? 'Đang làm'
-                            : 'In progress'}
-                        </span>
+                          <span className="material-symbols-outlined" slot="icon">
+                            {isDone ? 'check_circle' : 'pending'}
+                          </span>
+                        </MdAssistChip>
                       </td>
 
                       <td className="p-4 text-right">

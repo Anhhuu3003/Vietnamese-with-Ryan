@@ -18,6 +18,12 @@ interface QuestionRendererProps {
   };
 }
 
+function getYouTubeEmbedUrl(url?: string | null): string | null {
+  if (!url) return null;
+  const match = url.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=|shorts\/))([\w-]{11})/);
+  return match ? `https://www.youtube.com/embed/${match[1]}` : null;
+}
+
 export default function QuestionRenderer({
   question,
   value,
@@ -48,6 +54,34 @@ export default function QuestionRenderer({
             alt={question.title}
             className="max-h-72 object-contain"
           />
+        </div>
+      )}
+
+      {/* Video player if video_url or content.video_url provided */}
+      {(question.video_url || content.video_url) && (
+        <div className="rounded-2xl overflow-hidden border border-[var(--app-border)] bg-black shadow-xs">
+          {(() => {
+            const vUrl = question.video_url || content.video_url;
+            const ytEmbed = getYouTubeEmbedUrl(vUrl);
+            if (ytEmbed) {
+              return (
+                <iframe
+                  src={ytEmbed}
+                  title={question.title}
+                  className="w-full aspect-video border-0"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
+              );
+            }
+            return (
+              <video
+                controls
+                src={vUrl}
+                className="w-full max-h-80 object-contain mx-auto"
+              />
+            );
+          })()}
         </div>
       )}
 
@@ -109,86 +143,127 @@ function renderQuestionBody(
   lang: string
 ) {
   switch (question.qtype) {
-    case 'multiple_choice': {
-      const options: Array<{ id: string; text: string }> = content.options || [];
-      return (
-        <div className="space-y-2.5">
-          {options.map((opt) => {
-            const isSelected = value === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                disabled={disabled}
-                onClick={() => onChange(opt.id)}
-                className={`w-full text-left p-4 rounded-xl border transition-all flex items-center space-x-3 cursor-pointer ${
-                  isSelected
-                    ? 'border-[var(--app-primary)] bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] font-semibold shadow-xs'
-                    : 'border-[var(--app-border)] bg-[var(--app-card-bg)] text-[var(--app-text-primary)] hover:border-[var(--app-primary)]/50'
-                } ${disabled ? 'opacity-70 cursor-not-allowed' : ''}`}
-              >
-                <div
-                  className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all ${
-                    isSelected
-                      ? 'border-[var(--app-primary)] bg-[var(--app-primary)]'
-                      : 'border-[var(--app-border)]'
-                  }`}
-                >
-                  {isSelected && <div className="w-2 h-2 rounded-full bg-white" />}
-                </div>
-                <span className="text-sm">{opt.text}</span>
-              </button>
-            );
-          })}
-        </div>
-      );
-    }
-
+    case 'multiple_choice':
     case 'multi_select': {
-      const options: Array<{ id: string; text: string }> = content.options || [];
-      const selectedArr: string[] = Array.isArray(value) ? value : [];
+      const isMulti = Boolean(content.multiple_answers) || question.qtype === 'multi_select';
+      const isHorizontal = content.layout === 'horizontal';
+      const selectedArr: string[] = Array.isArray(value) ? value : (value ? [String(value)] : []);
 
       const toggleOpt = (id: string) => {
         if (disabled) return;
-        if (selectedArr.includes(id)) {
-          onChange(selectedArr.filter((x) => x !== id));
+        if (isMulti) {
+          if (selectedArr.includes(id)) {
+            onChange(selectedArr.filter((x) => x !== id));
+          } else {
+            onChange([...selectedArr, id]);
+          }
         } else {
-          onChange([...selectedArr, id]);
+          onChange(id);
         }
       };
 
+      const options: any[] = content.options || [];
+
       return (
         <div className="space-y-2.5">
-          <p className="text-xs text-[var(--app-text-secondary)] font-medium mb-1">
-            {lang === 'vi' ? '(Có thể chọn nhiều phương án)' : '(Select all that apply)'}
-          </p>
-          {options.map((opt) => {
-            const isSelected = selectedArr.includes(opt.id);
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                disabled={disabled}
-                onClick={() => toggleOpt(opt.id)}
-                className={`w-full text-left p-4 rounded-xl border transition-all flex items-center space-x-3 cursor-pointer ${
-                  isSelected
-                    ? 'border-[var(--app-primary)] bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] font-semibold shadow-xs'
-                    : 'border-[var(--app-border)] bg-[var(--app-card-bg)] text-[var(--app-text-primary)] hover:border-[var(--app-primary)]/50'
-                } ${disabled ? 'opacity-70 cursor-not-allowed' : ''}`}
-              >
-                <div
-                  className={`w-5 h-5 rounded-md border-2 flex items-center justify-center flex-shrink-0 transition-all ${
+          {isMulti && (
+            <p className="text-xs text-[var(--app-text-secondary)] font-medium mb-1">
+              {lang === 'vi' ? '(Có thể chọn nhiều phương án)' : '(Select all that apply)'}
+            </p>
+          )}
+
+          <div
+            className={
+              isHorizontal
+                ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3'
+                : 'space-y-2.5 flex flex-col'
+            }
+          >
+            {options.map((opt: any, idx: number) => {
+              const isSelected = isMulti
+                ? selectedArr.includes(opt.id)
+                : value === opt.id;
+
+              return (
+                <button
+                  key={opt.id || idx}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => toggleOpt(opt.id)}
+                  className={`w-full text-left p-4 rounded-2xl border transition-all flex items-start space-x-3 cursor-pointer ${
                     isSelected
-                      ? 'border-[var(--app-primary)] bg-[var(--app-primary)] text-white dark:text-black'
-                      : 'border-[var(--app-border)]'
-                  }`}
+                      ? 'border-[var(--app-primary)] bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] font-semibold shadow-xs ring-1 ring-[var(--app-primary)]'
+                      : 'border-[var(--app-border)] bg-[var(--app-card-bg)] text-[var(--app-text-primary)] hover:border-[var(--app-primary)]/50'
+                  } ${disabled ? 'opacity-70 cursor-not-allowed' : ''}`}
                 >
-                  {isSelected && <span className="material-symbols-outlined text-sm">check</span>}
-                </div>
-                <span className="text-sm">{opt.text}</span>
-              </button>
-            );
-          })}
+                  {/* Indicator Icon */}
+                  <div className="pt-0.5 shrink-0">
+                    {isMulti ? (
+                      <div
+                        className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all ${
+                          isSelected
+                            ? 'border-[var(--app-primary)] bg-[var(--app-primary)] text-white dark:text-black'
+                            : 'border-[var(--app-border)]'
+                        }`}
+                      >
+                        {isSelected && (
+                          <span className="material-symbols-outlined text-sm font-bold">check</span>
+                        )}
+                      </div>
+                    ) : (
+                      <div
+                        className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${
+                          isSelected
+                            ? 'border-[var(--app-primary)] bg-[var(--app-primary)]'
+                            : 'border-[var(--app-border)]'
+                        }`}
+                      >
+                        {isSelected && (
+                          <div className="w-2 h-2 rounded-full bg-white dark:bg-black" />
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Option Content: Text, Image, Audio */}
+                  <div className="flex-1 space-y-2 overflow-hidden">
+                    {opt.type === 'image' && opt.image_url ? (
+                      <div>
+                        <img
+                          src={opt.image_url}
+                          alt={opt.caption || opt.text || ''}
+                          className="max-h-40 rounded-xl object-contain border border-[var(--app-border)] bg-[var(--md-sys-color-surface-container-low)]"
+                        />
+                        {opt.caption && (
+                          <p className="text-xs text-[var(--app-text-secondary)] mt-1.5 font-medium">
+                            {opt.caption}
+                          </p>
+                        )}
+                      </div>
+                    ) : opt.type === 'audio' && opt.audio_url ? (
+                      <div>
+                        <audio
+                          controls
+                          src={opt.audio_url}
+                          className="w-full h-8"
+                          onClick={(e) => e.stopPropagation()}
+                        />
+                        {opt.caption && (
+                          <p className="text-xs text-[var(--app-text-secondary)] mt-1.5 font-medium">
+                            {opt.caption}
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-sm font-medium leading-relaxed block">
+                        {opt.text}
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
       );
     }

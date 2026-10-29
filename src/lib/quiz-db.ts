@@ -2,6 +2,8 @@ import { getSupabase } from './supabase';
 import {
   CATItem,
   CEFR_DIFFICULTY_MAP,
+  ALL_CEFR_LEVELS,
+  calculateCATConfidence,
   calibrateItemOnline,
   estimateAbilityMAP,
   selectNextQuestionMFI,
@@ -10,6 +12,7 @@ import {
 import type { CEFRLevel } from './cat-engine';
 
 export type { CEFRLevel };
+export { ALL_CEFR_LEVELS, calculateCATConfidence };
 
 export interface QuizCategory {
   id: string;
@@ -37,6 +40,29 @@ export type QuestionType =
   | 'labeling'
   | 'hotspot';
 
+export function getQuestionTypeLabel(qtype: QuestionType | string, lang: string = 'vi'): string {
+  const map: Record<string, { vi: string; en: string }> = {
+    multiple_choice: { vi: 'Trắc nghiệm', en: 'Multiple Choice' },
+    multi_select: { vi: 'Trắc nghiệm', en: 'Multiple Choice' },
+    true_false: { vi: 'Đúng / Sai', en: 'True / False' },
+    fill_in_blanks: { vi: 'Điền chỗ trống', en: 'Fill in Blanks' },
+    open_ended: { vi: 'Tự luận AI', en: 'Open Ended' },
+    passage: { vi: 'Đọc hiểu', en: 'Passage' },
+    drag_and_drop: { vi: 'Kéo thả chữ', en: 'Drag & Drop' },
+    dropdown: { vi: 'Menu thả xuống', en: 'Dropdown' },
+    categorize: { vi: 'Phân loại nhóm', en: 'Categorize' },
+    reorder: { vi: 'Sắp xếp thứ tự', en: 'Reorder' },
+    match: { vi: 'Nối cột', en: 'Matching' },
+    hot_text: { vi: 'Chọn từ văn bản', en: 'Hot Text' },
+    match_table_grid: { vi: 'Ma trận tích chọn', en: 'Match Table' },
+    labeling: { vi: 'Gắn nhãn ảnh', en: 'Image Labeling' },
+    hotspot: { vi: 'Điểm nóng ảnh', en: 'Image Hotspot' },
+  };
+  const item = map[qtype];
+  if (!item) return qtype;
+  return lang === 'vi' ? item.vi : item.en;
+}
+
 export interface QuizQuestion {
   id: string;
   category_id: string | null;
@@ -47,6 +73,7 @@ export interface QuizQuestion {
   explanation?: string | null;
   audio_url?: string | null;
   image_url?: string | null;
+  video_url?: string | null;
   cat_a: number; // discrimination
   cat_b: number; // difficulty
   cat_c: number; // guessing
@@ -101,6 +128,8 @@ export interface PlacementTestSession {
   student_email: string;
   current_theta: number;
   estimated_level: CEFRLevel;
+  confidence?: number;
+  standard_error?: number;
   questions_administered: string[];
   responses: Array<{
     question_id: string;
@@ -109,6 +138,11 @@ export interface PlacementTestSession {
     score: number;
     theta_before: number;
     theta_after: number;
+    a?: number;
+    b?: number;
+    c?: number;
+    standard_error?: number;
+    confidence?: number;
   }>;
   status: 'in_progress' | 'completed';
   score: number;
@@ -197,7 +231,11 @@ export async function getQuizQuestions(filters?: {
     query = query.eq('level', filters.level);
   }
   if (filters?.qtype) {
-    query = query.eq('qtype', filters.qtype);
+    if (filters.qtype === 'multiple_choice') {
+      query = query.in('qtype', ['multiple_choice', 'multi_select']);
+    } else {
+      query = query.eq('qtype', filters.qtype);
+    }
   }
   if (filters?.search) {
     query = query.ilike('title', `%${filters.search}%`);
@@ -240,12 +278,17 @@ export async function upsertQuizQuestion(
   const initialCatA = question.cat_a !== undefined ? question.cat_a : 1.0;
   const initialCatC = question.cat_c !== undefined ? question.cat_c : 0.0;
 
+  const contentObj = question.content || {};
+  if (question.video_url !== undefined) {
+    contentObj.video_url = question.video_url || undefined;
+  }
+
   const payload: any = {
     title: question.title.trim(),
     level: question.level,
     qtype: question.qtype,
     category_id: question.category_id || null,
-    content: question.content || {},
+    content: contentObj,
     explanation: question.explanation || null,
     audio_url: question.audio_url || null,
     image_url: question.image_url || null,
@@ -504,7 +547,16 @@ export async function getPlacementTestAttempts(filters?: {
     console.error('Error fetching placement test attempts:', error);
     return [];
   }
-  return (data as PlacementTestSession[]) || [];
+  return ((data as PlacementTestSession[]) || []).map((att) => {
+    const lastResp = att.responses && att.responses.length > 0
+      ? att.responses[att.responses.length - 1]
+      : null;
+    return {
+      ...att,
+      confidence: lastResp?.confidence ?? (att.status === 'completed' ? 100 : 0),
+      standard_error: lastResp?.standard_error,
+    };
+  });
 }
 
 export async function deletePlacementTestAttempt(id: string): Promise<boolean> {
@@ -581,7 +633,14 @@ export async function startPlacementTestSession(student: {
     ? allQuestions.find((q) => q.id === selectedItem.id) || null
     : allQuestions[0];
 
-  return { session: session as PlacementTestSession, firstQuestion };
+  return {
+    session: {
+      ...(session as PlacementTestSession),
+      confidence: 0,
+      standard_error: 1.0,
+    },
+    firstQuestion,
+  };
 }
 
 export async function processPlacementAnswer(
@@ -619,36 +678,32 @@ export async function processPlacementAnswer(
   const qB = Number(question?.cat_b) || 0.0;
   const qC = Number(question?.cat_c) || 0.0;
 
-  // 3. Update response history
-  const updatedResponses = [
-    ...(session.responses || []),
-    {
-      question_id: questionId,
-      student_answer: studentAnswer,
-      is_correct: isCorrect,
-      score,
-      theta_before: thetaBefore,
-      theta_after: thetaBefore, // will update below
-    },
-  ];
+  // 3. Update response history with individual question parameters
+  const newResponseItem = {
+    question_id: questionId,
+    a: qA,
+    b: qB,
+    c: qC,
+    student_answer: studentAnswer,
+    is_correct: isCorrect,
+    score,
+    theta_before: thetaBefore,
+    theta_after: thetaBefore, // will update below
+  };
 
+  const updatedResponses = [...(session.responses || []), newResponseItem];
   const updatedAdministered = [...(session.questions_administered || []), questionId];
 
-  // 4. Estimate new theta using EduCAT MAP
-  const mapResponses = updatedResponses.map((r) => {
-    return {
-      a: qA,
-      b: qB,
-      c: qC,
-      score: r.score,
-    };
-  });
+  // 4. Estimate new theta using EduCAT MAP with individual question parameters
+  const mapResponses = updatedResponses.map((r: any) => ({
+    a: r.a ?? qA,
+    b: r.b ?? qB,
+    c: r.c ?? qC,
+    score: r.score,
+  }));
 
   const { theta: newTheta, standardError } = estimateAbilityMAP(mapResponses, thetaBefore);
   const newLevel = thetaToCEFR(newTheta);
-
-  // Update the last response with theta_after
-  updatedResponses[updatedResponses.length - 1].theta_after = newTheta;
 
   // 5. Online Calibration of the answered question
   if (question) {
@@ -674,10 +729,23 @@ export async function processPlacementAnswer(
 
   // 6. Check stopping criteria:
   // - Minimum 8 questions
-  // - Reached standardError < 0.35 OR maximum 15 questions
+  // - Reached standardError <= 0.35 OR maximum 15 questions
   const totalQuestionsAnswered = updatedAdministered.length;
   const isComplete =
     totalQuestionsAnswered >= 15 || (totalQuestionsAnswered >= 8 && standardError <= 0.35);
+
+  const confidenceLevel = calculateCATConfidence(
+    newTheta,
+    standardError,
+    totalQuestionsAnswered,
+    thetaBefore,
+    isComplete
+  );
+
+  // Update the last response with theta_after, standard_error, and confidence
+  updatedResponses[updatedResponses.length - 1].theta_after = newTheta;
+  (updatedResponses[updatedResponses.length - 1] as any).standard_error = standardError;
+  (updatedResponses[updatedResponses.length - 1] as any).confidence = confidenceLevel;
 
   let nextQuestion: QuizQuestion | null = null;
 
@@ -700,15 +768,19 @@ export async function processPlacementAnswer(
     }
     // If no more questions available in bank, finish
     if (!nextQuestion) {
+      const finalSession: PlacementTestSession = {
+        ...session,
+        status: 'completed',
+        current_theta: newTheta,
+        estimated_level: newLevel,
+        confidence: 100,
+        standard_error: standardError,
+        questions_administered: updatedAdministered,
+        responses: updatedResponses,
+      };
+
       return {
-        session: {
-          ...session,
-          status: 'completed',
-          current_theta: newTheta,
-          estimated_level: newLevel,
-          questions_administered: updatedAdministered,
-          responses: updatedResponses,
-        },
+        session: finalSession,
         nextQuestion: null,
         isComplete: true,
         finalLevel: newLevel,
@@ -737,8 +809,14 @@ export async function processPlacementAnswer(
     console.error('Error updating placement test session:', updateErr);
   }
 
+  const finalReturnedSession: PlacementTestSession = {
+    ...((updatedSession as PlacementTestSession) || session),
+    confidence: confidenceLevel,
+    standard_error: standardError,
+  };
+
   return {
-    session: (updatedSession as PlacementTestSession) || session,
+    session: finalReturnedSession,
     nextQuestion,
     isComplete,
     finalLevel: newLevel,

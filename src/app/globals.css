@@ -13,6 +13,7 @@
   --app-card-surface: #f8fafc;            /* Subtle light container */
   --app-title: #ab2124;                    /* Titles / Headings: Brand Red */
   --app-icon: #ab2124;                     /* Primary Brand Icons: Brand Red */
+  --app-primary: #ab2124;                  /* Primary Brand Color: Brand Red */
   --app-text-primary: #111827;             /* Content / Body: Crisp Black */
   --app-text-secondary: #4b5563;           /* Secondary / Supporting: Medium Gray */
   --app-border: #e5e7eb;                   /* Clean light border */
@@ -95,6 +96,7 @@
   --app-card-surface: #17181d;            /* Elevated surface */
   --app-title: #ffc000;                    /* Titles / Headings: Brand Yellow */
   --app-icon: #ffc000;                     /* Primary Brand Icons: Brand Yellow */
+  --app-primary: #ffc000;                  /* Primary Brand Color: Brand Yellow */
   --app-text-primary: #ffffff;             /* Content / Body: Pure White */
   --app-text-secondary: #ffffff;           /* Secondary / Supporting: Pure White */
   --app-border: #23252c;                   /* Refined dark border */
@@ -285,6 +287,22 @@ md-assist-chip [slot="icon"] {
   justify-content: center !important;
   vertical-align: middle !important;
   box-sizing: border-box;
+}
+
+/* MD3 Chip Custom Styling */
+.md-chip-level,
+.md-chip-qtype,
+.md-chip-meta {
+  --md-assist-chip-label-text-color: var(--app-text-primary) !important;
+  --md-assist-chip-leading-icon-color: var(--app-primary) !important;
+  --md-assist-chip-container-color: var(--md-sys-color-surface-container) !important;
+  --md-assist-chip-outline-color: var(--app-border) !important;
+  --md-filter-chip-label-text-color: var(--app-text-primary) !important;
+  --md-filter-chip-leading-icon-color: var(--app-primary) !important;
+  font-weight: 600 !important;
+  pointer-events: none !important;
+  cursor: default !important;
+  user-select: none !important;
 }
 
 /* MD3 Standardized Circular Icon Buttons with Background & Border */
