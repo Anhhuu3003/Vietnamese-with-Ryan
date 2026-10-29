@@ -126,9 +126,10 @@ export interface QuizSubmission {
 
 export interface PlacementTestSession {
   id: string;
+  candidate_number?: string | null;
   student_id?: string | null;
   student_name?: string | null;
-  student_email: string;
+  student_email?: string | null;
   current_theta: number;
   estimated_level: CEFRLevel;
   confidence?: number;
@@ -542,7 +543,8 @@ export async function getPlacementTestAttempts(filters?: {
     query = query.eq('status', filters.status);
   }
   if (filters?.search && filters.search.trim()) {
-    query = query.ilike('student_name', `%${filters.search.trim()}%`);
+    const s = filters.search.trim();
+    query = query.or(`candidate_number.ilike.%${s}%,student_name.ilike.%${s}%`);
   }
 
   const { data, error } = await query;
@@ -579,9 +581,9 @@ export async function deletePlacementTestAttempt(id: string): Promise<boolean> {
 }
 
 export async function startPlacementTestSession(student: {
+  candidate_number: string;
   student_id?: string;
   student_name?: string;
-  student_email?: string;
   self_rating?: number;
 }): Promise<{ session: PlacementTestSession; firstQuestion: QuizQuestion | null }> {
   const supabase = getSupabase();
@@ -604,17 +606,17 @@ export async function startPlacementTestSession(student: {
   const initialLevel: CEFRLevel = STAR_TO_LEVEL[star] || 'Pre A1';
   const initialTheta: number = CEFR_DIFFICULTY_MAP[initialLevel] ?? -3.0;
 
-  const email =
-    student.student_email ||
-    `${(student.student_name || 'hoc_sinh').trim().toLowerCase().replace(/\s+/g, '_')}_${Date.now()}@placement.local`;
+  const candidateNum = String(student.candidate_number || '').trim().replace(/\D/g, '').slice(0, 8);
+  const displayName = student.student_name || (candidateNum ? `SBD ${candidateNum}` : 'Thí sinh');
 
-  // Insert placement test session
+  // Insert placement test session without student email
   const { data: session, error } = await supabase
     .from('placement_tests')
     .insert({
+      candidate_number: candidateNum,
       student_id: student.student_id || null,
-      student_name: student.student_name || 'Học sinh',
-      student_email: email,
+      student_name: displayName,
+      student_email: null,
       current_theta: initialTheta,
       estimated_level: initialLevel,
       questions_administered: [],

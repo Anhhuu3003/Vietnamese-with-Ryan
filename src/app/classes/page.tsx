@@ -49,6 +49,7 @@ import CreateAttendanceActivityModal from '@/components/attendance/CreateAttenda
 import FlashcardWorkspaceModal from '@/components/flashcards/FlashcardWorkspaceModal';
 import CreateFlashcardMaterialModal from '@/components/flashcards/CreateFlashcardMaterialModal';
 import CreateQuizActivityModal from '@/components/quiz/CreateQuizActivityModal';
+import AiGradingModal from '@/components/classes/AiGradingModal';
 import { formatDate, formatTime, formatDateTime } from '@/lib/date-format';
 
 const LEVEL_OPTIONS = [
@@ -304,6 +305,7 @@ function ClassesContent() {
     timestamp: string;
   } | null>(null);
   const [submissionsError, setSubmissionsError] = useState<string | null>(null);
+  const [aiGradingSub, setAiGradingSub] = useState<ClassroomSubmission | null>(null);
 
   // Sync course from URL route or query param
   useEffect(() => {
@@ -4446,17 +4448,29 @@ function ClassesContent() {
                                       </div>
                                     </td>
 
-                                    {/* Sync Grade Button */}
+                                    {/* Grade Actions */}
                                     <td className="px-4 py-3 text-right">
-                                      <MdFilledButton
-                                        onClick={() => handleSyncGrade(sub)}
-                                        disabled={isSyncing}
-                                      >
-                                        <span className="material-symbols-outlined" slot="icon">
-                                          {isSyncing ? 'sync' : 'send'}
-                                        </span>
-                                        {isSyncing ? t.syncingBtn : t.syncGradeBtn}
-                                      </MdFilledButton>
+                                      <div className="flex items-center justify-end space-x-2">
+                                        <button
+                                          type="button"
+                                          onClick={() => setAiGradingSub(sub)}
+                                          disabled={isSyncing}
+                                          className="px-3 py-1.5 rounded-full border border-[var(--app-border)] hover:bg-[var(--md-sys-color-surface-container)] text-[var(--app-primary)] text-xs font-bold transition-all cursor-pointer flex items-center space-x-1 shrink-0 active:scale-95 shadow-2xs"
+                                          title={lang === 'vi' ? 'Chấm bài với Gemini AI' : 'Grade with Gemini AI'}
+                                        >
+                                          <span className="material-symbols-outlined text-sm">auto_awesome</span>
+                                          <span>{lang === 'vi' ? 'AI Chấm' : 'AI Grade'}</span>
+                                        </button>
+                                        <MdFilledButton
+                                          onClick={() => handleSyncGrade(sub)}
+                                          disabled={isSyncing}
+                                        >
+                                          <span className="material-symbols-outlined" slot="icon">
+                                            {isSyncing ? 'sync' : 'send'}
+                                          </span>
+                                          {isSyncing ? t.syncingBtn : t.syncGradeBtn}
+                                        </MdFilledButton>
+                                      </div>
                                     </td>
                                   </tr>
                                 );
@@ -6595,6 +6609,22 @@ function ClassesContent() {
           activityId={activeFlashcardActivity?.id || ''}
           activityTitle={activeFlashcardActivity?.title || 'Flashcards'}
           isStudent={isStudent}
+        />
+      )}
+
+      {/* AI GRADING MODAL */}
+      {aiGradingSub && selectedWorkForGrading && (
+        <AiGradingModal
+          isOpen={Boolean(aiGradingSub)}
+          onClose={() => setAiGradingSub(null)}
+          onApplyGrade={(grade) => {
+            setGradeInputs((prev) => ({ ...prev, [aiGradingSub.id]: String(grade) }));
+          }}
+          assignmentTitle={selectedWorkForGrading.title}
+          assignmentDescription={selectedWorkForGrading.description || ''}
+          maxPoints={selectedWorkForGrading.maxPoints && selectedWorkForGrading.maxPoints > 0 ? selectedWorkForGrading.maxPoints : 10}
+          studentName={aiGradingSub.studentName || 'Học sinh'}
+          initialContent=""
         />
       )}
     </div>

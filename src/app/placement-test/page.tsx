@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, Suspense } from 'react';
 import Script from 'next/script';
+import { useSearchParams } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import { QuizQuestion, PlacementTestSession } from '@/lib/quiz-db';
 import { CEFRLevel } from '@/lib/cat-engine';
@@ -79,16 +80,24 @@ function PlacementTestContent() {
         : 'Placement Test | Vietnamese with Ryan';
   }, [lang]);
 
-  // Test taker state (Zero login required, only name & self assessment)
-  const [studentNameInput, setStudentNameInput] = useState('');
+  // Test taker state: 8-digit candidate number & self assessment
+  const searchParams = useSearchParams();
+  const [candidateNumber, setCandidateNumber] = useState('');
   const [selfRating, setSelfRating] = useState<number>(1);
   const [hoverRating, setHoverRating] = useState<number | null>(null);
 
+  // Auto-populate candidate number from URL (?candidate-number=xxxxxxxx)
   useEffect(() => {
-    if (authStatus.user?.name && !studentNameInput) {
-      setStudentNameInput(authStatus.user.name);
+    const param =
+      searchParams.get('candidate-number') ||
+      searchParams.get('candidate_number') ||
+      searchParams.get('candidateNumber') ||
+      searchParams.get('candidate');
+    if (param) {
+      setCandidateNumber(param.replace(/\D/g, '').slice(0, 8));
     }
-  }, [authStatus.user?.name]);
+  }, [searchParams]);
+
   const [session, setSession] = useState<PlacementTestSession | null>(null);
   const [prevConfidence, setPrevConfidence] = useState<number>(0);
   const [currentQuestion, setCurrentQuestion] = useState<QuizQuestion | null>(null);
@@ -138,7 +147,17 @@ function PlacementTestContent() {
 
   async function handleStartTest(e?: React.FormEvent) {
     if (e) e.preventDefault();
-    const resolvedName = studentNameInput.trim() || authStatus.user?.name || (lang === 'vi' ? 'Học sinh' : 'Student');
+    const cleanedNumber = candidateNumber.replace(/\D/g, '').trim();
+
+    if (cleanedNumber.length !== 8) {
+      showSnackbar(
+        lang === 'vi'
+          ? 'Số báo danh phải bao gồm đúng 8 chữ số do giáo viên cấp.'
+          : 'Candidate number must be exactly 8 digits provided by your teacher.',
+        'error'
+      );
+      return;
+    }
 
     try {
       setStarting(true);
@@ -160,9 +179,7 @@ function PlacementTestContent() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'start',
-          student_name: resolvedName,
-          student_id: authStatus.user?.userId || undefined,
-          student_email: authStatus.user?.email || undefined,
+          candidate_number: cleanedNumber,
           recaptcha_token: recaptcha_token || undefined,
           self_rating: selfRating,
         }),
@@ -317,7 +334,7 @@ function PlacementTestContent() {
               {lang === 'vi' ? 'Chứng Nhận Trình Độ Tiếng Việt' : 'Certificate of Vietnamese Proficiency'}
             </h1>
             <p className="text-xs sm:text-sm text-[var(--app-text-secondary)] mt-2 font-medium">
-              {lang === 'vi' ? 'Thí sinh: ' : 'Candidate: '}<strong>{session.student_name}</strong>
+              {lang === 'vi' ? 'Số báo danh: ' : 'Candidate Number: '}<strong>{session.candidate_number || session.student_name}</strong>
               {lang === 'vi' ? ' • Chuẩn hóa theo EduCAT IRT & MFI' : ' • Standardized via EduCAT IRT & MFI'}
             </p>
           </div>
@@ -434,7 +451,7 @@ function PlacementTestContent() {
               {lang === 'vi' ? `Câu ${questionIndex}` : `Question ${questionIndex}`}
             </span>
             <span className="text-xs font-bold text-[var(--app-text-secondary)]">
-              {lang === 'vi' ? 'Thí sinh: ' : 'Candidate: '}<strong className="text-[var(--app-title)]">{session.student_name}</strong>
+              {lang === 'vi' ? 'Số báo danh: ' : 'Candidate #: '}<strong className="text-[var(--app-title)]">{session.candidate_number || session.student_name}</strong>
             </span>
           </div>
 
@@ -568,19 +585,28 @@ function PlacementTestContent() {
         {lang === 'vi' ? 'Bài kiểm tra trình độ' : 'Placement Test'}
       </h1>
 
-      {/* Name Input Form */}
+      {/* Candidate Number Form */}
       <form
         onSubmit={handleStartTest}
         className="w-full p-6 sm:p-8 rounded-3xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-md space-y-5 text-left"
       >
         <MdFilledTextField
-          label={lang === 'vi' ? 'Họ và tên của bạn *' : 'Your Full Name *'}
+          label={lang === 'vi' ? 'Số báo danh (8 chữ số) *' : 'Candidate Number (8 digits) *'}
           required
           autoFocus
-          value={studentNameInput}
-          onInput={(e: any) => setStudentNameInput(e.target.value)}
-          placeholder={lang === 'vi' ? 'Ví dụ: Nguyễn Văn An, John Smith...' : 'e.g. John Smith, Nguyen Van An...'}
+          value={candidateNumber}
+          onInput={(e: any) => {
+            const digits = e.target.value.replace(/\D/g, '').slice(0, 8);
+            setCandidateNumber(digits);
+          }}
+          placeholder="Ví dụ: 87219453"
+          maxLength={8}
           style={{ width: '100%' }}
+          supportingText={
+            lang === 'vi'
+              ? 'Nhập 8 chữ số do giáo viên cấp hoặc mở từ liên kết được gửi'
+              : 'Enter the 8-digit number provided by your teacher'
+          }
         />
 
         {/* 5-Star Self Assessment Section */}
@@ -643,7 +669,7 @@ function PlacementTestContent() {
 
         <MdFilledButton
           type="submit"
-          disabled={starting || !studentNameInput.trim()}
+          disabled={starting || candidateNumber.length !== 8}
           style={{ width: '100%' }}
         >
           {starting ? (

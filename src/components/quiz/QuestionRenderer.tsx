@@ -113,25 +113,34 @@ export default function QuestionRenderer({
               : 'bg-red-500/10 border-red-500/30 text-[var(--app-text-primary)]'
           }`}
         >
-          <div className="flex items-center space-x-2 font-bold text-sm">
-            <span
-              className={`material-symbols-outlined text-lg ${
-                result.isCorrect ? 'text-green-600 dark:text-green-400' : 'text-[var(--app-primary)]'
-              }`}
-            >
-              {result.isCorrect ? 'check_circle' : 'cancel'}
-            </span>
-            <span className="text-[var(--app-title)]">
-              {result.isCorrect
-                ? lang === 'vi'
-                  ? 'Chính xác'
-                  : 'Correct'
-                : lang === 'vi'
-                ? 'Chưa chính xác'
-                : 'Incorrect'}{' '}
-              ({lang === 'vi' ? 'Điểm: ' : 'Score: '}
-              {result.score ?? 0})
-            </span>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-2 font-bold text-sm">
+              <span
+                className={`material-symbols-outlined text-lg ${
+                  result.isCorrect ? 'text-green-600 dark:text-green-400' : 'text-[var(--app-primary)]'
+                }`}
+              >
+                {result.isCorrect ? 'check_circle' : 'cancel'}
+              </span>
+              <span className="text-[var(--app-title)]">
+                {result.isCorrect
+                  ? lang === 'vi'
+                    ? 'Chính xác'
+                    : 'Correct'
+                  : lang === 'vi'
+                  ? 'Chưa chính xác'
+                  : 'Incorrect'}{' '}
+                ({lang === 'vi' ? 'Điểm: ' : 'Score: '}
+                {result.score ?? 0})
+              </span>
+            </div>
+
+            {question.qtype === 'open_ended' && (
+              <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] shadow-2xs">
+                <span className="material-symbols-outlined text-xs">auto_awesome</span>
+                <span>Gemini AI</span>
+              </span>
+            )}
           </div>
           {result.feedback && (
             <p className="text-xs mt-1.5 font-medium leading-relaxed">{result.feedback}</p>

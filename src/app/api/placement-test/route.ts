@@ -65,11 +65,14 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const { student_id, student_name, student_email, recaptcha_token, self_rating } = body;
-      const resolvedName = (student_name || '').trim().substring(0, 100);
+      const { candidate_number, recaptcha_token, self_rating } = body;
+      const cleanedCandidateNumber = String(candidate_number || '').trim().replace(/\D/g, '');
 
-      if (!resolvedName) {
-        return NextResponse.json({ error: 'Vui lòng nhập họ và tên của bạn.' }, { status: 400 });
+      if (!/^\d{8}$/.test(cleanedCandidateNumber)) {
+        return NextResponse.json(
+          { error: 'Số báo danh không hợp lệ. Vui lòng nhập đúng 8 chữ số do giáo viên cấp.' },
+          { status: 400 }
+        );
       }
 
       // 2. Mandatory reCAPTCHA v3 Verification (Unless authenticated teacher/admin)
@@ -89,9 +92,7 @@ export async function POST(req: NextRequest) {
       }
 
       const { session, firstQuestion } = await startPlacementTestSession({
-        student_id,
-        student_name: resolvedName,
-        student_email,
+        candidate_number: cleanedCandidateNumber,
         self_rating: typeof self_rating === 'number' ? self_rating : 1,
       });
 

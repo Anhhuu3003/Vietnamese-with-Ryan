@@ -44,12 +44,19 @@ export default function AttemptDetailModal({
             <div>
               <h3 className="font-bold text-lg text-[var(--app-title)]">
                 {lang === 'vi' ? 'Chi tiết bài làm: ' : 'Attempt Details: '}
-                {session.student_name || defaultStudent}
+                {session.candidate_number ? `SBD ${session.candidate_number}` : (session.student_name || defaultStudent)}
               </h3>
               <p className="text-xs text-[var(--app-text-secondary)] font-medium">
-                {session.student_email || (lang === 'vi' ? 'Khách vãng lai' : 'Guest student')} •{' '}
+                {session.candidate_number && (
+                  <span>
+                    {lang === 'vi' ? 'Số báo danh: ' : 'Candidate #: '}
+                    <strong className="text-[var(--app-title)]">{session.candidate_number}</strong>
+                    {' • '}
+                  </span>
+                )}
                 {lang === 'vi' ? 'Trình độ: ' : 'Level: '}
-                {session.estimated_level} (θ ≈ {Number(session.current_theta).toFixed(2)})
+                <strong className="text-[var(--app-primary)]">{session.estimated_level}</strong>
+                {' '}(θ ≈ {Number(session.current_theta).toFixed(2)})
               </p>
             </div>
           </div>
