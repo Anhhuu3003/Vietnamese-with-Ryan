@@ -49,7 +49,7 @@ export function getQuestionTypeLabel(qtype: QuestionType | string, lang: string 
     multi_select: { vi: 'Trắc nghiệm', en: 'Multiple Choice' },
     true_false: { vi: 'Đúng / Sai', en: 'True / False' },
     fill_in_blanks: { vi: 'Điền chỗ trống', en: 'Fill in Blanks' },
-    open_ended: { vi: 'Tự luận AI', en: 'Open Ended' },
+    open_ended: { vi: 'Tự luận', en: 'Open Ended' },
     passage: { vi: 'Đọc hiểu', en: 'Passage' },
     drag_and_drop: { vi: 'Kéo thả chữ', en: 'Drag & Drop' },
     dropdown: { vi: 'Menu thả xuống', en: 'Dropdown' },

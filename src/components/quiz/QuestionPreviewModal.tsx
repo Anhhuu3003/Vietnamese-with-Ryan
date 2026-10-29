@@ -65,7 +65,7 @@ export default function QuestionPreviewModal({
             </div>
             <div>
               <h3 className="font-bold text-lg text-[var(--app-title)]">
-                {lang === 'vi' ? 'Xem trước câu hỏi (Preview)' : 'Question Preview'}
+                {lang === 'vi' ? 'Xem trước câu hỏi' : 'Question Preview'}
               </h3>
               <MdChipSet className="mt-1">
                 <MdAssistChip className="md-chip-level" label={question.level}>
@@ -144,19 +144,19 @@ export default function QuestionPreviewModal({
             </div>
             <div className="grid grid-cols-3 gap-2 font-medium text-[var(--app-text-secondary)]">
               <div>
-                {lang === 'vi' ? 'Độ phân biệt (a): ' : 'Discrimination (a): '}
+                {lang === 'vi' ? 'Độ phân biệt a: ' : 'Discrimination a: '}
                 <strong className="text-[var(--app-text-primary)]">
                   {Number(question.cat_a).toFixed(2)}
                 </strong>
               </div>
               <div>
-                {lang === 'vi' ? 'Độ khó (b): ' : 'Difficulty (b): '}
+                {lang === 'vi' ? 'Độ khó b: ' : 'Difficulty b: '}
                 <strong className="text-[var(--app-text-primary)]">
                   {Number(question.cat_b).toFixed(2)}
                 </strong>
               </div>
               <div>
-                {lang === 'vi' ? 'Đoán mò (c): ' : 'Guessing (c): '}
+                {lang === 'vi' ? 'Đoán mò c: ' : 'Guessing c: '}
                 <strong className="text-[var(--app-text-primary)]">
                   {Number(question.cat_c).toFixed(2)}
                 </strong>

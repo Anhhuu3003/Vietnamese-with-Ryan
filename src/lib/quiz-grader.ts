@@ -150,19 +150,25 @@ export async function gradeQuestionAnswer(
     }
 
     case 'drag_and_drop': {
-      // content.slots: Record<string, string> -> slotId: expectedItemId
-      const slots = content.slots || {};
-      const slotKeys = Object.keys(slots);
-      if (slotKeys.length === 0) return { isCorrect: true, score: 1.0 };
+      // content.slots: Record<string, string> or content.blanks: string[]
+      const slots: Record<string, string> = content.slots || {};
+      const blanks: string[] = content.blanks || [];
+      const expectedKeys =
+        Object.keys(slots).length > 0
+          ? Object.keys(slots)
+          : blanks.map((_: any, i: number) => String(i));
+      if (expectedKeys.length === 0) return { isCorrect: true, score: 1.0 };
 
       let matches = 0;
-      for (const k of slotKeys) {
-        if (String(studentAnswer?.[k]).trim() === String(slots[k]).trim()) {
+      for (const k of expectedKeys) {
+        const expected = slots[k] || blanks[Number(k)] || '';
+        const studentVal = String(studentAnswer?.[k] || studentAnswer?.[Number(k)] || '').trim();
+        if (studentVal.toLowerCase() === expected.toLowerCase()) {
           matches++;
         }
       }
 
-      const score = matches / slotKeys.length;
+      const score = matches / expectedKeys.length;
       return {
         isCorrect: score >= 0.99,
         score: Math.round(score * 100) / 100,
@@ -171,20 +177,25 @@ export async function gradeQuestionAnswer(
     }
 
     case 'dropdown': {
-      // content.dropdowns: Record<string, { correct: string }>
+      // content.dropdowns or content.blanks or content.slots
       const dropdowns = content.dropdowns || {};
-      const keys = Object.keys(dropdowns);
-      if (keys.length === 0) return { isCorrect: true, score: 1.0 };
+      const blanks = content.blanks || [];
+      const expectedKeys =
+        Object.keys(dropdowns).length > 0
+          ? Object.keys(dropdowns)
+          : blanks.map((_: any, i: number) => String(i));
+      if (expectedKeys.length === 0) return { isCorrect: true, score: 1.0 };
 
       let matches = 0;
-      for (const k of keys) {
-        const expected = dropdowns[k]?.correct;
-        if (String(studentAnswer?.[k]).trim() === String(expected).trim()) {
+      for (const k of expectedKeys) {
+        const expected = dropdowns[k]?.correct || blanks[Number(k)] || '';
+        const studentVal = String(studentAnswer?.[k] || studentAnswer?.[Number(k)] || '').trim();
+        if (studentVal.toLowerCase() === expected.toLowerCase()) {
           matches++;
         }
       }
 
-      const score = matches / keys.length;
+      const score = matches / expectedKeys.length;
       return {
         isCorrect: score >= 0.99,
         score: Math.round(score * 100) / 100,
@@ -255,10 +266,33 @@ export async function gradeQuestionAnswer(
     }
 
     case 'hot_text': {
-      // content.correctIndices: number[]
+      const correctChoices: string[] = content.correctChoices || [];
       const correctIndices: number[] = content.correctIndices || [];
-      const studentIndices: number[] = Array.isArray(studentAnswer) ? studentAnswer : [];
 
+      if (correctChoices.length > 0) {
+        const sArr: string[] = Array.isArray(studentAnswer)
+          ? studentAnswer.map((s) => String(s).trim().toLowerCase())
+          : studentAnswer
+          ? [String(studentAnswer).trim().toLowerCase()]
+          : [];
+        const cSet = new Set(correctChoices.map((c) => c.trim().toLowerCase()));
+        const sSet = new Set(sArr);
+
+        if (cSet.size === 0) return { isCorrect: true, score: 1.0 };
+        let matches = 0;
+        for (const item of sSet) {
+          if (cSet.has(item)) matches++;
+        }
+        const mistakes = sSet.size - matches;
+        const score = Math.max(0, (matches - mistakes * 0.5) / cSet.size);
+        return {
+          isCorrect: score >= 0.99,
+          score: Math.round(score * 100) / 100,
+          explanation: question.explanation || undefined,
+        };
+      }
+
+      const studentIndices: number[] = Array.isArray(studentAnswer) ? studentAnswer : [];
       const cSet = new Set(correctIndices);
       const sSet = new Set(studentIndices);
 

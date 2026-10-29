@@ -176,8 +176,8 @@ export default function QuestionBankPage() {
     if (
       !confirm(
         lang === 'vi'
-          ? 'Thêm các câu hỏi mẫu chuẩn CEFR (A1-C2) và các dạng câu hỏi phong phú vào Ngân hàng câu hỏi?'
-          : 'Seed standard CEFR (A1-C2) sample questions with diverse question types into the Question Bank?'
+          ? 'Thêm các câu hỏi mẫu và các dạng câu hỏi phong phú vào Ngân hàng câu hỏi?'
+          : 'Seed sample questions with diverse question types into the Question Bank?'
       )
     )
       return;
@@ -378,7 +378,7 @@ export default function QuestionBankPage() {
         {questions.length === 0 && (
           <div className="flex items-center space-x-3">
             <MdOutlinedButton onClick={handleSeedSampleQuestions}>
-              {lang === 'vi' ? '+ Tạo câu hỏi mẫu (A1-C2)' : '+ Generate sample questions (A1-C2)'}
+              {lang === 'vi' ? '+ Tạo câu hỏi mẫu' : '+ Generate sample questions'}
             </MdOutlinedButton>
           </div>
         )}
@@ -492,7 +492,7 @@ export default function QuestionBankPage() {
                 style={{ width: '100%' }}
               >
                 <MdSelectOption value="ALL">
-                  <div slot="headline">{lang === 'vi' ? 'Mọi cấp độ (Pre A1-C2)' : 'All levels (Pre A1-C2)'}</div>
+                  <div slot="headline">{lang === 'vi' ? 'Tất cả cấp độ' : 'All levels'}</div>
                 </MdSelectOption>
                 {['Pre A1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((lvl) => (
                   <MdSelectOption key={lvl} value={lvl}><div slot="headline">{lvl}</div></MdSelectOption>
@@ -521,7 +521,7 @@ export default function QuestionBankPage() {
                   <div slot="headline">{lang === 'vi' ? 'Điền chỗ trống' : 'Fill in the Blanks'}</div>
                 </MdSelectOption>
                 <MdSelectOption value="open_ended">
-                  <div slot="headline">{lang === 'vi' ? 'Tự luận (AI chấm)' : 'Open Ended (AI graded)'}</div>
+                  <div slot="headline">{lang === 'vi' ? 'Tự luận' : 'Open Ended'}</div>
                 </MdSelectOption>
                 <MdSelectOption value="passage">
                   <div slot="headline">{lang === 'vi' ? 'Bài đọc hiểu' : 'Reading Passage'}</div>
@@ -598,7 +598,7 @@ export default function QuestionBankPage() {
                   {lang === 'vi' ? 'Thêm câu hỏi mới' : 'Add new question'}
                 </MdFilledButton>
                 <MdOutlinedButton onClick={handleSeedSampleQuestions}>
-                  {lang === 'vi' ? '+ Tạo câu hỏi mẫu (A1-C2)' : '+ Generate sample questions (A1-C2)'}
+                  {lang === 'vi' ? '+ Tạo câu hỏi mẫu' : '+ Generate sample questions'}
                 </MdOutlinedButton>
               </div>
             </div>
@@ -626,7 +626,7 @@ export default function QuestionBankPage() {
                       </MdAssistChip>
 
                       {q.audio_url && (
-                        <MdAssistChip className="md-chip-meta pointer-events-none cursor-default select-none" label="Audio">
+                        <MdAssistChip className="md-chip-meta pointer-events-none cursor-default select-none" label={lang === 'vi' ? 'Âm thanh' : 'Audio'}>
                           <span className="material-symbols-outlined" slot="icon">volume_up</span>
                         </MdAssistChip>
                       )}
@@ -645,12 +645,12 @@ export default function QuestionBankPage() {
                     {/* CAT Statistics Badge */}
                     <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--app-text-secondary)] font-medium pt-1">
                       <span>
-                        {lang === 'vi' ? 'Độ phân biệt (a): ' : 'Discrimination (a): '}
+                        {lang === 'vi' ? 'Độ phân biệt a: ' : 'Discrimination a: '}
                         <strong>{Number(q.cat_a).toFixed(2)}</strong>
                       </span>
                       <span>•</span>
                       <span>
-                        {lang === 'vi' ? 'Độ khó (b): ' : 'Difficulty (b): '}
+                        {lang === 'vi' ? 'Độ khó b: ' : 'Difficulty b: '}
                         <strong>{Number(q.cat_b).toFixed(2)}</strong>
                       </span>
                       <span>•</span>
@@ -768,8 +768,8 @@ export default function QuestionBankPage() {
               <MdFilledSelect
                 label={
                   lang === 'vi'
-                    ? 'Danh mục cha (Phân cấp vô hạn)'
-                    : 'Parent category (Infinite hierarchy)'
+                    ? 'Danh mục cha'
+                    : 'Parent category'
                 }
                 value={newCatParentId}
                 onChange={(e: any) => setNewCatParentId(e.target.value)}
@@ -778,7 +778,7 @@ export default function QuestionBankPage() {
                 <MdSelectOption value="">
                   <div slot="headline">
                     {lang === 'vi'
-                      ? '-- Là danh mục gốc (Top Level) --'
+                      ? '-- Danh mục gốc --'
                       : '-- Top-level category --'}
                   </div>
                 </MdSelectOption>
