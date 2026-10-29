@@ -38,6 +38,13 @@ export const CEFR_INTERVALS: Record<CEFRLevel, { min: number; max: number }> = {
 };
 
 /**
+ * Computerized Adaptive Testing (CAT) Constraints & Thresholds
+ */
+export const CAT_MIN_QUESTIONS = 10;
+export const CAT_MAX_QUESTIONS = 50;
+export const CAT_TARGET_SE = 0.35;
+
+/**
  * 3PL / 2PL IRT Probability Function:
  * P(theta) = c + (1 - c) / (1 + exp(-1.702 * a * (theta - b)))
  * Using D = 1.702 to align logistic metric with normal ogive.

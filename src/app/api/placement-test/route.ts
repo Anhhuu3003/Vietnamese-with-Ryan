@@ -102,8 +102,8 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'answer') {
-      // 1. IP Rate Limiting: max 40 answers per minute per IP
-      const rateLimit = checkRateLimit(clientIp, 'placement_answer', 40, 60 * 1000);
+      // 1. IP Rate Limiting: max 80 answers per minute per IP
+      const rateLimit = checkRateLimit(clientIp, 'placement_answer', 80, 60 * 1000);
       if (!rateLimit.allowed) {
         return NextResponse.json(
           {

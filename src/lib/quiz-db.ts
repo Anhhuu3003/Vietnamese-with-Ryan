@@ -8,11 +8,14 @@ import {
   estimateAbilityMAP,
   selectNextQuestionMFI,
   thetaToCEFR,
+  CAT_MIN_QUESTIONS,
+  CAT_MAX_QUESTIONS,
+  CAT_TARGET_SE,
 } from './cat-engine';
 import type { CEFRLevel } from './cat-engine';
 
 export type { CEFRLevel };
-export { ALL_CEFR_LEVELS, calculateCATConfidence };
+export { ALL_CEFR_LEVELS, calculateCATConfidence, CAT_MIN_QUESTIONS, CAT_MAX_QUESTIONS, CAT_TARGET_SE };
 
 export interface QuizCategory {
   id: string;
@@ -728,11 +731,12 @@ export async function processPlacementAnswer(
   }
 
   // 6. Check stopping criteria:
-  // - Minimum 8 questions
-  // - Reached standardError <= 0.35 OR maximum 15 questions
+  // - Minimum CAT_MIN_QUESTIONS (10 questions)
+  // - Reached standardError <= CAT_TARGET_SE (0.35) OR maximum CAT_MAX_QUESTIONS (50 questions)
   const totalQuestionsAnswered = updatedAdministered.length;
   const isComplete =
-    totalQuestionsAnswered >= 15 || (totalQuestionsAnswered >= 8 && standardError <= 0.35);
+    totalQuestionsAnswered >= CAT_MAX_QUESTIONS ||
+    (totalQuestionsAnswered >= CAT_MIN_QUESTIONS && standardError <= CAT_TARGET_SE);
 
   const confidenceLevel = calculateCATConfidence(
     newTheta,
