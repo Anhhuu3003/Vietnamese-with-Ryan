@@ -334,7 +334,10 @@ function PlacementTestContent() {
               {lang === 'vi' ? 'Chứng Nhận Trình Độ Tiếng Việt' : 'Certificate of Vietnamese Proficiency'}
             </h1>
             <p className="text-xs sm:text-sm text-[var(--app-text-secondary)] mt-2 font-medium">
-              {lang === 'vi' ? 'Số báo danh: ' : 'Candidate Number: '}<strong>{session.candidate_number || session.student_name}</strong>
+              <strong className="text-[var(--app-title)]">{session.student_name || (lang === 'vi' ? 'Học sinh' : 'Student')}</strong>
+              {session.candidate_number && (
+                <span> • {lang === 'vi' ? 'Số báo danh: ' : 'Candidate #: '}<strong>{session.candidate_number}</strong></span>
+              )}
               {lang === 'vi' ? ' • Chuẩn hóa theo EduCAT IRT & MFI' : ' • Standardized via EduCAT IRT & MFI'}
             </p>
           </div>
@@ -450,9 +453,16 @@ function PlacementTestContent() {
             <span className="px-3 py-1 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-xs font-black">
               {lang === 'vi' ? `Câu ${questionIndex}` : `Question ${questionIndex}`}
             </span>
-            <span className="text-xs font-bold text-[var(--app-text-secondary)]">
-              {lang === 'vi' ? 'Số báo danh: ' : 'Candidate #: '}<strong className="text-[var(--app-title)]">{session.candidate_number || session.student_name}</strong>
-            </span>
+            <div className="flex items-center space-x-1.5 text-xs font-bold">
+              {session.student_name && (
+                <span className="text-[var(--app-title)]">{session.student_name}</span>
+              )}
+              {session.candidate_number && (
+                <span className="text-[var(--app-text-secondary)]">
+                  (SBD: <strong className="text-[var(--app-title)]">{session.candidate_number}</strong>)
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="flex items-center space-x-3">
@@ -602,11 +612,6 @@ function PlacementTestContent() {
           placeholder="Ví dụ: 87219453"
           maxLength={8}
           style={{ width: '100%' }}
-          supportingText={
-            lang === 'vi'
-              ? 'Nhập 8 chữ số do giáo viên cấp hoặc mở từ liên kết được gửi'
-              : 'Enter the 8-digit number provided by your teacher'
-          }
         />
 
         {/* 5-Star Self Assessment Section */}

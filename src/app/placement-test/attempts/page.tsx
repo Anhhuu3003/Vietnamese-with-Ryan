@@ -30,13 +30,16 @@ export default function PlacementTestAttemptsPage() {
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; studentName?: string | null } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showGenerateModal, setShowGenerateModal] = useState(false);
+  const [newCandidateName, setNewCandidateName] = useState('');
   const [generatedCandidateNumber, setGeneratedCandidateNumber] = useState('');
+  const [isSubmittingCandidate, setIsSubmittingCandidate] = useState(false);
 
   function generateRandom8Digits(): string {
     return String(Math.floor(10000000 + Math.random() * 90000000));
   }
 
   function handleOpenGenerateModal() {
+    setNewCandidateName('');
     setGeneratedCandidateNumber(generateRandom8Digits());
     setShowGenerateModal(true);
   }
@@ -52,6 +55,67 @@ export default function PlacementTestAttemptsPage() {
         : `Copied test link with Candidate #${num}!`,
       'success'
     );
+  }
+
+  async function handleSaveAndIssueCandidate() {
+    const trimmedName = newCandidateName.trim();
+    if (!trimmedName) {
+      showSnackbar(
+        lang === 'vi' ? 'Vui lòng nhập họ và tên thí sinh.' : 'Please enter candidate name.',
+        'error'
+      );
+      return;
+    }
+    const cleanedNum = generatedCandidateNumber.replace(/\D/g, '').slice(0, 8);
+    if (cleanedNum.length !== 8) {
+      showSnackbar(
+        lang === 'vi' ? 'Số báo danh phải có đúng 8 chữ số.' : 'Candidate number must be 8 digits.',
+        'error'
+      );
+      return;
+    }
+
+    try {
+      setIsSubmittingCandidate(true);
+      const res = await fetch('/api/placement-test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create_candidate',
+          candidate_number: cleanedNum,
+          student_name: trimmedName,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || (lang === 'vi' ? 'Lỗi tạo số báo danh' : 'Failed to issue candidate number'));
+      }
+
+      if (data.session) {
+        setAttempts((prev) => [
+          data.session,
+          ...prev.filter((a) => a.id !== data.session.id && a.candidate_number !== cleanedNum),
+        ]);
+      }
+
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      const link = `${origin}/placement-test?candidate-number=${cleanedNum}`;
+      navigator.clipboard.writeText(link);
+
+      showSnackbar(
+        lang === 'vi'
+          ? `Đã cấp SBD ${cleanedNum} cho thí sinh "${trimmedName}" và sao chép link làm bài!`
+          : `Issued Candidate #${cleanedNum} for "${trimmedName}" and copied link!`,
+        'success'
+      );
+
+      setShowGenerateModal(false);
+    } catch (err: any) {
+      showSnackbar(err.message, 'error');
+    } finally {
+      setIsSubmittingCandidate(false);
+    }
   }
 
   useEffect(() => {
@@ -84,7 +148,7 @@ export default function PlacementTestAttemptsPage() {
     navigator.clipboard.writeText(link);
     showSnackbar(
       lang === 'vi'
-        ? 'Đã sao chép link làm bài kiểm tra cho học sinh (/placement-test)!'
+        ? 'Đã sao chép link làm bài cho học sinh (/placement-test)!'
         : 'Copied test link for students (/placement-test)!',
       'success'
     );
@@ -158,7 +222,7 @@ export default function PlacementTestAttemptsPage() {
       <div className="p-4 rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] flex flex-wrap items-center gap-3 mb-6 shadow-2xs">
         <div className="w-full sm:w-64">
           <MdFilledTextField
-            label={lang === 'vi' ? 'Tìm theo số báo danh...' : 'Search candidate number...'}
+            label={lang === 'vi' ? 'Tìm theo SBD, họ tên...' : 'Search candidate, name...'}
             value={searchQuery}
             onInput={(e: any) => setSearchQuery(e.target.value)}
             style={{ width: '100%' }}
@@ -193,11 +257,14 @@ export default function PlacementTestAttemptsPage() {
             <MdSelectOption value="ALL">
               <div slot="headline">{lang === 'vi' ? 'Mọi trạng thái' : 'All statuses'}</div>
             </MdSelectOption>
-            <MdSelectOption value="completed">
-              <div slot="headline">{lang === 'vi' ? 'Đã hoàn thành' : 'Completed'}</div>
+            <MdSelectOption value="not_started">
+              <div slot="headline">{lang === 'vi' ? 'Chưa bắt đầu' : 'Not started'}</div>
             </MdSelectOption>
             <MdSelectOption value="in_progress">
               <div slot="headline">{lang === 'vi' ? 'Đang làm bài' : 'In progress'}</div>
+            </MdSelectOption>
+            <MdSelectOption value="completed">
+              <div slot="headline">{lang === 'vi' ? 'Đã hoàn thành' : 'Completed'}</div>
             </MdSelectOption>
           </MdFilledSelect>
         </div>
@@ -205,7 +272,6 @@ export default function PlacementTestAttemptsPage() {
         <div className="w-full sm:w-auto sm:ml-auto flex items-center space-x-2">
           <MdFilledButton
             onClick={handleOpenGenerateModal}
-            title={lang === 'vi' ? 'Cấp số báo danh 8 chữ số cho học sinh' : 'Issue 8-digit candidate number for student'}
           >
             <span className="material-symbols-outlined" slot="icon">badge</span>
             {lang === 'vi' ? 'Cấp số báo danh' : 'Issue Candidate #'}
@@ -213,11 +279,6 @@ export default function PlacementTestAttemptsPage() {
 
           <MdOutlinedButton
             onClick={handleCopyTakerLink}
-            title={
-              lang === 'vi'
-                ? 'Sao chép đường dẫn làm bài cho học sinh (/placement-test)'
-                : 'Copy test link for students (/placement-test)'
-            }
           >
             <span className="material-symbols-outlined" slot="icon">link</span>
             {lang === 'vi' ? 'Sao chép link chung' : 'Copy general link'}
@@ -234,11 +295,6 @@ export default function PlacementTestAttemptsPage() {
           <p className="text-sm font-bold text-[var(--app-text-primary)]">
             {lang === 'vi' ? 'Chưa có lượt làm bài nào phù hợp.' : 'No matching test attempts found.'}
           </p>
-          <p className="text-xs text-[var(--app-text-secondary)]">
-            {lang === 'vi'
-              ? 'Nhấn "Cấp số báo danh" để tạo mã 8 chữ số và gửi link cho học sinh tham gia kiểm tra.'
-              : 'Click "Issue Candidate #" to generate an 8-digit code and share the test link.'}
-          </p>
         </div>
       ) : (
         <div className="border border-[var(--app-border)] rounded-2xl bg-[var(--app-card-bg)] overflow-hidden shadow-2xs">
@@ -246,6 +302,9 @@ export default function PlacementTestAttemptsPage() {
             <table className="w-full text-left text-xs">
               <thead className="bg-[var(--md-sys-color-surface-container)] border-b border-[var(--app-border)]">
                 <tr>
+                  <th className="p-4 font-bold text-[var(--app-text-primary)]">
+                    {lang === 'vi' ? 'Thí sinh' : 'Candidate'}
+                  </th>
                   <th className="p-4 font-bold text-[var(--app-text-primary)]">
                     {lang === 'vi' ? 'Số báo danh (SBD)' : 'Candidate Number'}
                   </th>
@@ -272,15 +331,24 @@ export default function PlacementTestAttemptsPage() {
               <tbody className="divide-y divide-[var(--app-border)]">
                 {attempts.map((att) => {
                   const isDone = att.status === 'completed';
-                  const candidateNum = att.candidate_number || att.student_name?.replace('SBD ', '') || 'N/A';
+                  const isNotStarted = att.status === 'not_started';
+                  const candidateNum = att.candidate_number || 'N/A';
+                  const studentName = att.student_name || (lang === 'vi' ? 'Học sinh' : 'Student');
+
                   return (
                     <tr
                       key={att.id}
                       className="hover:bg-[var(--md-sys-color-surface-container-low)] transition-colors"
                     >
                       <td className="p-4">
+                        <span className="font-bold text-sm text-[var(--app-title)]">
+                          {studentName}
+                        </span>
+                      </td>
+
+                      <td className="p-4">
                         <div className="flex items-center space-x-2">
-                          <span className="font-mono font-bold text-sm text-[var(--app-title)] tracking-wider">
+                          <span className="font-bold text-sm text-[var(--app-text-primary)] tracking-wide">
                             {candidateNum}
                           </span>
                           {att.candidate_number && (
@@ -297,21 +365,31 @@ export default function PlacementTestAttemptsPage() {
                       </td>
 
                       <td className="p-4">
-                        <MdAssistChip
-                          className="md-chip-level pointer-events-none cursor-default select-none"
-                          label={att.estimated_level || 'B1'}
-                        >
-                          <span className="material-symbols-outlined" slot="icon">signal_cellular_alt</span>
-                        </MdAssistChip>
+                        {isNotStarted ? (
+                          <span className="text-[var(--app-text-secondary)] font-medium">-</span>
+                        ) : (
+                          <MdAssistChip
+                            className="md-chip-level pointer-events-none cursor-default select-none"
+                            label={att.estimated_level || 'B1'}
+                          >
+                            <span className="material-symbols-outlined" slot="icon">signal_cellular_alt</span>
+                          </MdAssistChip>
+                        )}
                       </td>
 
                       <td className="p-4 font-bold text-[var(--app-text-primary)]">
-                        {Number(att.current_theta).toFixed(2)}
+                        {isNotStarted ? '-' : Number(att.current_theta).toFixed(2)}
                       </td>
 
                       <td className="p-4 font-semibold text-[var(--app-text-primary)]">
-                        <strong className="text-[var(--app-title)]">{att.score}</strong> /{' '}
-                        {att.questions_administered?.length || 0} {lang === 'vi' ? 'câu' : 'questions'}
+                        {isNotStarted ? (
+                          <span className="text-[var(--app-text-secondary)] font-medium">-</span>
+                        ) : (
+                          <>
+                            <strong className="text-[var(--app-title)]">{att.score}</strong> /{' '}
+                            {att.questions_administered?.length || 0} {lang === 'vi' ? 'câu' : 'questions'}
+                          </>
+                        )}
                       </td>
 
                       <td className="p-4 text-[var(--app-text-secondary)] font-medium">
@@ -326,24 +404,44 @@ export default function PlacementTestAttemptsPage() {
                               ? lang === 'vi'
                                 ? 'Hoàn thành'
                                 : 'Completed'
+                              : isNotStarted
+                              ? lang === 'vi'
+                                ? 'Chưa bắt đầu'
+                                : 'Not started'
                               : lang === 'vi'
                               ? 'Đang làm'
                               : 'In progress'
                           }
                         >
                           <span className="material-symbols-outlined" slot="icon">
-                            {isDone ? 'check_circle' : 'pending'}
+                            {isDone
+                              ? 'check_circle'
+                              : isNotStarted
+                              ? 'schedule'
+                              : 'pending'}
                           </span>
                         </MdAssistChip>
                       </td>
 
                       <td className="p-4 text-right">
                         <div className="flex items-center justify-end space-x-1">
-                          <MdOutlinedButton
-                            onClick={() => setSelectedAttempt(att)}
-                          >
-                            {lang === 'vi' ? 'Chi tiết' : 'Details'}
-                          </MdOutlinedButton>
+                          {att.candidate_number && (
+                            <MdIconButton
+                              onClick={() => handleCopyCandidateLink(att.candidate_number!)}
+                              title={lang === 'vi' ? 'Sao chép link làm bài' : 'Copy test link'}
+                            >
+                              <span className="material-symbols-outlined text-base text-[var(--app-primary)]">
+                                link
+                              </span>
+                            </MdIconButton>
+                          )}
+                          {!isNotStarted && (
+                            <MdOutlinedButton
+                              onClick={() => setSelectedAttempt(att)}
+                            >
+                              {lang === 'vi' ? 'Chi tiết' : 'Details'}
+                            </MdOutlinedButton>
+                          )}
                           <MdIconButton
                             onClick={() => handlePromptDelete(att.id, att.student_name)}
                             title={lang === 'vi' ? 'Xóa lượt làm bài này' : 'Delete this attempt'}
@@ -447,71 +545,94 @@ export default function PlacementTestAttemptsPage() {
                 </div>
                 <div>
                   <h3 className="font-bold text-lg text-[var(--app-title)]">
-                    {lang === 'vi' ? 'Cấp số báo danh bài thi' : 'Issue Candidate Number'}
+                    {lang === 'vi' ? 'Cấp số báo danh' : 'Issue Candidate Number'}
                   </h3>
-                  <p className="text-xs text-[var(--app-text-secondary)]">
-                    {lang === 'vi' ? 'Mã định danh 8 chữ số cho học sinh' : '8-digit unique identifier for student'}
-                  </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setShowGenerateModal(false)}
+                onClick={() => !isSubmittingCandidate && setShowGenerateModal(false)}
                 className="p-2 rounded-full hover:bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)] transition-colors cursor-pointer"
               >
                 <span className="material-symbols-outlined text-xl">close</span>
               </button>
             </div>
 
-            {/* Candidate Number Box */}
-            <div className="p-6 rounded-2xl bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)] text-center space-y-2">
-              <span className="text-xs font-bold text-[var(--app-text-secondary)] uppercase tracking-wider">
-                {lang === 'vi' ? 'Số báo danh được tạo' : 'Generated Candidate Number'}
-              </span>
-              <div className="text-4xl font-mono font-black text-[var(--app-primary)] tracking-widest">
-                {generatedCandidateNumber}
-              </div>
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => setGeneratedCandidateNumber(generateRandom8Digits())}
-                  className="text-xs font-bold text-[var(--app-text-secondary)] hover:text-[var(--app-primary)] inline-flex items-center space-x-1 cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-sm">refresh</span>
-                  <span>{lang === 'vi' ? 'Đổi số khác' : 'Generate another'}</span>
-                </button>
-              </div>
-            </div>
+            {/* Candidate Name Input */}
+            <div className="space-y-4">
+              <MdFilledTextField
+                label={lang === 'vi' ? 'Họ và tên thí sinh *' : 'Candidate Name *'}
+                value={newCandidateName}
+                onInput={(e: any) => setNewCandidateName(e.target.value)}
+                required
+                autoFocus
+                placeholder={lang === 'vi' ? 'Ví dụ: Nguyễn Văn A' : 'e.g. John Doe'}
+                style={{ width: '100%' }}
+              />
 
-            {/* Link Preview */}
-            <div className="space-y-1.5 text-left">
-              <label className="text-xs font-bold text-[var(--app-title)] block">
-                {lang === 'vi' ? 'Đường dẫn bài làm kèm SBD:' : 'Test link with Candidate Number:'}
-              </label>
-              <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--app-border)] font-mono text-xs text-[var(--app-text-primary)] break-all select-all">
-                {typeof window !== 'undefined' ? window.location.origin : ''}/placement-test?candidate-number={generatedCandidateNumber}
+              {/* Candidate Number with Randomize button */}
+              <div className="flex items-center gap-3">
+                <div className="flex-1">
+                  <MdFilledTextField
+                    label={lang === 'vi' ? 'Số báo danh (8 chữ số) *' : 'Candidate Number (8 digits) *'}
+                    value={generatedCandidateNumber}
+                    onInput={(e: any) => {
+                      const digits = e.target.value.replace(/\D/g, '').slice(0, 8);
+                      setGeneratedCandidateNumber(digits);
+                    }}
+                    maxLength={8}
+                    required
+                    style={{ width: '100%' }}
+                  />
+                </div>
+                <div className="shrink-0 pt-1">
+                  <MdOutlinedButton
+                    type="button"
+                    onClick={() => setGeneratedCandidateNumber(generateRandom8Digits())}
+                  >
+                    <span className="material-symbols-outlined" slot="icon">refresh</span>
+                    {lang === 'vi' ? 'Tạo mới' : 'Randomize'}
+                  </MdOutlinedButton>
+                </div>
               </div>
-              <p className="text-[11px] text-[var(--app-text-secondary)] leading-relaxed">
-                {lang === 'vi'
-                  ? 'Khi học sinh mở đường link này, số báo danh sẽ tự động được điền và học sinh không cần nhập họ tên hay email.'
-                  : 'When the student opens this link, their candidate number is auto-filled without needing to enter name or email.'}
-              </p>
+
+              {/* Link Preview */}
+              <div className="space-y-1.5 text-left pt-1">
+                <label className="text-xs font-bold text-[var(--app-title)] block">
+                  {lang === 'vi' ? 'Đường dẫn bài làm:' : 'Test link:'}
+                </label>
+                <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--app-border)] font-sans text-xs text-[var(--app-text-primary)] font-medium break-all select-all">
+                  {typeof window !== 'undefined' ? window.location.origin : ''}/placement-test?candidate-number={generatedCandidateNumber}
+                </div>
+              </div>
             </div>
 
             {/* Actions */}
             <div className="flex items-center justify-end space-x-2 pt-3 border-t border-[var(--app-border)]">
-              <MdTextButton type="button" onClick={() => setShowGenerateModal(false)}>
+              <MdTextButton
+                type="button"
+                onClick={() => setShowGenerateModal(false)}
+                disabled={isSubmittingCandidate}
+              >
                 {lang === 'vi' ? 'Đóng' : 'Close'}
               </MdTextButton>
               <MdFilledButton
                 type="button"
-                onClick={() => {
-                  handleCopyCandidateLink();
-                  setShowGenerateModal(false);
-                }}
+                disabled={
+                  isSubmittingCandidate ||
+                  !newCandidateName.trim() ||
+                  generatedCandidateNumber.length !== 8
+                }
+                onClick={handleSaveAndIssueCandidate}
               >
-                <span className="material-symbols-outlined" slot="icon">content_copy</span>
-                <span>{lang === 'vi' ? 'Sao chép link làm bài' : 'Copy Test Link'}</span>
+                <span className="material-symbols-outlined" slot="icon">
+                  {isSubmittingCandidate ? 'hourglass_empty' : 'save'}
+                </span>
+                <span>
+                  {isSubmittingCandidate
+                    ? (lang === 'vi' ? 'Đang lưu...' : 'Saving...')
+                    : (lang === 'vi' ? 'Lưu & Sao chép link' : 'Save & Copy Link')}
+                </span>
               </MdFilledButton>
             </div>
           </div>

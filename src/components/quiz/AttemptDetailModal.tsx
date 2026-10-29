@@ -44,7 +44,11 @@ export default function AttemptDetailModal({
             <div>
               <h3 className="font-bold text-lg text-[var(--app-title)]">
                 {lang === 'vi' ? 'Chi tiết bài làm: ' : 'Attempt Details: '}
-                {session.candidate_number ? `SBD ${session.candidate_number}` : (session.student_name || defaultStudent)}
+                {session.student_name
+                  ? `${session.student_name}${session.candidate_number ? ` (SBD ${session.candidate_number})` : ''}`
+                  : session.candidate_number
+                  ? `SBD ${session.candidate_number}`
+                  : defaultStudent}
               </h3>
               <p className="text-xs text-[var(--app-text-secondary)] font-medium">
                 {session.candidate_number && (

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   startPlacementTestSession,
+  createPlacementCandidate,
   processPlacementAnswer,
   getQuizQuestionById,
   getPlacementTestAttempts,
@@ -53,6 +54,39 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { action } = body;
 
+    if (action === 'create_candidate') {
+      const { candidate_number, student_name } = body;
+      const cleaned = String(candidate_number || '').trim().replace(/\D/g, '');
+      const name = String(student_name || '').trim();
+
+      if (!/^\d{8}$/.test(cleaned)) {
+        return NextResponse.json(
+          { error: 'Số báo danh phải bao gồm đúng 8 chữ số.' },
+          { status: 400 }
+        );
+      }
+      if (!name) {
+        return NextResponse.json(
+          { error: 'Vui lòng nhập họ và tên thí sinh.' },
+          { status: 400 }
+        );
+      }
+
+      try {
+        const session = await createPlacementCandidate({
+          candidate_number: cleaned,
+          student_name: name,
+        });
+
+        return NextResponse.json({ success: true, session });
+      } catch (err: any) {
+        return NextResponse.json(
+          { error: err.message || 'Lỗi khi tạo số báo danh cho thí sinh.' },
+          { status: 400 }
+        );
+      }
+    }
+
     if (action === 'start') {
       // 1. IP Rate Limiting: max 8 starts per 10 minutes per IP
       const rateLimit = checkRateLimit(clientIp, 'placement_start', 8, 10 * 60 * 1000);
@@ -91,16 +125,23 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const { session, firstQuestion } = await startPlacementTestSession({
-        candidate_number: cleanedCandidateNumber,
-        self_rating: typeof self_rating === 'number' ? self_rating : 1,
-      });
+      try {
+        const { session, firstQuestion } = await startPlacementTestSession({
+          candidate_number: cleanedCandidateNumber,
+          self_rating: typeof self_rating === 'number' ? self_rating : 1,
+        });
 
-      return NextResponse.json({
-        success: true,
-        session,
-        currentQuestion: firstQuestion,
-      });
+        return NextResponse.json({
+          success: true,
+          session,
+          currentQuestion: firstQuestion,
+        });
+      } catch (err: any) {
+        return NextResponse.json(
+          { error: err.message || 'Số báo danh không hợp lệ hoặc chưa được giáo viên cấp.' },
+          { status: 400 }
+        );
+      }
     }
 
     if (action === 'answer') {

@@ -148,7 +148,7 @@ export interface PlacementTestSession {
     standard_error?: number;
     confidence?: number;
   }>;
-  status: 'in_progress' | 'completed';
+  status: 'not_started' | 'in_progress' | 'completed';
   score: number;
   created_at?: string;
   updated_at?: string;
@@ -580,14 +580,87 @@ export async function deletePlacementTestAttempt(id: string): Promise<boolean> {
   return true;
 }
 
+export async function createPlacementCandidate(data: {
+  candidate_number: string;
+  student_name: string;
+}): Promise<PlacementTestSession> {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Database not configured');
+
+  const candidateNum = String(data.candidate_number || '').trim().replace(/\D/g, '').slice(0, 8);
+  if (candidateNum.length !== 8) {
+    throw new Error('Số báo danh phải bao gồm đúng 8 chữ số');
+  }
+
+  const name = String(data.student_name || '').trim();
+  if (!name) {
+    throw new Error('Vui lòng nhập tên thí sinh');
+  }
+
+  // Check if candidate number already exists
+  const { data: existing } = await supabase
+    .from('placement_tests')
+    .select('id, candidate_number')
+    .eq('candidate_number', candidateNum)
+    .limit(1);
+
+  if (existing && existing.length > 0) {
+    throw new Error(`Số báo danh ${candidateNum} đã được cấp trước đó, vui lòng chọn số khác.`);
+  }
+
+  const { data: session, error } = await supabase
+    .from('placement_tests')
+    .insert({
+      candidate_number: candidateNum,
+      student_name: name,
+      student_email: null,
+      current_theta: 0.0,
+      estimated_level: 'B1',
+      questions_administered: [],
+      responses: [],
+      status: 'not_started',
+      score: 0,
+    })
+    .select()
+    .single();
+
+  if (error) {
+    console.error('Error creating placement candidate:', error);
+    throw error;
+  }
+  return session as PlacementTestSession;
+}
+
 export async function startPlacementTestSession(student: {
   candidate_number: string;
-  student_id?: string;
-  student_name?: string;
   self_rating?: number;
 }): Promise<{ session: PlacementTestSession; firstQuestion: QuizQuestion | null }> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Database not configured');
+
+  const candidateNum = String(student.candidate_number || '').trim().replace(/\D/g, '').slice(0, 8);
+  if (candidateNum.length !== 8) {
+    throw new Error('Số báo danh phải bao gồm đúng 8 chữ số.');
+  }
+
+  // ONLY pre-issued candidate numbers registered in placement_tests are valid!
+  const { data: existingList, error: findError } = await supabase
+    .from('placement_tests')
+    .select('*')
+    .eq('candidate_number', candidateNum)
+    .order('created_at', { ascending: false })
+    .limit(1);
+
+  if (findError) {
+    console.error('Error querying candidate:', findError);
+    throw findError;
+  }
+
+  if (!existingList || existingList.length === 0) {
+    throw new Error('Số báo danh không hợp lệ hoặc chưa được giáo viên cấp. Vui lòng kiểm tra lại.');
+  }
+
+  const existingAttempt = existingList[0];
 
   // Map 1-5 stars to CEFR level & initial theta:
   // 1 star = Pre A1 (theta = -3.0)
@@ -606,24 +679,19 @@ export async function startPlacementTestSession(student: {
   const initialLevel: CEFRLevel = STAR_TO_LEVEL[star] || 'Pre A1';
   const initialTheta: number = CEFR_DIFFICULTY_MAP[initialLevel] ?? -3.0;
 
-  const candidateNum = String(student.candidate_number || '').trim().replace(/\D/g, '').slice(0, 8);
-  const displayName = student.student_name || (candidateNum ? `SBD ${candidateNum}` : 'Thí sinh');
-
-  // Insert placement test session without student email
+  // Transition attempt to 'in_progress' and initialize CAT ability estimate
   const { data: session, error } = await supabase
     .from('placement_tests')
-    .insert({
-      candidate_number: candidateNum,
-      student_id: student.student_id || null,
-      student_name: displayName,
-      student_email: null,
+    .update({
       current_theta: initialTheta,
       estimated_level: initialLevel,
       questions_administered: [],
       responses: [],
       status: 'in_progress',
       score: 0,
+      updated_at: new Date().toISOString(),
     })
+    .eq('id', existingAttempt.id)
     .select()
     .single();
 
