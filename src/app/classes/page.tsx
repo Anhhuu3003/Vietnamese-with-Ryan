@@ -4125,15 +4125,6 @@ function ClassesContent() {
                                   <p className="text-xs text-[var(--app-text-secondary)] truncate">{teacher.email || '—'}</p>
                                 </div>
                               </div>
-                              <div className="flex items-center space-x-2 shrink-0">
-                                <Link
-                                  href={`/profile/${teacher.id}`}
-                                  className="px-3 py-1.5 rounded-full text-xs font-semibold bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-primary)] border border-[var(--app-border)] no-underline flex items-center space-x-1"
-                                >
-                                  <span className="material-symbols-outlined text-sm">person</span>
-                                  <span>{lang === 'vi' ? 'Hồ sơ' : 'Profile'}</span>
-                                </Link>
-                              </div>
                             </div>
                           );
                         })}

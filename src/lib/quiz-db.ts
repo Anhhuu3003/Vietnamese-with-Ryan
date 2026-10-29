@@ -152,6 +152,8 @@ export interface PlacementTestSession {
   score: number;
   created_at?: string;
   updated_at?: string;
+  started_at?: string | null;
+  completed_at?: string | null;
 }
 
 // ==========================================
@@ -620,6 +622,8 @@ export async function createPlacementCandidate(data: {
       responses: [],
       status: 'not_started',
       score: 0,
+      started_at: null,
+      completed_at: null,
     })
     .select()
     .single();
@@ -662,6 +666,10 @@ export async function startPlacementTestSession(student: {
 
   const existingAttempt = existingList[0];
 
+  if (existingAttempt.status === 'completed') {
+    throw new Error('Số báo danh này đã hoàn thành bài kiểm tra. Mỗi số báo danh chỉ được làm bài 1 lần.');
+  }
+
   // Map 1-5 stars to CEFR level & initial theta:
   // 1 star = Pre A1 (theta = -3.0)
   // 2 stars = A1 (theta = -2.0)
@@ -679,6 +687,7 @@ export async function startPlacementTestSession(student: {
   const initialLevel: CEFRLevel = STAR_TO_LEVEL[star] || 'Pre A1';
   const initialTheta: number = CEFR_DIFFICULTY_MAP[initialLevel] ?? -3.0;
 
+  const nowIso = new Date().toISOString();
   // Transition attempt to 'in_progress' and initialize CAT ability estimate
   const { data: session, error } = await supabase
     .from('placement_tests')
@@ -689,7 +698,8 @@ export async function startPlacementTestSession(student: {
       responses: [],
       status: 'in_progress',
       score: 0,
-      updated_at: new Date().toISOString(),
+      started_at: existingAttempt.started_at || nowIso,
+      updated_at: nowIso,
     })
     .eq('id', existingAttempt.id)
     .select()
@@ -898,6 +908,7 @@ export async function processPlacementAnswer(
     }
   }
 
+  const nowIso = new Date().toISOString();
   // 7. Persist updated placement test state
   const updatedTotalScore = updatedResponses.filter((r) => r.is_correct).length;
   const { data: updatedSession, error: updateErr } = await supabase
@@ -909,7 +920,8 @@ export async function processPlacementAnswer(
       responses: updatedResponses,
       status: isComplete ? 'completed' : 'in_progress',
       score: updatedTotalScore,
-      updated_at: new Date().toISOString(),
+      completed_at: isComplete ? nowIso : null,
+      updated_at: nowIso,
     })
     .eq('id', sessionId)
     .select()

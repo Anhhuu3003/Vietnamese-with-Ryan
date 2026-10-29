@@ -37,9 +37,8 @@ export default function MobileTopBar() {
       {/* Avatar / Sign In */}
       <div className="shrink-0 flex items-center">
         {!loadingAuth && authStatus.authenticated && authStatus.user ? (
-          <Link
-            href="/profile"
-            className="w-9 h-9 rounded-full overflow-hidden shrink-0 aspect-square block ring-2 ring-[var(--app-primary)]/20 shadow-xs focus:outline-none focus:ring-2 focus:ring-[var(--app-primary)] transition-transform active:scale-95"
+          <div
+            className="w-9 h-9 rounded-full overflow-hidden shrink-0 aspect-square block ring-2 ring-[var(--app-primary)]/20 shadow-xs"
             title={authStatus.user.name}
           >
             {authStatus.user.picture ? (
@@ -62,7 +61,7 @@ export default function MobileTopBar() {
             >
               {(authStatus.user?.name ? authStatus.user.name.charAt(0) : (authStatus.user?.email ? authStatus.user.email.charAt(0) : 'U')).toUpperCase()}
             </div>
-          </Link>
+          </div>
         ) : !loadingAuth && !authStatus.authenticated ? (
           <Link href="/api/auth/google" className="no-underline">
             <MdFilledButton style={{ padding: '0 10px', height: '32px' }}>

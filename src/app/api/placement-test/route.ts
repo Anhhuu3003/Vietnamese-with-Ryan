@@ -36,6 +36,51 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ session });
     }
 
+    const candidateNumber =
+      searchParams.get('candidateNumber') ||
+      searchParams.get('candidate_number') ||
+      searchParams.get('candidate-number');
+
+    if (candidateNumber) {
+      const supabase = getSupabase();
+      if (!supabase) {
+        return NextResponse.json({ error: 'Database not available' }, { status: 500 });
+      }
+
+      const cleaned = candidateNumber.replace(/\D/g, '').slice(0, 8);
+      if (cleaned.length !== 8) {
+        return NextResponse.json(
+          { error: 'Số báo danh phải bao gồm đúng 8 chữ số.' },
+          { status: 400 }
+        );
+      }
+
+      const { data: candidate, error } = await supabase
+        .from('placement_tests')
+        .select('id, candidate_number, student_name, status, estimated_level')
+        .eq('candidate_number', cleaned)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (error || !candidate) {
+        return NextResponse.json(
+          { error: 'Số báo danh không hợp lệ hoặc chưa được giáo viên cấp.' },
+          { status: 404 }
+        );
+      }
+
+      return NextResponse.json({
+        candidate: {
+          id: candidate.id,
+          candidate_number: candidate.candidate_number,
+          student_name: candidate.student_name,
+          status: candidate.status,
+          estimated_level: candidate.estimated_level,
+        },
+      });
+    }
+
     // Return list of attempts
     const level = searchParams.get('level') || undefined;
     const status = searchParams.get('status') || undefined;

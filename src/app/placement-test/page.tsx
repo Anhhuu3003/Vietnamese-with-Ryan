@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import Script from 'next/script';
 import { useSearchParams } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
@@ -11,10 +11,7 @@ import FullPageLoader from '@/components/FullPageLoader';
 import {
   MdFilledButton,
   MdOutlinedButton,
-  MdFilledTextField,
   MdAssistChip,
-  MdDialog,
-  MdTextButton,
 } from '@/components/md3';
 import { Md3RichTextViewer } from '@/components/tiptap';
 
@@ -23,52 +20,104 @@ const isHtml = (str?: string | null): boolean => Boolean(str && /<[a-z][\s\S]*>/
 const RECAPTCHA_SITE_KEY =
   process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY || '6LdivAUuAAAAAAAMGpjI_hUjO26USEgA1V_1ubc4';
 
-const STAR_LEVEL_INFO: Record<
-  number,
-  {
-    level: CEFRLevel;
-    titleVi: string;
-    titleEn: string;
-    descVi: string;
-    descEn: string;
+/**
+ * OTP-style Candidate Number Input component for 8 digits.
+ * Supports auto-focus next, backspace navigation, left/right arrows, and paste.
+ */
+function OtpCandidateInput({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: string;
+  onChange: (val: string) => void;
+  disabled?: boolean;
+}) {
+  const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const digits = Array.from({ length: 8 }, (_, i) => value[i] || '');
+
+  function handleDigitChange(index: number, e: React.ChangeEvent<HTMLInputElement>) {
+    const rawVal = e.target.value;
+    const cleanDigits = rawVal.replace(/\D/g, '');
+
+    if (!cleanDigits) {
+      const newDigits = [...digits];
+      newDigits[index] = '';
+      onChange(newDigits.join('').trim());
+      return;
+    }
+
+    if (cleanDigits.length > 1) {
+      const remaining = cleanDigits.slice(0, 8);
+      onChange(remaining);
+      const nextIdx = Math.min(7, remaining.length);
+      inputRefs.current[nextIdx]?.focus();
+      return;
+    }
+
+    const newDigits = [...digits];
+    newDigits[index] = cleanDigits;
+    const full = newDigits.join('');
+    onChange(full);
+
+    if (index < 7) {
+      inputRefs.current[index + 1]?.focus();
+    }
   }
-> = {
-  1: {
-    level: 'Pre A1',
-    titleVi: 'Pre A1 - Tiền Bậc 1',
-    titleEn: 'Pre A1 - Absolute Beginner',
-    descVi: 'Chưa từng học tiếng Việt hoặc chỉ mới bắt đầu làm quen với bảng chữ cái.',
-    descEn: 'Have never studied Vietnamese or just getting started with the alphabet.',
-  },
-  2: {
-    level: 'A1',
-    titleVi: 'A1 - Mới bắt đầu',
-    titleEn: 'A1 - Beginner',
-    descVi: 'Biết một vài từ vựng cơ bản và câu chào hỏi, giới thiệu bản thân đơn giản.',
-    descEn: 'Know basic greetings, personal introductions, and everyday simple words.',
-  },
-  3: {
-    level: 'A2',
-    titleVi: 'A2 - Sơ cấp',
-    titleEn: 'A2 - Elementary',
-    descVi: 'Giao tiếp được những câu ngắn trong mua sắm, gia đình, tình huống quen thuộc.',
-    descEn: 'Can communicate in routine, familiar daily situations and simple sentences.',
-  },
-  4: {
-    level: 'B1',
-    titleVi: 'B1 - Trung cấp',
-    titleEn: 'B1 - Intermediate',
-    descVi: 'Hiểu được ý chính, có thể tự diễn đạt suy nghĩ, sở thích và trải nghiệm.',
-    descEn: 'Can understand main ideas and express opinions, travel topics and experiences.',
-  },
-  5: {
-    level: 'B2',
-    titleVi: 'B2 - Trung cao cấp',
-    titleEn: 'B2 - Upper-Intermediate',
-    descVi: 'Giao tiếp tự tin, trôi chảy; hiểu văn bản phức tạp và thảo luận chuyên đề.',
-    descEn: 'Can interact fluently and understand complex or technical discussions.',
-  },
-};
+
+  function handleKeyDown(index: number, e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Backspace') {
+      if (!digits[index] && index > 0) {
+        inputRefs.current[index - 1]?.focus();
+      }
+    } else if (e.key === 'ArrowLeft' && index > 0) {
+      inputRefs.current[index - 1]?.focus();
+    } else if (e.key === 'ArrowRight' && index < 7) {
+      inputRefs.current[index + 1]?.focus();
+    }
+  }
+
+  function handlePaste(e: React.ClipboardEvent<HTMLInputElement>) {
+    e.preventDefault();
+    const pasteData = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 8);
+    if (pasteData) {
+      onChange(pasteData);
+      const nextIdx = Math.min(7, pasteData.length);
+      inputRefs.current[nextIdx]?.focus();
+    }
+  }
+
+  return (
+    <div
+      className="flex items-center justify-center gap-1.5 sm:gap-2.5 select-none"
+      onPaste={handlePaste}
+    >
+      {digits.map((digit, idx) => (
+        <React.Fragment key={idx}>
+          {idx === 4 && (
+            <span className="text-[var(--app-border)] font-bold text-lg select-none px-0.5">
+              -
+            </span>
+          )}
+          <input
+            ref={(el) => {
+              inputRefs.current[idx] = el;
+            }}
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={1}
+            disabled={disabled}
+            value={digit}
+            onChange={(e) => handleDigitChange(idx, e)}
+            onKeyDown={(e) => handleKeyDown(idx, e)}
+            className="w-9 h-12 sm:w-11 sm:h-14 rounded-xl text-center text-xl sm:text-2xl font-bold bg-[var(--md-sys-color-surface-container)] text-[var(--app-title)] border-2 border-[var(--app-border)] focus:border-[var(--app-primary)] focus:outline-hidden transition-all shadow-2xs disabled:opacity-50"
+          />
+        </React.Fragment>
+      ))}
+    </div>
+  );
+}
 
 function PlacementTestContent() {
   const { authStatus, loadingAuth, showSnackbar, lang, setLang, toggleTheme, isDark } = useApp();
@@ -80,24 +129,26 @@ function PlacementTestContent() {
         : 'Placement Test | Vietnamese with Ryan';
   }, [lang]);
 
-  // Test taker state: 8-digit candidate number & self assessment
   const searchParams = useSearchParams();
+
+  // Candidate state
   const [candidateNumber, setCandidateNumber] = useState('');
+  const [isFromUrl, setIsFromUrl] = useState(false);
+  const [candidateInfo, setCandidateInfo] = useState<{
+    id: string;
+    candidate_number: string;
+    student_name: string;
+    status: string;
+  } | null>(null);
+  const [isVerifyingCandidate, setIsVerifyingCandidate] = useState(false);
+  const [candidateError, setCandidateError] = useState<string | null>(null);
+
+  // Self-assessment state (Question 1)
+  const [isSelfAssessing, setIsSelfAssessing] = useState(false);
   const [selfRating, setSelfRating] = useState<number>(1);
   const [hoverRating, setHoverRating] = useState<number | null>(null);
 
-  // Auto-populate candidate number from URL (?candidate-number=xxxxxxxx)
-  useEffect(() => {
-    const param =
-      searchParams.get('candidate-number') ||
-      searchParams.get('candidate_number') ||
-      searchParams.get('candidateNumber') ||
-      searchParams.get('candidate');
-    if (param) {
-      setCandidateNumber(param.replace(/\D/g, '').slice(0, 8));
-    }
-  }, [searchParams]);
-
+  // Active test & CAT state
   const [session, setSession] = useState<PlacementTestSession | null>(null);
   const [prevConfidence, setPrevConfidence] = useState<number>(0);
   const [currentQuestion, setCurrentQuestion] = useState<QuizQuestion | null>(null);
@@ -108,12 +159,72 @@ function PlacementTestContent() {
   const [answering, setAnswering] = useState(false);
   const [isTestComplete, setIsTestComplete] = useState(false);
   const [finalLevel, setFinalLevel] = useState<CEFRLevel | null>(null);
-  const [showRestartConfirm, setShowRestartConfirm] = useState(false);
+
+  // Auto-lookup candidate if present in URL
+  useEffect(() => {
+    const param =
+      searchParams.get('candidate-number') ||
+      searchParams.get('candidate_number') ||
+      searchParams.get('candidateNumber') ||
+      searchParams.get('candidate');
+
+    if (param) {
+      const cleaned = param.replace(/\D/g, '').slice(0, 8);
+      setCandidateNumber(cleaned);
+      if (cleaned.length === 8) {
+        setIsFromUrl(true);
+        verifyCandidate(cleaned);
+      }
+    }
+  }, [searchParams]);
+
+  async function verifyCandidate(num: string) {
+    try {
+      setIsVerifyingCandidate(true);
+      setCandidateError(null);
+      const res = await fetch(`/api/placement-test?candidateNumber=${encodeURIComponent(num)}`);
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(
+          data.error ||
+            (lang === 'vi'
+              ? 'Số báo danh không hợp lệ hoặc chưa được giáo viên cấp.'
+              : 'Candidate number is invalid or not yet issued.')
+        );
+      }
+      setCandidateInfo(data.candidate);
+
+      // If already completed, directly show their final result screen (no retake allowed)
+      if (data.candidate?.status === 'completed') {
+        const sessRes = await fetch(`/api/placement-test?sessionId=${data.candidate.id}`);
+        const sessData = await sessRes.json();
+        if (sessRes.ok && sessData.session) {
+          setSession(sessData.session);
+          setFinalLevel(sessData.session.estimated_level || 'B1');
+          setIsTestComplete(true);
+        }
+      }
+    } catch (err: any) {
+      setCandidateInfo(null);
+      setCandidateError(err.message);
+    } finally {
+      setIsVerifyingCandidate(false);
+    }
+  }
+
+  function handleCandidateDigitsChange(val: string) {
+    setCandidateNumber(val);
+    setCandidateError(null);
+    if (val.length === 8) {
+      verifyCandidate(val);
+    } else {
+      setCandidateInfo(null);
+    }
+  }
 
   async function getRecaptchaToken(): Promise<string | null> {
     if (typeof window === 'undefined') return null;
 
-    // Resilient wait up to 2.5s for grecaptcha script to finish loading
     let attempts = 0;
     while (!(window as any).grecaptcha && attempts < 25) {
       await new Promise((r) => setTimeout(r, 100));
@@ -145,19 +256,21 @@ function PlacementTestContent() {
     });
   }
 
-  async function handleStartTest(e?: React.FormEvent) {
-    if (e) e.preventDefault();
-    const cleanedNumber = candidateNumber.replace(/\D/g, '').trim();
-
-    if (cleanedNumber.length !== 8) {
+  function handleProceedToSelfAssessment() {
+    if (!candidateInfo) {
       showSnackbar(
         lang === 'vi'
-          ? 'Số báo danh phải bao gồm đúng 8 chữ số do giáo viên cấp.'
-          : 'Candidate number must be exactly 8 digits provided by your teacher.',
+          ? 'Vui lòng nhập đúng 8 chữ số số báo danh do giáo viên cấp.'
+          : 'Please enter a valid 8-digit candidate number issued by your teacher.',
         'error'
       );
       return;
     }
+    setIsSelfAssessing(true);
+  }
+
+  async function handleStartCatTest() {
+    if (!candidateInfo) return;
 
     try {
       setStarting(true);
@@ -179,7 +292,7 @@ function PlacementTestContent() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'start',
-          candidate_number: cleanedNumber,
+          candidate_number: candidateInfo.candidate_number,
           recaptcha_token: recaptcha_token || undefined,
           self_rating: selfRating,
         }),
@@ -187,9 +300,15 @@ function PlacementTestContent() {
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || (lang === 'vi' ? 'Không thể khởi động bài kiểm tra xếp lớp.' : 'Unable to start placement test.'));
+        throw new Error(
+          data.error ||
+            (lang === 'vi'
+              ? 'Không thể khởi động bài kiểm tra xếp lớp.'
+              : 'Unable to start placement test.')
+        );
       }
 
+      setIsSelfAssessing(false);
       setSession(data.session);
       setPrevConfidence(0);
       setCurrentQuestion(data.currentQuestion);
@@ -231,7 +350,9 @@ function PlacementTestContent() {
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || (lang === 'vi' ? 'Lỗi gửi câu trả lời.' : 'Error submitting answer.'));
+        throw new Error(
+          data.error || (lang === 'vi' ? 'Lỗi gửi câu trả lời.' : 'Error submitting answer.')
+        );
       }
 
       setPrevConfidence(session?.confidence ?? 0);
@@ -257,18 +378,6 @@ function PlacementTestContent() {
     } finally {
       setAnswering(false);
     }
-  }
-
-  function handleRestart() {
-    setSession(null);
-    setPrevConfidence(0);
-    setCurrentQuestion(null);
-    setCurrentAnswer(null);
-    setLastGradeResult(null);
-    setIsTestComplete(false);
-    setFinalLevel(null);
-    setSelfRating(1);
-    setHoverRating(null);
   }
 
   if (loadingAuth) {
@@ -320,6 +429,10 @@ function PlacementTestContent() {
   // -------------------------------------------------------------
   if (isTestComplete && session) {
     const evaluatedLevel = finalLevel || session.estimated_level || 'B1';
+    const finalStudentName =
+      session.student_name || candidateInfo?.student_name || (lang === 'vi' ? 'Học sinh' : 'Student');
+    const finalCandidateNum =
+      session.candidate_number || candidateInfo?.candidate_number || candidateNumber;
 
     return (
       <div className="min-h-screen w-full flex flex-col items-center justify-center max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
@@ -329,29 +442,34 @@ function PlacementTestContent() {
             <span className="material-symbols-outlined text-5xl">military_tech</span>
           </div>
 
-          <div>
-            <h1 className="text-2xl sm:text-4xl font-extrabold text-[var(--app-title)]">
-              {lang === 'vi' ? 'Chứng Nhận Trình Độ Tiếng Việt' : 'Certificate of Vietnamese Proficiency'}
+          <div className="space-y-3">
+            <h1 className="text-sm sm:text-base font-bold uppercase tracking-wider text-[var(--app-text-secondary)]">
+              {lang === 'vi' ? 'Chứng nhận trình độ tiếng Việt' : 'Certificate of Vietnamese Proficiency'}
             </h1>
-            <p className="text-xs sm:text-sm text-[var(--app-text-secondary)] mt-2 font-medium">
-              <strong className="text-[var(--app-title)]">{session.student_name || (lang === 'vi' ? 'Học sinh' : 'Student')}</strong>
-              {session.candidate_number && (
-                <span> • {lang === 'vi' ? 'Số báo danh: ' : 'Candidate #: '}<strong>{session.candidate_number}</strong></span>
+            <div className="flex flex-col items-center justify-center space-y-2">
+              <h2 className="text-3xl sm:text-5xl font-black text-[var(--app-title)] tracking-tight">
+                {finalStudentName}
+              </h2>
+              {finalCandidateNum && (
+                <div className="flex justify-center pt-0.5">
+                  <MdAssistChip
+                    className="md-chip-meta pointer-events-none cursor-default select-none"
+                    label={finalCandidateNum}
+                  >
+                    <span className="material-symbols-outlined" slot="icon">badge</span>
+                  </MdAssistChip>
+                </div>
               )}
-              {lang === 'vi' ? ' • Chuẩn hóa theo EduCAT IRT & MFI' : ' • Standardized via EduCAT IRT & MFI'}
-            </p>
+            </div>
           </div>
 
           {/* CEFR Level Badge */}
-          <div className="inline-flex flex-col items-center justify-center p-6 rounded-3xl bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)] min-w-[220px]">
-            <span className="text-xs font-bold text-[var(--app-text-secondary)] uppercase tracking-wider mb-1">
-              {lang === 'vi' ? 'Khung Tham Chiếu Châu Âu (CEFR)' : 'Common European Framework (CEFR)'}
+          <div className="inline-flex flex-col items-center justify-center p-6 rounded-3xl bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)] min-w-[200px]">
+            <span className="text-xs font-bold text-[var(--app-text-secondary)] uppercase tracking-wider mb-2">
+              CEFR level
             </span>
             <span className="text-5xl font-black px-6 py-2 rounded-2xl bg-[var(--app-primary)] text-white dark:text-black shadow-md">
               {evaluatedLevel}
-            </span>
-            <span className="text-xs font-semibold text-[var(--app-text-primary)] mt-3">
-              {lang === 'vi' ? 'Chỉ số năng lực θ: ' : 'Ability Index θ: '}<strong>{Number(session.current_theta).toFixed(2)}</strong>
             </span>
           </div>
 
@@ -384,13 +502,13 @@ function PlacementTestContent() {
           </div>
 
           {/* Summary Stats */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 max-w-lg mx-auto pt-2 text-left">
+          <div className="grid grid-cols-2 gap-4 max-w-sm sm:max-w-md mx-auto pt-2 text-left">
             <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--app-border)]">
               <span className="text-[11px] text-[var(--app-text-secondary)] font-semibold block">
                 {lang === 'vi' ? 'Số câu đã làm' : 'Questions Answered'}
               </span>
               <span className="text-lg font-black text-[var(--app-title)]">
-                {session.questions_administered?.length || 0} {lang === 'vi' ? 'câu' : 'questions'}
+                {(session.questions_administered?.length || 0) + 1} {lang === 'vi' ? 'câu' : 'questions'}
               </span>
             </div>
             <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--app-border)]">
@@ -401,33 +519,6 @@ function PlacementTestContent() {
                 {session.score} {lang === 'vi' ? 'câu' : 'correct'}
               </span>
             </div>
-            <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--app-border)] col-span-2 sm:col-span-1">
-              <span className="text-[11px] text-[var(--app-text-secondary)] font-semibold block">
-                {lang === 'vi' ? 'Độ chuẩn xác EduCAT' : 'EduCAT Precision'}
-              </span>
-              <span className="text-lg font-black text-[var(--app-title)]">
-                {session.confidence ? `${session.confidence}%` : '≥ 95%'}
-              </span>
-            </div>
-          </div>
-
-          {/* Actions: Clean standalone actions without Classroom or attempts */}
-          <div className="flex flex-wrap items-center justify-center gap-4 pt-4">
-            <MdFilledButton
-              type="button"
-              onClick={handleRestart}
-            >
-              <span className="material-symbols-outlined" slot="icon">refresh</span>
-              {lang === 'vi' ? 'Làm lại bài kiểm tra' : 'Retake Placement Test'}
-            </MdFilledButton>
-
-            <MdOutlinedButton
-              type="button"
-              onClick={() => window.print()}
-            >
-              <span className="material-symbols-outlined" slot="icon">print</span>
-              {lang === 'vi' ? 'In / Lưu kết quả' : 'Print / Save Results'}
-            </MdOutlinedButton>
           </div>
         </div>
       </div>
@@ -435,50 +526,53 @@ function PlacementTestContent() {
   }
 
   // -------------------------------------------------------------
-  // ACTIVE TEST QUESTION SCREEN (Full-page)
+  // ACTIVE TEST QUESTION SCREEN (Full-page, Question 2+)
+  // Prominent candidate name & SBD MD3 chip at top during test
   // -------------------------------------------------------------
   if (session && currentQuestion) {
-    const questionIndex = (session.questions_administered?.length || 0) + 1;
+    const questionIndex = (session.questions_administered?.length || 0) + 2;
     const currentConfidence = session.confidence ?? 0;
     const confidenceDiff =
       session.questions_administered && session.questions_administered.length > 0
         ? currentConfidence - prevConfidence
         : 0;
 
+    const displayName =
+      session.student_name || candidateInfo?.student_name || (lang === 'vi' ? 'Học sinh' : 'Student');
+    const displayCandidateNumber =
+      session.candidate_number || candidateInfo?.candidate_number || candidateNumber;
+
     return (
       <div className="min-h-screen w-full flex flex-col justify-center max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-5">
         {LanguageAndThemeControls}
-        <div className="p-5 rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-xs flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <span className="px-3 py-1 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-xs font-black">
-              {lang === 'vi' ? `Câu ${questionIndex}` : `Question ${questionIndex}`}
-            </span>
-            <div className="flex items-center space-x-1.5 text-xs font-bold">
-              {session.student_name && (
-                <span className="text-[var(--app-title)]">{session.student_name}</span>
-              )}
-              {session.candidate_number && (
-                <span className="text-[var(--app-text-secondary)]">
-                  (SBD: <strong className="text-[var(--app-title)]">{session.candidate_number}</strong>)
-                </span>
-              )}
-            </div>
-          </div>
 
-          <div className="flex items-center space-x-3">
-            <span className="px-3 py-1 rounded-full bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)] text-xs font-bold text-[var(--app-text-secondary)]">
-              {lang === 'vi' ? 'Ước lượng: ' : 'Estimated: '}<strong className="text-[var(--app-primary)]">{session.estimated_level}</strong>
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowRestartConfirm(true)}
-              className="text-xs font-bold text-[var(--app-text-secondary)] hover:text-[var(--app-primary)] flex items-center space-x-1 cursor-pointer"
-              title={lang === 'vi' ? 'Làm lại từ đầu' : 'Restart from beginning'}
-            >
-              <span className="material-symbols-outlined text-sm">restart_alt</span>
-              <span>{lang === 'vi' ? 'Làm lại' : 'Restart'}</span>
-            </button>
-          </div>
+        {/* Candidate Header: Prominent Name & Candidate Number with MD3 Chip */}
+        <div className="p-6 rounded-3xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-xs text-center space-y-2">
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-[var(--app-title)]">
+            {displayName}
+          </h2>
+          {displayCandidateNumber && (
+            <div className="flex justify-center pt-1">
+              <MdAssistChip
+                className="md-chip-meta pointer-events-none cursor-default select-none"
+                label={`${lang === 'vi' ? 'Số báo danh: ' : 'Candidate #: '}${displayCandidateNumber}`}
+              >
+                <span className="material-symbols-outlined" slot="icon">badge</span>
+              </MdAssistChip>
+            </div>
+          )}
+        </div>
+
+        {/* Question Header Bar */}
+        <div className="p-4 sm:p-5 rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-xs flex items-center justify-between">
+          <span className="px-3.5 py-1 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-xs font-black">
+            {lang === 'vi' ? `Câu ${questionIndex}` : `Question ${questionIndex}`}
+          </span>
+
+          <span className="px-3 py-1 rounded-full bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)] text-xs font-bold text-[var(--app-text-secondary)]">
+            {lang === 'vi' ? 'Ước lượng: ' : 'Estimated: '}
+            <strong className="text-[var(--app-primary)]">{session.estimated_level}</strong>
+          </span>
         </div>
 
         {/* Dynamic EduCAT Adaptive Progress & Confidence Bar */}
@@ -582,6 +676,113 @@ function PlacementTestContent() {
   }
 
   // -------------------------------------------------------------
+  // STEP 1: SELF ASSESSMENT (First question after clicking Start)
+  // Prominent candidate name & SBD MD3 chip at top during test
+  // Only stars - NO level chip, NO extra text descriptions
+  // -------------------------------------------------------------
+  if (isSelfAssessing && candidateInfo) {
+    return (
+      <div className="min-h-screen w-full flex flex-col justify-center max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-5">
+        {LanguageAndThemeControls}
+
+        {/* Candidate Header: Prominent Name & Candidate Number with MD3 Chip */}
+        <div className="p-6 rounded-3xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-xs text-center space-y-2">
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-[var(--app-title)]">
+            {candidateInfo.student_name}
+          </h2>
+          <div className="flex justify-center pt-1">
+            <MdAssistChip
+              className="md-chip-meta pointer-events-none cursor-default select-none"
+              label={`${lang === 'vi' ? 'Số báo danh: ' : 'Candidate #: '}${candidateInfo.candidate_number}`}
+            >
+              <span className="material-symbols-outlined" slot="icon">badge</span>
+            </MdAssistChip>
+          </div>
+        </div>
+
+        {/* Question Header Bar */}
+        <div className="p-4 sm:p-5 rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-xs flex items-center justify-between">
+          <span className="px-3.5 py-1 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-xs font-black">
+            {lang === 'vi' ? 'Câu 1' : 'Question 1'}
+          </span>
+          <span className="text-xs font-bold text-[var(--app-text-secondary)]">
+            {lang === 'vi' ? 'Tự đánh giá ban đầu' : 'Initial Self-Assessment'}
+          </span>
+        </div>
+
+        {/* Question Content Box */}
+        <div className="p-6 sm:p-10 rounded-3xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-md space-y-8 text-center">
+          <div className="space-y-2">
+            <h3 className="font-bold text-xl sm:text-2xl text-[var(--app-title)]">
+              {lang === 'vi'
+                ? 'Tự đánh giá năng lực tiếng Việt của bạn'
+                : 'Self-assess your Vietnamese proficiency'}
+            </h3>
+            <p className="text-xs sm:text-sm text-[var(--app-text-secondary)]">
+              {lang === 'vi'
+                ? 'Chọn mức độ số sao bạn tự tin khi sử dụng tiếng Việt:'
+                : 'Select the number of stars matching your confidence in Vietnamese:'}
+            </p>
+          </div>
+
+          {/* 5 Stars ONLY: No level chips, no extra descriptions */}
+          <div className="py-4 flex items-center justify-center space-x-2 sm:space-x-3">
+            {[1, 2, 3, 4, 5].map((star) => {
+              const activeRating = hoverRating !== null ? hoverRating : selfRating;
+              const isFilled = star <= activeRating;
+
+              return (
+                <button
+                  key={star}
+                  type="button"
+                  onClick={() => setSelfRating(star)}
+                  onMouseEnter={() => setHoverRating(star)}
+                  onMouseLeave={() => setHoverRating(null)}
+                  className="p-1 sm:p-2 rounded-2xl hover:scale-110 active:scale-95 transition-all cursor-pointer focus:outline-hidden"
+                  aria-label={`${star} star`}
+                >
+                  <span
+                    className={`material-symbols-outlined text-4xl sm:text-5xl transition-colors ${
+                      isFilled
+                        ? 'text-amber-400 fill-current'
+                        : 'text-[var(--app-border)] hover:text-amber-300'
+                    }`}
+                    style={{ fontVariationSettings: isFilled ? "'FILL' 1" : "'FILL' 0" }}
+                  >
+                    star
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Action Footer */}
+        <div className="flex justify-end">
+          <MdFilledButton
+            type="button"
+            disabled={starting}
+            onClick={handleStartCatTest}
+          >
+            {starting ? (
+              <span>
+                {lang === 'vi'
+                  ? 'Đang chuẩn bị câu hỏi thích ứng...'
+                  : 'Preparing adaptive questions...'}
+              </span>
+            ) : (
+              <>
+                <span>{lang === 'vi' ? 'Tiếp tục câu tiếp theo' : 'Continue to next question'}</span>
+                <span className="material-symbols-outlined" slot="icon">arrow_forward</span>
+              </>
+            )}
+          </MdFilledButton>
+        </div>
+      </div>
+    );
+  }
+
+  // -------------------------------------------------------------
   // WELCOME SCREEN: Full-page test taker start screen
   // -------------------------------------------------------------
   return (
@@ -595,142 +796,128 @@ function PlacementTestContent() {
         {lang === 'vi' ? 'Bài kiểm tra trình độ' : 'Placement Test'}
       </h1>
 
-      {/* Candidate Number Form */}
-      <form
-        onSubmit={handleStartTest}
-        className="w-full p-6 sm:p-8 rounded-3xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-md space-y-5 text-left"
-      >
-        <MdFilledTextField
-          label={lang === 'vi' ? 'Số báo danh (8 chữ số) *' : 'Candidate Number (8 digits) *'}
-          required
-          autoFocus
-          value={candidateNumber}
-          onInput={(e: any) => {
-            const digits = e.target.value.replace(/\D/g, '').slice(0, 8);
-            setCandidateNumber(digits);
-          }}
-          placeholder="Ví dụ: 87219453"
-          maxLength={8}
-          style={{ width: '100%' }}
-        />
-
-        {/* 5-Star Self Assessment Section */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--app-border)] space-y-3">
-          <label className="block text-xs font-bold text-[var(--app-title)]">
-            {lang === 'vi'
-              ? 'Tự đánh giá năng lực tiếng Việt của bạn:'
-              : 'Self-assess your Vietnamese proficiency:'}
-          </label>
-
-          <div className="flex items-center space-x-1 sm:space-x-2">
-            {[1, 2, 3, 4, 5].map((star) => {
-              const activeRating = hoverRating !== null ? hoverRating : selfRating;
-              const isFilled = star <= activeRating;
-
-              return (
-                <button
-                  key={star}
-                  type="button"
-                  onClick={() => setSelfRating(star)}
-                  onMouseEnter={() => setHoverRating(star)}
-                  onMouseLeave={() => setHoverRating(null)}
-                  className="p-1 rounded-xl hover:scale-110 active:scale-95 transition-all cursor-pointer focus:outline-hidden"
-                  title={`${star} ${lang === 'vi' ? 'sao' : 'stars'} = ${STAR_LEVEL_INFO[star].level}`}
-                >
-                  <span
-                    className={`material-symbols-outlined text-3xl sm:text-4xl transition-colors ${
-                      isFilled
-                        ? 'text-amber-400 fill-current'
-                        : 'text-[var(--app-border)] hover:text-amber-300'
-                    }`}
-                    style={{ fontVariationSettings: isFilled ? "'FILL' 1" : "'FILL' 0" }}
+      {/* CASE 1: Candidate number provided via URL */}
+      {isFromUrl ? (
+        <div className="w-full p-6 sm:p-8 rounded-3xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-md space-y-6 text-center">
+          {isVerifyingCandidate ? (
+            <div className="py-8 flex flex-col items-center justify-center space-y-2 text-[var(--app-text-secondary)] animate-pulse">
+              <span className="material-symbols-outlined text-3xl animate-spin">progress_activity</span>
+              <p className="text-sm font-medium">
+                {lang === 'vi' ? 'Đang xác thực số báo danh...' : 'Verifying candidate number...'}
+              </p>
+            </div>
+          ) : candidateInfo ? (
+            <div className="space-y-6">
+              <div className="p-6 rounded-2xl bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)] text-center space-y-2">
+                <h2 className="text-2xl sm:text-3xl font-extrabold text-[var(--app-title)]">
+                  {candidateInfo.student_name}
+                </h2>
+                <div className="flex justify-center pt-1">
+                  <MdAssistChip
+                    className="md-chip-meta pointer-events-none cursor-default select-none"
+                    label={`${lang === 'vi' ? 'Số báo danh: ' : 'Candidate #: '}${candidateInfo.candidate_number}`}
                   >
-                    star
-                  </span>
-                </button>
-              );
-            })}
+                    <span className="material-symbols-outlined" slot="icon">badge</span>
+                  </MdAssistChip>
+                </div>
+              </div>
 
-            <span className="ml-2 px-2.5 py-1 rounded-full text-xs font-black bg-[var(--app-primary)] text-white dark:text-black shadow-xs">
-              {STAR_LEVEL_INFO[selfRating].level}
-            </span>
-          </div>
-
-          {/* Level summary card */}
-          <div className="p-3 rounded-xl bg-[var(--app-card-bg)] border border-[var(--app-border)]">
-            <div className="font-bold text-xs text-[var(--app-title)]">
-              {selfRating} {lang === 'vi' ? 'sao' : 'stars'}:{' '}
-              {lang === 'vi'
-                ? STAR_LEVEL_INFO[selfRating].titleVi
-                : STAR_LEVEL_INFO[selfRating].titleEn}
+              {/* Only start button - cannot edit candidate number */}
+              <MdFilledButton
+                type="button"
+                onClick={handleProceedToSelfAssessment}
+                style={{ width: '100%' }}
+              >
+                <span className="material-symbols-outlined" slot="icon">play_arrow</span>
+                <span>{lang === 'vi' ? 'Bắt đầu làm bài' : 'Start Placement Test'}</span>
+              </MdFilledButton>
             </div>
-            <p className="text-[11px] text-[var(--app-text-secondary)] mt-0.5 leading-relaxed">
-              {lang === 'vi'
-                ? STAR_LEVEL_INFO[selfRating].descVi
-                : STAR_LEVEL_INFO[selfRating].descEn}
-            </p>
-          </div>
-        </div>
-
-        <MdFilledButton
-          type="submit"
-          disabled={starting || candidateNumber.length !== 8}
-          style={{ width: '100%' }}
-        >
-          {starting ? (
-            <span>{lang === 'vi' ? 'Đang chuẩn bị câu hỏi thích ứng...' : 'Preparing adaptive test questions...'}</span>
           ) : (
-            <>
-              <span className="material-symbols-outlined" slot="icon">play_arrow</span>
-              <span>{lang === 'vi' ? 'Bắt đầu làm bài kiểm tra' : 'Start Placement Test'}</span>
-            </>
-          )}
-        </MdFilledButton>
-      </form>
-
-      {/* MD3 Restart Confirmation Dialog */}
-      {showRestartConfirm && (
-        <MdDialog
-          open={showRestartConfirm}
-          onClose={() => setShowRestartConfirm(false)}
-          maxWidth="max-w-md"
-          zIndex={150}
-        >
-          <div slot="headline" className="flex items-center space-x-3 text-[var(--app-title)]">
-            <div className="w-10 h-10 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-2xl">restart_alt</span>
+            <div className="space-y-4">
+              <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-center space-y-2">
+                <span className="material-symbols-outlined text-3xl text-[var(--app-primary)]">
+                  error
+                </span>
+                <p className="text-sm font-bold text-[var(--app-title)]">
+                  {candidateError ||
+                    (lang === 'vi'
+                      ? 'Số báo danh không hợp lệ hoặc chưa được giáo viên cấp.'
+                      : 'Candidate number is invalid or not yet issued.')}
+                </p>
+              </div>
+              <MdOutlinedButton
+                type="button"
+                onClick={() => {
+                  setIsFromUrl(false);
+                  setCandidateNumber('');
+                  setCandidateError(null);
+                }}
+              >
+                <span>{lang === 'vi' ? 'Nhập số báo danh khác' : 'Enter different number'}</span>
+              </MdOutlinedButton>
             </div>
-            <span className="font-bold text-lg">
-              {lang === 'vi' ? 'Làm lại bài kiểm tra?' : 'Restart Placement Test?'}
-            </span>
+          )}
+        </div>
+      ) : (
+        /* CASE 2: Manual entry via OTP-style input */
+        <div className="w-full p-6 sm:p-8 rounded-3xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-md space-y-6 text-center">
+          <div className="space-y-3">
+            <label className="block text-sm font-bold text-[var(--app-title)]">
+              {lang === 'vi' ? 'Số báo danh *' : 'Candidate Number *'}
+            </label>
+
+            <OtpCandidateInput
+              value={candidateNumber}
+              onChange={handleCandidateDigitsChange}
+              disabled={isVerifyingCandidate}
+            />
           </div>
 
-          <div slot="content" className="py-2 text-[var(--app-text-primary)]">
-            <p className="text-sm leading-relaxed">
-              {lang === 'vi'
-                ? 'Bạn có chắc chắn muốn hủy lượt làm bài hiện tại để bắt đầu lại từ đầu? Mọi câu trả lời của lượt này sẽ bị đặt lại.'
-                : 'Are you sure you want to cancel the current attempt and start over from the beginning? All responses in this attempt will be reset.'}
+          {isVerifyingCandidate && (
+            <div className="text-xs text-[var(--app-text-secondary)] flex items-center justify-center space-x-1.5 animate-pulse">
+              <span className="material-symbols-outlined text-sm animate-spin">
+                progress_activity
+              </span>
+              <span>
+                {lang === 'vi' ? 'Đang kiểm tra số báo danh...' : 'Verifying candidate number...'}
+              </span>
+            </div>
+          )}
+
+          {candidateError && (
+            <p className="text-xs font-bold text-red-600 dark:text-red-400">
+              {candidateError}
             </p>
-          </div>
+          )}
 
-          <div slot="actions" className="flex items-center space-x-2 pt-2">
-            <MdTextButton onClick={() => setShowRestartConfirm(false)}>
-              {lang === 'vi' ? 'Tiếp tục làm' : 'Continue'}
-            </MdTextButton>
-            <button
-              type="button"
-              onClick={() => {
-                setShowRestartConfirm(false);
-                handleRestart();
-              }}
-              className="px-5 py-2.5 rounded-full font-bold text-sm bg-[var(--app-primary)] text-white dark:text-black transition-all shadow-sm active:scale-95 cursor-pointer flex items-center space-x-1.5"
-            >
-              <span className="material-symbols-outlined text-base">restart_alt</span>
-              <span>{lang === 'vi' ? 'Bắt đầu lại' : 'Restart'}</span>
-            </button>
-          </div>
-        </MdDialog>
+          {candidateInfo && (
+            <div className="p-6 rounded-2xl bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)] text-center space-y-2 animate-fadeIn">
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-[var(--app-title)]">
+                {candidateInfo.student_name}
+              </h2>
+              <div className="flex justify-center pt-1">
+                <MdAssistChip
+                  className="md-chip-meta pointer-events-none cursor-default select-none"
+                  label={`${lang === 'vi' ? 'Số báo danh: ' : 'Candidate #: '}${candidateInfo.candidate_number}`}
+                >
+                  <span className="material-symbols-outlined" slot="icon">badge</span>
+                </MdAssistChip>
+              </div>
+            </div>
+          )}
+
+          <MdFilledButton
+            type="button"
+            disabled={!candidateInfo || isVerifyingCandidate}
+            onClick={handleProceedToSelfAssessment}
+            style={{ width: '100%' }}
+          >
+            <span className="material-symbols-outlined" slot="icon">play_arrow</span>
+            <span>{lang === 'vi' ? 'Bắt đầu làm bài' : 'Start Placement Test'}</span>
+          </MdFilledButton>
+        </div>
       )}
+
     </div>
   );
 }

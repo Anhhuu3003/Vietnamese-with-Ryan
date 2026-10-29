@@ -142,17 +142,6 @@ export default function PlacementTestAttemptsPage() {
     }
   }
 
-  function handleCopyTakerLink() {
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const link = `${origin}/placement-test`;
-    navigator.clipboard.writeText(link);
-    showSnackbar(
-      lang === 'vi'
-        ? 'Đã sao chép link làm bài cho học sinh (/placement-test)!'
-        : 'Copied test link for students (/placement-test)!',
-      'success'
-    );
-  }
 
   function handlePromptDelete(id: string, studentName?: string | null) {
     setDeleteTarget({ id, studentName });
@@ -276,13 +265,6 @@ export default function PlacementTestAttemptsPage() {
             <span className="material-symbols-outlined" slot="icon">badge</span>
             {lang === 'vi' ? 'Cấp số báo danh' : 'Issue Candidate #'}
           </MdFilledButton>
-
-          <MdOutlinedButton
-            onClick={handleCopyTakerLink}
-          >
-            <span className="material-symbols-outlined" slot="icon">link</span>
-            {lang === 'vi' ? 'Sao chép link chung' : 'Copy general link'}
-          </MdOutlinedButton>
         </div>
       </div>
 
@@ -318,7 +300,7 @@ export default function PlacementTestAttemptsPage() {
                     {lang === 'vi' ? 'Số câu đúng' : 'Score'}
                   </th>
                   <th className="p-4 font-bold text-[var(--app-text-primary)]">
-                    {lang === 'vi' ? 'Thời gian' : 'Date'}
+                    {lang === 'vi' ? 'Dấu thời gian' : 'Timestamps'}
                   </th>
                   <th className="p-4 font-bold text-[var(--app-text-primary)]">
                     {lang === 'vi' ? 'Trạng thái' : 'Status'}
@@ -347,21 +329,9 @@ export default function PlacementTestAttemptsPage() {
                       </td>
 
                       <td className="p-4">
-                        <div className="flex items-center space-x-2">
-                          <span className="font-bold text-sm text-[var(--app-text-primary)] tracking-wide">
-                            {candidateNum}
-                          </span>
-                          {att.candidate_number && (
-                            <button
-                              type="button"
-                              onClick={() => handleCopyCandidateLink(att.candidate_number!)}
-                              className="p-1 rounded-lg hover:bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)] hover:text-[var(--app-primary)] transition-colors cursor-pointer"
-                              title={lang === 'vi' ? 'Sao chép link làm bài cho SBD này' : 'Copy test link for this candidate'}
-                            >
-                              <span className="material-symbols-outlined text-sm">content_copy</span>
-                            </button>
-                          )}
-                        </div>
+                        <span className="font-bold text-sm text-[var(--app-text-primary)] tracking-wide">
+                          {candidateNum}
+                        </span>
                       </td>
 
                       <td className="p-4">
@@ -392,8 +362,41 @@ export default function PlacementTestAttemptsPage() {
                         )}
                       </td>
 
-                      <td className="p-4 text-[var(--app-text-secondary)] font-medium">
-                        {att.created_at ? formatDateTime(att.created_at) : 'N/A'}
+                      <td className="p-4 whitespace-nowrap text-[11px] leading-relaxed">
+                        <div className="flex flex-col space-y-0.5">
+                          <div>
+                            <span className="font-semibold text-[var(--app-text-secondary)]">
+                              {lang === 'vi' ? 'Tạo: ' : 'Created: '}
+                            </span>
+                            <span className="font-medium text-[var(--app-text-primary)]">
+                              {att.created_at ? formatDateTime(att.created_at) : '—'}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="font-semibold text-[var(--app-text-secondary)]">
+                              {lang === 'vi' ? 'Bắt đầu: ' : 'Started: '}
+                            </span>
+                            <span className="font-medium text-[var(--app-text-primary)]">
+                              {att.started_at
+                                ? formatDateTime(att.started_at)
+                                : att.status !== 'not_started' && att.created_at
+                                ? formatDateTime(att.created_at)
+                                : '—'}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="font-semibold text-[var(--app-text-secondary)]">
+                              {lang === 'vi' ? 'Hoàn thành: ' : 'Completed: '}
+                            </span>
+                            <span className="font-medium text-[var(--app-text-primary)]">
+                              {att.completed_at
+                                ? formatDateTime(att.completed_at)
+                                : att.status === 'completed' && att.updated_at
+                                ? formatDateTime(att.updated_at)
+                                : '—'}
+                            </span>
+                          </div>
+                        </div>
                       </td>
 
                       <td className="p-4">
@@ -425,7 +428,7 @@ export default function PlacementTestAttemptsPage() {
 
                       <td className="p-4 text-right">
                         <div className="flex items-center justify-end space-x-1">
-                          {att.candidate_number && (
+                          {isNotStarted && att.candidate_number && (
                             <MdIconButton
                               onClick={() => handleCopyCandidateLink(att.candidate_number!)}
                               title={lang === 'vi' ? 'Sao chép link làm bài' : 'Copy test link'}
@@ -435,12 +438,15 @@ export default function PlacementTestAttemptsPage() {
                               </span>
                             </MdIconButton>
                           )}
-                          {!isNotStarted && (
-                            <MdOutlinedButton
+                          {isDone && (
+                            <MdIconButton
                               onClick={() => setSelectedAttempt(att)}
+                              title={lang === 'vi' ? 'Chi tiết bài làm' : 'View attempt details'}
                             >
-                              {lang === 'vi' ? 'Chi tiết' : 'Details'}
-                            </MdOutlinedButton>
+                              <span className="material-symbols-outlined text-base text-[var(--app-title)]">
+                                visibility
+                              </span>
+                            </MdIconButton>
                           )}
                           <MdIconButton
                             onClick={() => handlePromptDelete(att.id, att.student_name)}

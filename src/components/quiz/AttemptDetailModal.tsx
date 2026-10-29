@@ -3,6 +3,7 @@
 import React from 'react';
 import { PlacementTestSession } from '@/lib/quiz-db';
 import { useApp } from '@/context/AppContext';
+import { formatDateTime } from '@/lib/date-format';
 import {
   MdFilledButton,
   MdOutlinedButton,
@@ -62,6 +63,36 @@ export default function AttemptDetailModal({
                 <strong className="text-[var(--app-primary)]">{session.estimated_level}</strong>
                 {' '}(θ ≈ {Number(session.current_theta).toFixed(2)})
               </p>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[var(--app-text-secondary)] pt-1">
+                <span>
+                  {lang === 'vi' ? 'Tạo: ' : 'Created: '}
+                  <strong className="text-[var(--app-text-primary)]">
+                    {session.created_at ? formatDateTime(session.created_at) : '—'}
+                  </strong>
+                </span>
+                <span>•</span>
+                <span>
+                  {lang === 'vi' ? 'Bắt đầu: ' : 'Started: '}
+                  <strong className="text-[var(--app-text-primary)]">
+                    {session.started_at
+                      ? formatDateTime(session.started_at)
+                      : session.status !== 'not_started' && session.created_at
+                      ? formatDateTime(session.created_at)
+                      : '—'}
+                  </strong>
+                </span>
+                <span>•</span>
+                <span>
+                  {lang === 'vi' ? 'Hoàn thành: ' : 'Completed: '}
+                  <strong className="text-[var(--app-text-primary)]">
+                    {session.completed_at
+                      ? formatDateTime(session.completed_at)
+                      : session.status === 'completed' && session.updated_at
+                      ? formatDateTime(session.updated_at)
+                      : '—'}
+                  </strong>
+                </span>
+              </div>
             </div>
           </div>
 

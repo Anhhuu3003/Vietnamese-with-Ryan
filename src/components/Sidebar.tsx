@@ -266,10 +266,9 @@ export default function Sidebar() {
         <div className="flex md:flex-col lg:hidden items-center justify-center py-1">
           {/* User Avatar */}
           {!loadingAuth && authStatus.authenticated && authStatus.user && (
-            <Link
-              href="/profile"
+            <div
               title={authStatus.user.name}
-              className="w-9 h-9 rounded-full overflow-hidden shrink-0 aspect-square block no-underline ring-2 ring-[var(--app-primary)]/30"
+              className="w-9 h-9 rounded-full overflow-hidden shrink-0 aspect-square block ring-2 ring-[var(--app-primary)]/30"
             >
               {authStatus.user.picture ? (
                 <img
@@ -283,18 +282,18 @@ export default function Sidebar() {
                   {(authStatus.user?.name ? authStatus.user.name.charAt(0) : (authStatus.user?.email ? authStatus.user.email.charAt(0) : 'U')).toUpperCase()}
                 </div>
               )}
-            </Link>
+            </div>
           )}
         </div>
 
         {/* Full Expanded Mode for Desktop (Lg and above) */}
         <div className="hidden lg:block">
-          {/* User Account / Profile Box */}
+          {/* User Account Box */}
           {!loadingAuth && (
             <div>
               {authStatus.authenticated && authStatus.user ? (
                 <div className="p-2.5 rounded-2xl bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)] flex items-center justify-between gap-2">
-                  <Link href="/profile" className="flex items-center space-x-2.5 min-w-0 flex-1 text-inherit no-underline">
+                  <div className="flex items-center space-x-2.5 min-w-0 flex-1">
                     {authStatus.user.picture ? (
                       <img
                         src={authStatus.user.picture}
@@ -315,7 +314,7 @@ export default function Sidebar() {
                         {authStatus.user.email}
                       </p>
                     </div>
-                  </Link>
+                  </div>
                   <MdIconButton
                     onClick={signOut}
                     title={t.signOut}
