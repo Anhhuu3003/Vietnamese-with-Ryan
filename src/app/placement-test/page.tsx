@@ -17,6 +17,53 @@ import {
 const RECAPTCHA_SITE_KEY =
   process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY || '6LdivAUuAAAAAAAMGpjI_hUjO26USEgA1V_1ubc4';
 
+const STAR_LEVEL_INFO: Record<
+  number,
+  {
+    level: CEFRLevel;
+    titleVi: string;
+    titleEn: string;
+    descVi: string;
+    descEn: string;
+  }
+> = {
+  1: {
+    level: 'A1',
+    titleVi: 'A1 - Mới bắt đầu',
+    titleEn: 'A1 - Beginner',
+    descVi: 'Chưa biết hoặc chỉ mới biết một vài từ vựng, câu chào hỏi đơn giản.',
+    descEn: 'Know very basic greetings and simple everyday words.',
+  },
+  2: {
+    level: 'A2',
+    titleVi: 'A2 - Sơ cấp',
+    titleEn: 'A2 - Elementary',
+    descVi: 'Giao tiếp được những câu ngắn trong mua sắm, gia đình, tình huống quen thuộc.',
+    descEn: 'Can communicate in routine, familiar daily situations and simple sentences.',
+  },
+  3: {
+    level: 'B1',
+    titleVi: 'B1 - Trung cấp',
+    titleEn: 'B1 - Intermediate',
+    descVi: 'Hiểu được ý chính, có thể tự diễn đạt suy nghĩ, sở thích và trải nghiệm.',
+    descEn: 'Can understand main ideas and express opinions, travel topics and experiences.',
+  },
+  4: {
+    level: 'B2',
+    titleVi: 'B2 - Trung cao cấp',
+    titleEn: 'B2 - Upper-Intermediate',
+    descVi: 'Giao tiếp tự tin, trôi chảy; hiểu văn bản phức tạp và thảo luận chuyên đề.',
+    descEn: 'Can interact fluently and understand complex or technical discussions.',
+  },
+  5: {
+    level: 'C1',
+    titleVi: 'C1 - Cao cấp',
+    titleEn: 'C1 - Advanced',
+    descVi: 'Sử dụng tiếng Việt thành thạo, linh hoạt trong học thuật và đời sống.',
+    descEn: 'Can use Vietnamese fluently and flexibly for academic and professional purposes.',
+  },
+};
+
 function PlacementTestContent() {
   const { authStatus, loadingAuth, showSnackbar, lang, setLang, toggleTheme, isDark } = useApp();
 
@@ -27,8 +74,10 @@ function PlacementTestContent() {
         : 'Placement Test | Vietnamese with Ryan';
   }, [lang]);
 
-  // Test taker state (Zero login required, only name)
+  // Test taker state (Zero login required, only name & self assessment)
   const [studentNameInput, setStudentNameInput] = useState('');
+  const [selfRating, setSelfRating] = useState<number>(1);
+  const [hoverRating, setHoverRating] = useState<number | null>(null);
   const [session, setSession] = useState<PlacementTestSession | null>(null);
   const [prevConfidence, setPrevConfidence] = useState<number>(0);
   const [currentQuestion, setCurrentQuestion] = useState<QuizQuestion | null>(null);
@@ -103,6 +152,7 @@ function PlacementTestContent() {
           student_id: authStatus.user?.userId || undefined,
           student_email: authStatus.user?.email || undefined,
           recaptcha_token: recaptcha_token || undefined,
+          self_rating: selfRating,
         }),
       });
 
@@ -188,6 +238,8 @@ function PlacementTestContent() {
     setLastGradeResult(null);
     setIsTestComplete(false);
     setFinalLevel(null);
+    setSelfRating(1);
+    setHoverRating(null);
   }
 
   if (loadingAuth) {
@@ -518,6 +570,64 @@ function PlacementTestContent() {
           placeholder={lang === 'vi' ? 'Ví dụ: Nguyễn Văn An, John Smith...' : 'e.g. John Smith, Nguyen Van An...'}
           style={{ width: '100%' }}
         />
+
+        {/* 5-Star Self Assessment Section */}
+        <div className="p-4 sm:p-5 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--app-border)] space-y-3">
+          <label className="block text-xs font-bold text-[var(--app-title)]">
+            {lang === 'vi'
+              ? 'Tự đánh giá năng lực tiếng Việt của bạn:'
+              : 'Self-assess your Vietnamese proficiency:'}
+          </label>
+
+          <div className="flex items-center space-x-1 sm:space-x-2">
+            {[1, 2, 3, 4, 5].map((star) => {
+              const activeRating = hoverRating !== null ? hoverRating : selfRating;
+              const isFilled = star <= activeRating;
+
+              return (
+                <button
+                  key={star}
+                  type="button"
+                  onClick={() => setSelfRating(star)}
+                  onMouseEnter={() => setHoverRating(star)}
+                  onMouseLeave={() => setHoverRating(null)}
+                  className="p-1 rounded-xl hover:scale-110 active:scale-95 transition-all cursor-pointer focus:outline-hidden"
+                  title={`${star} ${lang === 'vi' ? 'sao' : 'stars'} = ${STAR_LEVEL_INFO[star].level}`}
+                >
+                  <span
+                    className={`material-symbols-outlined text-3xl sm:text-4xl transition-colors ${
+                      isFilled
+                        ? 'text-amber-400 fill-current'
+                        : 'text-[var(--app-border)] hover:text-amber-300'
+                    }`}
+                    style={{ fontVariationSettings: isFilled ? "'FILL' 1" : "'FILL' 0" }}
+                  >
+                    star
+                  </span>
+                </button>
+              );
+            })}
+
+            <span className="ml-2 px-2.5 py-1 rounded-full text-xs font-black bg-[var(--app-primary)] text-white dark:text-black shadow-xs">
+              {STAR_LEVEL_INFO[selfRating].level}
+            </span>
+          </div>
+
+          {/* Level summary card */}
+          <div className="p-3 rounded-xl bg-[var(--app-card-bg)] border border-[var(--app-border)]">
+            <div className="font-bold text-xs text-[var(--app-title)]">
+              {selfRating} {lang === 'vi' ? 'sao' : 'stars'}:{' '}
+              {lang === 'vi'
+                ? STAR_LEVEL_INFO[selfRating].titleVi
+                : STAR_LEVEL_INFO[selfRating].titleEn}
+            </div>
+            <p className="text-[11px] text-[var(--app-text-secondary)] mt-0.5 leading-relaxed">
+              {lang === 'vi'
+                ? STAR_LEVEL_INFO[selfRating].descVi
+                : STAR_LEVEL_INFO[selfRating].descEn}
+            </p>
+          </div>
+        </div>
 
         <MdFilledButton
           type="submit"

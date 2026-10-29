@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const { student_id, student_name, student_email, recaptcha_token } = body;
+      const { student_id, student_name, student_email, recaptcha_token, self_rating } = body;
       const resolvedName = (student_name || '').trim().substring(0, 100);
 
       if (!resolvedName) {
@@ -92,6 +92,7 @@ export async function POST(req: NextRequest) {
         student_id,
         student_name: resolvedName,
         student_email,
+        self_rating: typeof self_rating === 'number' ? self_rating : 1,
       });
 
       return NextResponse.json({

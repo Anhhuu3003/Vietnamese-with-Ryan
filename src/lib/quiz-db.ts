@@ -582,12 +582,27 @@ export async function startPlacementTestSession(student: {
   student_id?: string;
   student_name?: string;
   student_email?: string;
+  self_rating?: number;
 }): Promise<{ session: PlacementTestSession; firstQuestion: QuizQuestion | null }> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Database not configured');
 
-  // Initial theta = 0.0 (CEFR B1)
-  const initialTheta = 0.0;
+  // Map 1-5 stars to CEFR level & initial theta:
+  // 1 star = A1 (theta = -2.0)
+  // 2 stars = A2 (theta = -1.0)
+  // 3 stars = B1 (theta = 0.0)
+  // 4 stars = B2 (theta = 1.0)
+  // 5 stars = C1 (theta = 2.0)
+  const star = Math.max(1, Math.min(5, Number(student.self_rating) || 1));
+  const STAR_TO_LEVEL: Record<number, CEFRLevel> = {
+    1: 'A1',
+    2: 'A2',
+    3: 'B1',
+    4: 'B2',
+    5: 'C1',
+  };
+  const initialLevel: CEFRLevel = STAR_TO_LEVEL[star] || 'A1';
+  const initialTheta: number = CEFR_DIFFICULTY_MAP[initialLevel] ?? -2.0;
 
   const email =
     student.student_email ||
@@ -601,7 +616,7 @@ export async function startPlacementTestSession(student: {
       student_name: student.student_name || 'Học sinh',
       student_email: email,
       current_theta: initialTheta,
-      estimated_level: 'B1',
+      estimated_level: initialLevel,
       questions_administered: [],
       responses: [],
       status: 'in_progress',
@@ -621,20 +636,41 @@ export async function startPlacementTestSession(student: {
     return { session: session as PlacementTestSession, firstQuestion: null };
   }
 
-  // Select optimal first question using EduCAT MFI strategy at theta = 0.0
-  const catItems: CATItem[] = allQuestions.map((q) => ({
-    id: q.id,
-    cat_a: Number(q.cat_a) || 1.0,
-    cat_b: Number(q.cat_b) || 0.0,
-    cat_c: Number(q.cat_c) || 0.0,
-    times_answered: q.times_answered || 0,
-    times_correct: q.times_correct || 0,
-  }));
+  // First prioritize questions matching the self-assessed initial level
+  const matchingLevelQuestions = allQuestions.filter((q) => q.level === initialLevel);
+  let firstQuestion: QuizQuestion | null = null;
 
-  const selectedItem = selectNextQuestionMFI(initialTheta, catItems, new Set<string>());
-  const firstQuestion = selectedItem
-    ? allQuestions.find((q) => q.id === selectedItem.id) || null
-    : allQuestions[0];
+  if (matchingLevelQuestions.length > 0) {
+    const levelCatItems: CATItem[] = matchingLevelQuestions.map((q) => ({
+      id: q.id,
+      cat_a: Number(q.cat_a) || 1.0,
+      cat_b: Number(q.cat_b) || initialTheta,
+      cat_c: Number(q.cat_c) || 0.0,
+      times_answered: q.times_answered || 0,
+      times_correct: q.times_correct || 0,
+    }));
+    const selectedLevelItem = selectNextQuestionMFI(initialTheta, levelCatItems, new Set<string>());
+    if (selectedLevelItem) {
+      firstQuestion =
+        matchingLevelQuestions.find((q) => q.id === selectedLevelItem.id) || matchingLevelQuestions[0];
+    }
+  }
+
+  if (!firstQuestion) {
+    const catItems: CATItem[] = allQuestions.map((q) => ({
+      id: q.id,
+      cat_a: Number(q.cat_a) || 1.0,
+      cat_b: Number(q.cat_b) || 0.0,
+      cat_c: Number(q.cat_c) || 0.0,
+      times_answered: q.times_answered || 0,
+      times_correct: q.times_correct || 0,
+    }));
+
+    const selectedItem = selectNextQuestionMFI(initialTheta, catItems, new Set<string>());
+    firstQuestion = selectedItem
+      ? allQuestions.find((q) => q.id === selectedItem.id) || null
+      : allQuestions[0];
+  }
 
   return {
     session: {
