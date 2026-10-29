@@ -12,7 +12,12 @@ import {
   MdOutlinedButton,
   MdFilledTextField,
   MdAssistChip,
+  MdDialog,
+  MdTextButton,
 } from '@/components/md3';
+import { Md3RichTextViewer } from '@/components/tiptap';
+
+const isHtml = (str?: string | null): boolean => Boolean(str && /<[a-z][\s\S]*>/i.test(str));
 
 const RECAPTCHA_SITE_KEY =
   process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY || '6LdivAUuAAAAAAAMGpjI_hUjO26USEgA1V_1ubc4';
@@ -88,6 +93,7 @@ function PlacementTestContent() {
   const [answering, setAnswering] = useState(false);
   const [isTestComplete, setIsTestComplete] = useState(false);
   const [finalLevel, setFinalLevel] = useState<CEFRLevel | null>(null);
+  const [showRestartConfirm, setShowRestartConfirm] = useState(false);
 
   async function getRecaptchaToken(): Promise<string | null> {
     if (typeof window === 'undefined') return null;
@@ -432,11 +438,7 @@ function PlacementTestContent() {
             </span>
             <button
               type="button"
-              onClick={() => {
-                if (window.confirm(lang === 'vi' ? 'Bạn có chắc chắn muốn hủy lượt làm bài này để bắt đầu lại?' : 'Are you sure you want to cancel this attempt and start over?')) {
-                  handleRestart();
-                }
-              }}
+              onClick={() => setShowRestartConfirm(true)}
               className="text-xs font-bold text-[var(--app-text-secondary)] hover:text-[var(--app-primary)] flex items-center space-x-1 cursor-pointer"
               title={lang === 'vi' ? 'Làm lại từ đầu' : 'Restart from beginning'}
             >
@@ -509,9 +511,13 @@ function PlacementTestContent() {
             </MdAssistChip>
           </div>
 
-          <h3 className="font-bold text-lg text-[var(--app-title)] leading-snug">
-            {currentQuestion.title}
-          </h3>
+          <div className="font-bold text-lg text-[var(--app-title)] leading-snug">
+            {isHtml(currentQuestion.title) ? (
+              <Md3RichTextViewer content={currentQuestion.title} />
+            ) : (
+              <h3>{currentQuestion.title}</h3>
+            )}
+          </div>
 
           <QuestionRenderer
             question={currentQuestion}
@@ -644,6 +650,50 @@ function PlacementTestContent() {
           )}
         </MdFilledButton>
       </form>
+
+      {/* MD3 Restart Confirmation Dialog */}
+      {showRestartConfirm && (
+        <MdDialog
+          open={showRestartConfirm}
+          onClose={() => setShowRestartConfirm(false)}
+          maxWidth="max-w-md"
+          zIndex={150}
+        >
+          <div slot="headline" className="flex items-center space-x-3 text-[var(--app-title)]">
+            <div className="w-10 h-10 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] flex items-center justify-center shrink-0">
+              <span className="material-symbols-outlined text-2xl">restart_alt</span>
+            </div>
+            <span className="font-bold text-lg">
+              {lang === 'vi' ? 'Làm lại bài kiểm tra?' : 'Restart Placement Test?'}
+            </span>
+          </div>
+
+          <div slot="content" className="py-2 text-[var(--app-text-primary)]">
+            <p className="text-sm leading-relaxed">
+              {lang === 'vi'
+                ? 'Bạn có chắc chắn muốn hủy lượt làm bài hiện tại để bắt đầu lại từ đầu? Mọi câu trả lời của lượt này sẽ bị đặt lại.'
+                : 'Are you sure you want to cancel the current attempt and start over from the beginning? All responses in this attempt will be reset.'}
+            </p>
+          </div>
+
+          <div slot="actions" className="flex items-center space-x-2 pt-2">
+            <MdTextButton onClick={() => setShowRestartConfirm(false)}>
+              {lang === 'vi' ? 'Tiếp tục làm' : 'Continue'}
+            </MdTextButton>
+            <button
+              type="button"
+              onClick={() => {
+                setShowRestartConfirm(false);
+                handleRestart();
+              }}
+              className="px-5 py-2.5 rounded-full font-bold text-sm bg-[var(--app-primary)] text-white dark:text-black transition-all shadow-sm active:scale-95 cursor-pointer flex items-center space-x-1.5"
+            >
+              <span className="material-symbols-outlined text-base">restart_alt</span>
+              <span>{lang === 'vi' ? 'Bắt đầu lại' : 'Restart'}</span>
+            </button>
+          </div>
+        </MdDialog>
+      )}
     </div>
   );
 }

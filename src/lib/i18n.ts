@@ -803,7 +803,7 @@ export const translations: Record<Language, Translations> = {
     menuClasses: 'Lớp học',
     menuTemplates: 'Khóa học mẫu',
     menuFlashcards: 'Sổ tay từ vựng',
-    menuPlacementTest: 'BKT xếp lớp',
+    menuPlacementTest: 'BKT trình độ',
     menuQuestionBank: 'Ngân hàng câu hỏi',
     menuProfile: 'Hồ sơ',
     menuSettings: 'Cài đặt',

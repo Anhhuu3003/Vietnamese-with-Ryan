@@ -4,6 +4,9 @@ import React, { useState } from 'react';
 import { QuizQuestion } from '@/lib/quiz-db';
 import { useApp } from '@/context/AppContext';
 import { MdFilledButton, MdFilledTextField } from '@/components/md3';
+import { Md3RichTextViewer } from '@/components/tiptap';
+
+const isHtml = (str?: string | null): boolean => Boolean(str && /<[a-z][\s\S]*>/i.test(str));
 
 interface QuestionRendererProps {
   question: QuizQuestion;
@@ -123,10 +126,16 @@ export default function QuestionRenderer({
             <p className="text-xs mt-1.5 font-medium leading-relaxed">{result.feedback}</p>
           )}
           {result.explanation && (
-            <p className="text-xs mt-1 text-[var(--app-text-secondary)]">
-              <strong>{lang === 'vi' ? 'Giải thích: ' : 'Explanation: '}</strong>
-              {result.explanation}
-            </p>
+            <div className="text-xs mt-1.5 text-[var(--app-text-secondary)] leading-relaxed">
+              <strong className="text-[var(--app-title)]">{lang === 'vi' ? 'Giải thích: ' : 'Explanation: '}</strong>
+              {isHtml(result.explanation) ? (
+                <div className="mt-1">
+                  <Md3RichTextViewer content={result.explanation} />
+                </div>
+              ) : (
+                <span>{result.explanation}</span>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -253,6 +262,10 @@ function renderQuestionBody(
                             {opt.caption}
                           </p>
                         )}
+                      </div>
+                    ) : isHtml(opt.text) ? (
+                      <div className="w-full">
+                        <Md3RichTextViewer content={opt.text} />
                       </div>
                     ) : (
                       <span className="text-sm font-medium leading-relaxed block">
@@ -398,7 +411,11 @@ function renderQuestionBody(
                 {lang === 'vi' ? 'Đoạn văn đọc hiểu (Reading Passage)' : 'Reading Passage'}
               </span>
             </h4>
-            {content.passageText || content.text}
+            {isHtml(content.passage || content.passageText || content.text) ? (
+              <Md3RichTextViewer content={content.passage || content.passageText || content.text} />
+            ) : (
+              content.passage || content.passageText || content.text
+            )}
           </div>
 
           {/* Child questions */}

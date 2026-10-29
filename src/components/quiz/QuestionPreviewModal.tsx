@@ -12,6 +12,9 @@ import {
   MdChipSet,
   MdAssistChip,
 } from '@/components/md3';
+import { Md3RichTextViewer } from '@/components/tiptap';
+
+const isHtml = (str?: string | null): boolean => Boolean(str && /<[a-z][\s\S]*>/i.test(str));
 
 interface QuestionPreviewModalProps {
   isOpen: boolean;
@@ -83,9 +86,13 @@ export default function QuestionPreviewModal({
         {/* Interactive Question Card */}
         <div className="space-y-5 max-h-[70vh] overflow-y-auto pr-1">
           <div className="p-6 rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] space-y-4 shadow-2xs">
-            <h4 className="font-bold text-base text-[var(--app-title)] leading-snug">
-              {question.title}
-            </h4>
+            <div className="font-bold text-base text-[var(--app-title)] leading-snug">
+              {isHtml(question.title) ? (
+                <Md3RichTextViewer content={question.title} />
+              ) : (
+                <h4>{question.title}</h4>
+              )}
+            </div>
 
             <QuestionRenderer
               question={question}

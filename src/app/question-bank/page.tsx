@@ -23,6 +23,11 @@ import {
   MdAssistChip,
 } from '@/components/md3';
 
+function stripHtml(html?: string | null): string {
+  if (!html) return '';
+  return html.replace(/<[^>]*>/g, '').trim();
+}
+
 export default function QuestionBankPage() {
   const { authStatus, loadingAuth, showSnackbar, t, lang } = useApp();
   const [categories, setCategories] = useState<QuizCategory[]>([]);
@@ -634,7 +639,7 @@ export default function QuestionBankPage() {
                     </MdChipSet>
 
                     <h4 className="font-bold text-sm sm:text-base text-[var(--app-title)] leading-snug">
-                      {q.title}
+                      {stripHtml(q.title) || (lang === 'vi' ? '[Câu hỏi đa phương tiện]' : '[Multimedia question]')}
                     </h4>
 
                     {/* CAT Statistics Badge */}

@@ -124,7 +124,7 @@ export default function Sidebar() {
           </Link>
         )}
 
-        {/* Placement Test (BKT xếp lớp) */}
+        {/* Placement Test (BKT trình độ) */}
         <Link
           href="/placement-test/attempts"
           title={t.menuPlacementTest}

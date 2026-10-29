@@ -52,7 +52,7 @@ export default function BottomNav() {
           </span>
         </Link>
 
-        {/* Placement Test Item (BKT xếp lớp) */}
+        {/* Placement Test Item (BKT trình độ) */}
         <Link
           href="/placement-test/attempts"
           className="flex flex-col items-center justify-center flex-1 py-1 text-inherit no-underline group select-none"

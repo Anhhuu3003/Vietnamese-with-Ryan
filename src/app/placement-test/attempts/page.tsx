@@ -14,6 +14,8 @@ import {
   MdFilledSelect,
   MdSelectOption,
   MdAssistChip,
+  MdDialog,
+  MdTextButton,
 } from '@/components/md3';
 
 export default function PlacementTestAttemptsPage() {
@@ -25,6 +27,8 @@ export default function PlacementTestAttemptsPage() {
   const [filterStatus, setFilterStatus] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedAttempt, setSelectedAttempt] = useState<PlacementTestSession | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; studentName?: string | null } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
     loadAttempts();
@@ -62,14 +66,14 @@ export default function PlacementTestAttemptsPage() {
     );
   }
 
-  async function handleDeleteAttempt(id: string, studentName?: string | null) {
-    const defaultStudent = lang === 'vi' ? 'Học sinh' : 'Student';
-    const confirmed = window.confirm(
-      lang === 'vi'
-        ? `Bạn có chắc chắn muốn xóa lượt làm bài của "${studentName || defaultStudent}" không? Hành động này không thể hoàn tác.`
-        : `Are you sure you want to delete the attempt for "${studentName || defaultStudent}"? This action cannot be undone.`
-    );
-    if (!confirmed) return;
+  function handlePromptDelete(id: string, studentName?: string | null) {
+    setDeleteTarget({ id, studentName });
+  }
+
+  async function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    const { id } = deleteTarget;
+    setIsDeleting(true);
 
     const previousAttempts = [...attempts];
     // Optimistic UI update
@@ -77,6 +81,7 @@ export default function PlacementTestAttemptsPage() {
     if (selectedAttempt?.id === id) {
       setSelectedAttempt(null);
     }
+    setDeleteTarget(null);
 
     try {
       const res = await fetch(`/api/placement-test?id=${encodeURIComponent(id)}`, {
@@ -98,6 +103,8 @@ export default function PlacementTestAttemptsPage() {
         `${lang === 'vi' ? 'Lỗi khi xóa lượt làm bài: ' : 'Error deleting attempt: '}${err.message}`,
         'error'
       );
+    } finally {
+      setIsDeleting(false);
     }
   }
 
@@ -118,7 +125,7 @@ export default function PlacementTestAttemptsPage() {
             quiz
           </span>
           <span>
-            {lang === 'vi' ? 'BKT xếp lớp' : 'Placement Test'}
+            {lang === 'vi' ? 'BKT trình độ' : 'Placement Test'}
           </span>
         </h1>
       </div>
@@ -296,7 +303,7 @@ export default function PlacementTestAttemptsPage() {
                             {lang === 'vi' ? 'Chi tiết' : 'Details'}
                           </MdOutlinedButton>
                           <MdIconButton
-                            onClick={() => handleDeleteAttempt(att.id, att.student_name)}
+                            onClick={() => handlePromptDelete(att.id, att.student_name)}
                             title={lang === 'vi' ? 'Xóa lượt làm bài này' : 'Delete this attempt'}
                           >
                             <span className="material-symbols-outlined text-base text-[var(--app-primary)]">
@@ -320,8 +327,71 @@ export default function PlacementTestAttemptsPage() {
           isOpen={Boolean(selectedAttempt)}
           onClose={() => setSelectedAttempt(null)}
           session={selectedAttempt}
-          onDelete={(id) => handleDeleteAttempt(id, selectedAttempt.student_name)}
+          onDelete={(id) => handlePromptDelete(id, selectedAttempt.student_name)}
         />
+      )}
+
+      {/* MD3 Confirmation Dialog for Deleting Attempt */}
+      {deleteTarget && (
+        <MdDialog
+          open={Boolean(deleteTarget)}
+          onClose={() => !isDeleting && setDeleteTarget(null)}
+          maxWidth="max-w-md"
+          zIndex={150}
+        >
+          <div slot="headline" className="flex items-center space-x-3 text-[var(--app-title)]">
+            <div className="w-10 h-10 rounded-full bg-red-100 dark:bg-red-950/60 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
+              <span className="material-symbols-outlined text-2xl">delete_forever</span>
+            </div>
+            <span className="font-bold text-lg">
+              {lang === 'vi' ? 'Xác nhận xóa bài làm' : 'Confirm Delete Attempt'}
+            </span>
+          </div>
+
+          <div slot="content" className="py-2 text-[var(--app-text-primary)]">
+            <p className="text-sm leading-relaxed">
+              {lang === 'vi' ? (
+                <>
+                  Bạn có chắc chắn muốn xóa lượt làm bài của{' '}
+                  <strong className="text-[var(--app-title)]">
+                    &ldquo;{deleteTarget.studentName || 'Học sinh'}&rdquo;
+                  </strong>
+                  ? Hành động này sẽ xóa vĩnh viễn kết quả đánh giá và không thể hoàn tác.
+                </>
+              ) : (
+                <>
+                  Are you sure you want to delete the attempt for{' '}
+                  <strong className="text-[var(--app-title)]">
+                    &ldquo;{deleteTarget.studentName || 'Student'}&rdquo;
+                  </strong>
+                  ? This action will permanently remove the test result and cannot be undone.
+                </>
+              )}
+            </p>
+          </div>
+
+          <div slot="actions" className="flex items-center space-x-2 pt-2">
+            <MdTextButton
+              onClick={() => setDeleteTarget(null)}
+              disabled={isDeleting}
+            >
+              {lang === 'vi' ? 'Hủy' : 'Cancel'}
+            </MdTextButton>
+            <button
+              type="button"
+              onClick={handleConfirmDelete}
+              disabled={isDeleting}
+              className="px-5 py-2.5 rounded-full font-bold text-sm bg-red-600 hover:bg-red-700 active:scale-95 text-white transition-all shadow-sm disabled:opacity-50 cursor-pointer flex items-center space-x-1.5"
+            >
+              <span className="material-symbols-outlined text-base">delete</span>
+              <span>
+                {isDeleting
+                  ? (lang === 'vi' ? 'Đang xóa...' : 'Deleting...')
+                  : (lang === 'vi' ? 'Xác nhận xóa' : 'Delete')}
+              </span>
+            </button>
+          </div>
+        </MdDialog>
       )}
     </div>
   );

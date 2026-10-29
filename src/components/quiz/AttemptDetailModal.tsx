@@ -29,15 +29,7 @@ export default function AttemptDetailModal({
   const defaultStudent = lang === 'vi' ? 'Học sinh' : 'Student';
 
   const handleDelete = () => {
-    if (
-      window.confirm(
-        lang === 'vi'
-          ? `Bạn có chắc chắn muốn xóa bài làm của "${session.student_name || defaultStudent}"? Hành động này không thể hoàn tác.`
-          : `Are you sure you want to delete the attempt for "${session.student_name || defaultStudent}"? This action cannot be undone.`
-      )
-    ) {
-      onDelete?.(session.id);
-    }
+    onDelete?.(session.id);
   };
 
   return (
