@@ -120,6 +120,20 @@ export default function AdminFlashcardManager() {
     return data.url;
   }
 
+  // Delete file helper from R2
+  async function deleteFileFromStorage(url: string) {
+    if (!url) return;
+    try {
+      await fetch('/api/r2', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      });
+    } catch (e) {
+      console.warn('Delete file from R2 failed:', e);
+    }
+  }
+
   // Open Word Modal
   function handleOpenWordModal(word?: FlashcardWord) {
     if (word) {
@@ -206,8 +220,20 @@ export default function AdminFlashcardManager() {
 
   // Delete Word
   async function handleDeleteWord(wordId: string) {
+    const targetWord = words.find((w) => w.id === wordId);
     setWords((prev) => prev.filter((w) => w.id !== wordId));
     try {
+      if (targetWord) {
+        const media = [
+          targetWord.image_url,
+          targetWord.audio_north_url,
+          targetWord.audio_central_url,
+          targetWord.audio_south_url,
+        ].filter(Boolean) as string[];
+        for (const m of media) {
+          deleteFileFromStorage(m);
+        }
+      }
       const res = await fetch(`/api/flashcards/words?id=${wordId}`, { method: 'DELETE' });
       if (!res.ok) throw new Error('Xóa từ vựng thất bại');
       showSnackbar(lang === 'vi' ? 'Đã xóa từ vựng' : 'Word deleted', 'success');
@@ -686,7 +712,7 @@ export default function AdminFlashcardManager() {
                 </p>
                 <div className="flex items-center space-x-3">
                   {formImageUrl && (
-                    <div className="w-16 h-16 rounded-xl overflow-hidden border border-[var(--app-border)] relative">
+                    <div className="w-16 h-16 rounded-xl overflow-hidden border border-[var(--app-border)] relative group">
                       <img src={formImageUrl} alt="Preview" className="w-full h-full object-cover" />
                     </div>
                   )}
@@ -708,12 +734,33 @@ export default function AdminFlashcardManager() {
                           ? lang === 'vi'
                             ? 'Đang tải lên R2...'
                             : 'Uploading...'
+                          : formImageUrl
+                          ? lang === 'vi'
+                            ? 'Đổi ảnh'
+                            : 'Change Image'
                           : lang === 'vi'
                           ? 'Chọn ảnh từ máy'
                           : 'Choose Image'}
                       </span>
                     </MdOutlinedButton>
                   </label>
+                  {formImageUrl && (
+                    <MdIconButton
+                      type="button"
+                      disabled={uploadingImage}
+                      title={lang === 'vi' ? 'Xoá ảnh' : 'Delete image'}
+                      onClick={async () => {
+                        const old = formImageUrl;
+                        setFormImageUrl('');
+                        await deleteFileFromStorage(old);
+                        showSnackbar(lang === 'vi' ? 'Đã xoá ảnh khỏi storage' : 'Image deleted from storage', 'success');
+                      }}
+                    >
+                      <span className="material-symbols-outlined text-base text-[var(--app-primary)]">
+                        delete
+                      </span>
+                    </MdIconButton>
+                  )}
                   <input
                     id="r2-image-file-input"
                     type="file"
@@ -723,15 +770,20 @@ export default function AdminFlashcardManager() {
                     onChange={async (e) => {
                       const file = e.target.files?.[0];
                       if (!file) return;
+                      const oldUrl = formImageUrl;
                       setUploadingImage(true);
                       try {
                         const url = await uploadFileToR2(file, 'flashcards/images');
+                        if (oldUrl) {
+                          await deleteFileFromStorage(oldUrl);
+                        }
                         setFormImageUrl(url);
                         showSnackbar('Đã tải ảnh lên Cloudflare R2', 'success');
                       } catch (err: any) {
                         showSnackbar(err.message, 'error');
                       } finally {
                         setUploadingImage(false);
+                        e.target.value = '';
                       }
                     }}
                   />
@@ -751,11 +803,27 @@ export default function AdminFlashcardManager() {
                       {lang === 'vi' ? 'Giọng miền Bắc' : 'Northern Dialect'}
                     </span>
                     {formAudioNorth && (
-                      <MdIconButton type="button" onClick={() => handlePlayAudio(formAudioNorth)}>
-                        <span className="material-symbols-outlined text-base text-[var(--app-title)]">
-                          play_circle
-                        </span>
-                      </MdIconButton>
+                      <div className="flex items-center space-x-1">
+                        <MdIconButton type="button" onClick={() => handlePlayAudio(formAudioNorth)}>
+                          <span className="material-symbols-outlined text-base text-[var(--app-title)]">
+                            play_circle
+                          </span>
+                        </MdIconButton>
+                        <MdIconButton
+                          type="button"
+                          title={lang === 'vi' ? 'Xoá audio' : 'Delete audio'}
+                          onClick={async () => {
+                            const old = formAudioNorth;
+                            setFormAudioNorth('');
+                            await deleteFileFromStorage(old);
+                            showSnackbar(lang === 'vi' ? 'Đã xoá audio miền Bắc' : 'Northern audio deleted', 'success');
+                          }}
+                        >
+                          <span className="material-symbols-outlined text-base text-[var(--app-primary)]">
+                            delete
+                          </span>
+                        </MdIconButton>
+                      </div>
                     )}
                   </div>
                   <label className="cursor-pointer">
@@ -779,15 +847,20 @@ export default function AdminFlashcardManager() {
                     onChange={async (e) => {
                       const file = e.target.files?.[0];
                       if (!file) return;
+                      const oldUrl = formAudioNorth;
                       setUploadingAudioNorth(true);
                       try {
                         const url = await uploadFileToR2(file, 'flashcards/audio/north');
+                        if (oldUrl) {
+                          await deleteFileFromStorage(oldUrl);
+                        }
                         setFormAudioNorth(url);
                         showSnackbar('Đã tải audio giọng Bắc lên R2', 'success');
                       } catch (err: any) {
                         showSnackbar(err.message, 'error');
                       } finally {
                         setUploadingAudioNorth(false);
+                        e.target.value = '';
                       }
                     }}
                   />
@@ -800,11 +873,27 @@ export default function AdminFlashcardManager() {
                       {lang === 'vi' ? 'Giọng miền Trung' : 'Central Dialect'}
                     </span>
                     {formAudioCentral && (
-                      <MdIconButton type="button" onClick={() => handlePlayAudio(formAudioCentral)}>
-                        <span className="material-symbols-outlined text-base text-[var(--app-title)]">
-                          play_circle
-                        </span>
-                      </MdIconButton>
+                      <div className="flex items-center space-x-1">
+                        <MdIconButton type="button" onClick={() => handlePlayAudio(formAudioCentral)}>
+                          <span className="material-symbols-outlined text-base text-[var(--app-title)]">
+                            play_circle
+                          </span>
+                        </MdIconButton>
+                        <MdIconButton
+                          type="button"
+                          title={lang === 'vi' ? 'Xoá audio' : 'Delete audio'}
+                          onClick={async () => {
+                            const old = formAudioCentral;
+                            setFormAudioCentral('');
+                            await deleteFileFromStorage(old);
+                            showSnackbar(lang === 'vi' ? 'Đã xoá audio miền Trung' : 'Central audio deleted', 'success');
+                          }}
+                        >
+                          <span className="material-symbols-outlined text-base text-[var(--app-primary)]">
+                            delete
+                          </span>
+                        </MdIconButton>
+                      </div>
                     )}
                   </div>
                   <label className="cursor-pointer">
@@ -828,15 +917,20 @@ export default function AdminFlashcardManager() {
                     onChange={async (e) => {
                       const file = e.target.files?.[0];
                       if (!file) return;
+                      const oldUrl = formAudioCentral;
                       setUploadingAudioCentral(true);
                       try {
                         const url = await uploadFileToR2(file, 'flashcards/audio/central');
+                        if (oldUrl) {
+                          await deleteFileFromStorage(oldUrl);
+                        }
                         setFormAudioCentral(url);
                         showSnackbar('Đã tải audio giọng Trung lên R2', 'success');
                       } catch (err: any) {
                         showSnackbar(err.message, 'error');
                       } finally {
                         setUploadingAudioCentral(false);
+                        e.target.value = '';
                       }
                     }}
                   />
@@ -849,11 +943,27 @@ export default function AdminFlashcardManager() {
                       {lang === 'vi' ? 'Giọng miền Nam' : 'Southern Dialect'}
                     </span>
                     {formAudioSouth && (
-                      <MdIconButton type="button" onClick={() => handlePlayAudio(formAudioSouth)}>
-                        <span className="material-symbols-outlined text-base text-[var(--app-title)]">
-                          play_circle
-                        </span>
-                      </MdIconButton>
+                      <div className="flex items-center space-x-1">
+                        <MdIconButton type="button" onClick={() => handlePlayAudio(formAudioSouth)}>
+                          <span className="material-symbols-outlined text-base text-[var(--app-title)]">
+                            play_circle
+                          </span>
+                        </MdIconButton>
+                        <MdIconButton
+                          type="button"
+                          title={lang === 'vi' ? 'Xoá audio' : 'Delete audio'}
+                          onClick={async () => {
+                            const old = formAudioSouth;
+                            setFormAudioSouth('');
+                            await deleteFileFromStorage(old);
+                            showSnackbar(lang === 'vi' ? 'Đã xoá audio miền Nam' : 'Southern audio deleted', 'success');
+                          }}
+                        >
+                          <span className="material-symbols-outlined text-base text-[var(--app-primary)]">
+                            delete
+                          </span>
+                        </MdIconButton>
+                      </div>
                     )}
                   </div>
                   <label className="cursor-pointer">
@@ -877,15 +987,20 @@ export default function AdminFlashcardManager() {
                     onChange={async (e) => {
                       const file = e.target.files?.[0];
                       if (!file) return;
+                      const oldUrl = formAudioSouth;
                       setUploadingAudioSouth(true);
                       try {
                         const url = await uploadFileToR2(file, 'flashcards/audio/south');
+                        if (oldUrl) {
+                          await deleteFileFromStorage(oldUrl);
+                        }
                         setFormAudioSouth(url);
                         showSnackbar('Đã tải audio giọng Nam lên R2', 'success');
                       } catch (err: any) {
                         showSnackbar(err.message, 'error');
                       } finally {
                         setUploadingAudioSouth(false);
+                        e.target.value = '';
                       }
                     }}
                   />

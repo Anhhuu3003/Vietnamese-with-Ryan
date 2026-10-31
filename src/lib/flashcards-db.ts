@@ -1,4 +1,5 @@
 import { queryD1 } from './cloudflare-d1';
+import { deleteMediaUrls, cleanupReplacedMedia } from './media-storage';
 import {
   FlashcardTopic,
   FlashcardWord,
@@ -151,12 +152,35 @@ export async function updateTopic(
 }
 
 /**
- * Delete a topic (and cascade its subtopics and associated words) in Cloudflare D1
+ * Delete a topic (and cascade its subtopics and associated words) in Cloudflare D1.
+ * Also cleans up all images and audio files from Cloudflare R2 storage.
  */
 export async function deleteTopic(id: string): Promise<boolean> {
   const allIds = await getTopicDescendantIds(id);
 
   for (const tid of allIds) {
+    // 1. Fetch all words under this topic to clean up their media in R2
+    try {
+      const wordsRes = await queryD1<FlashcardWord>(
+        'SELECT image_url, audio_north_url, audio_central_url, audio_south_url FROM flashcard_words WHERE topic_id = ?',
+        [tid]
+      );
+      if (wordsRes.data && wordsRes.data.length > 0) {
+        const mediaToDelete: string[] = [];
+        for (const w of wordsRes.data) {
+          if (w.image_url) mediaToDelete.push(w.image_url);
+          if (w.audio_north_url) mediaToDelete.push(w.audio_north_url);
+          if (w.audio_central_url) mediaToDelete.push(w.audio_central_url);
+          if (w.audio_south_url) mediaToDelete.push(w.audio_south_url);
+        }
+        if (mediaToDelete.length > 0) {
+          await deleteMediaUrls(mediaToDelete);
+        }
+      }
+    } catch (mediaErr: any) {
+      console.warn('Failed to cleanup R2 media for words in deleted topic:', mediaErr?.message || mediaErr);
+    }
+
     await queryD1('DELETE FROM flashcard_topics WHERE id = ?', [tid]);
     await queryD1('DELETE FROM flashcard_words WHERE topic_id = ?', [tid]);
   }
@@ -270,12 +294,59 @@ export async function createWord(
 }
 
 /**
- * Update a vocabulary word in Cloudflare D1
+ * Update a vocabulary word in Cloudflare D1.
+ * Automatically deletes any replaced or removed images/audio files from Cloudflare R2.
  */
 export async function updateWord(
   id: string,
   data: Partial<Omit<FlashcardWord, 'id' | 'created_at' | 'updated_at'>>
 ): Promise<boolean> {
+  // Check if any media fields are being updated/replaced
+  try {
+    const oldWord = await getWordById(id);
+    if (oldWord) {
+      const oldMedia: string[] = [];
+      const newMedia: string[] = [];
+
+      if (data.image_url !== undefined && oldWord.image_url && data.image_url !== oldWord.image_url) {
+        oldMedia.push(oldWord.image_url);
+        if (data.image_url) newMedia.push(data.image_url);
+      }
+      if (
+        data.audio_north_url !== undefined &&
+        oldWord.audio_north_url &&
+        data.audio_north_url !== oldWord.audio_north_url
+      ) {
+        oldMedia.push(oldWord.audio_north_url);
+        if (data.audio_north_url) newMedia.push(data.audio_north_url);
+      }
+      if (
+        data.audio_central_url !== undefined &&
+        oldWord.audio_central_url &&
+        data.audio_central_url !== oldWord.audio_central_url
+      ) {
+        oldMedia.push(oldWord.audio_central_url);
+        if (data.audio_central_url) newMedia.push(data.audio_central_url);
+      }
+      if (
+        data.audio_south_url !== undefined &&
+        oldWord.audio_south_url &&
+        data.audio_south_url !== oldWord.audio_south_url
+      ) {
+        oldMedia.push(oldWord.audio_south_url);
+        if (data.audio_south_url) newMedia.push(data.audio_south_url);
+      }
+
+      if (oldMedia.length > 0) {
+        cleanupReplacedMedia(oldMedia, newMedia).catch((err) =>
+          console.warn('Flashcard media cleanup on update error:', err?.message || err)
+        );
+      }
+    }
+  } catch (err: any) {
+    console.warn('Failed to diff media in updateWord:', err?.message || err);
+  }
+
   const now = new Date().toISOString();
 
   const res = await queryD1(
@@ -310,9 +381,27 @@ export async function updateWord(
 }
 
 /**
- * Delete a vocabulary word from Cloudflare D1
+ * Delete a vocabulary word from Cloudflare D1.
+ * Also cleans up its image and audio files from Cloudflare R2 storage.
  */
 export async function deleteWord(id: string): Promise<boolean> {
+  try {
+    const word = await getWordById(id);
+    if (word) {
+      const mediaToDelete = [
+        word.image_url,
+        word.audio_north_url,
+        word.audio_central_url,
+        word.audio_south_url,
+      ].filter(Boolean);
+      if (mediaToDelete.length > 0) {
+        await deleteMediaUrls(mediaToDelete);
+      }
+    }
+  } catch (err: any) {
+    console.warn('Failed to cleanup R2 media for deleted word:', err?.message || err);
+  }
+
   const res = await queryD1('DELETE FROM flashcard_words WHERE id = ?', [id]);
   return !res.error;
 }

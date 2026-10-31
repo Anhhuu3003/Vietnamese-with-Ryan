@@ -274,38 +274,32 @@ export default function PlacementTestAttemptsPage() {
           <span className="material-symbols-outlined text-5xl text-[var(--app-primary)]">
             assignment_late
           </span>
-          <p className="text-sm font-bold text-[var(--app-text-primary)]">
+          <p className="text-base font-bold text-[var(--app-text-primary)]">
             {lang === 'vi' ? 'Chưa có lượt làm bài nào phù hợp.' : 'No matching test attempts found.'}
           </p>
         </div>
       ) : (
         <div className="border border-[var(--app-border)] rounded-2xl bg-[var(--app-card-bg)] overflow-hidden shadow-2xs">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left">
               <thead className="bg-[var(--md-sys-color-surface-container)] border-b border-[var(--app-border)]">
                 <tr>
-                  <th className="p-4 font-bold text-[var(--app-text-primary)]">
+                  <th className="p-4 font-bold text-sm sm:text-base text-[var(--app-title)]">
                     {lang === 'vi' ? 'Thí sinh' : 'Candidate'}
                   </th>
-                  <th className="p-4 font-bold text-[var(--app-text-primary)]">
-                    {lang === 'vi' ? 'Số báo danh (SBD)' : 'Candidate Number'}
-                  </th>
-                  <th className="p-4 font-bold text-[var(--app-text-primary)]">
+                  <th className="p-4 font-bold text-sm sm:text-base text-[var(--app-title)]">
                     {lang === 'vi' ? 'Trình độ CEFR' : 'CEFR Level'}
                   </th>
-                  <th className="p-4 font-bold text-[var(--app-text-primary)]">
-                    {lang === 'vi' ? 'Năng lực (θ)' : 'Ability (θ)'}
-                  </th>
-                  <th className="p-4 font-bold text-[var(--app-text-primary)]">
+                  <th className="p-4 font-bold text-sm sm:text-base text-[var(--app-title)]">
                     {lang === 'vi' ? 'Số câu đúng' : 'Score'}
                   </th>
-                  <th className="p-4 font-bold text-[var(--app-text-primary)]">
+                  <th className="p-4 font-bold text-sm sm:text-base text-[var(--app-title)]">
                     {lang === 'vi' ? 'Dấu thời gian' : 'Timestamps'}
                   </th>
-                  <th className="p-4 font-bold text-[var(--app-text-primary)]">
+                  <th className="p-4 font-bold text-sm sm:text-base text-[var(--app-title)]">
                     {lang === 'vi' ? 'Trạng thái' : 'Status'}
                   </th>
-                  <th className="p-4 text-right font-bold text-[var(--app-text-primary)]">
+                  <th className="p-4 text-right font-bold text-sm sm:text-base text-[var(--app-title)]">
                     {lang === 'vi' ? 'Hành động' : 'Actions'}
                   </th>
                 </tr>
@@ -323,20 +317,19 @@ export default function PlacementTestAttemptsPage() {
                       className="hover:bg-[var(--md-sys-color-surface-container-low)] transition-colors"
                     >
                       <td className="p-4">
-                        <span className="font-bold text-sm text-[var(--app-title)]">
-                          {studentName}
-                        </span>
-                      </td>
-
-                      <td className="p-4">
-                        <span className="font-bold text-sm text-[var(--app-text-primary)] tracking-wide">
-                          {candidateNum}
-                        </span>
+                        <div className="flex flex-col space-y-0.5">
+                          <span className="font-bold text-base text-[var(--app-title)] leading-snug">
+                            {studentName}
+                          </span>
+                          <span className="text-sm text-[var(--app-text-secondary)] font-normal">
+                            {candidateNum}
+                          </span>
+                        </div>
                       </td>
 
                       <td className="p-4">
                         {isNotStarted ? (
-                          <span className="text-[var(--app-text-secondary)] font-medium">-</span>
+                          <span className="text-[var(--app-text-secondary)] text-sm font-medium">—</span>
                         ) : (
                           <MdAssistChip
                             className="md-chip-level pointer-events-none cursor-default select-none"
@@ -347,26 +340,22 @@ export default function PlacementTestAttemptsPage() {
                         )}
                       </td>
 
-                      <td className="p-4 font-bold text-[var(--app-text-primary)]">
-                        {isNotStarted ? '-' : Number(att.current_theta).toFixed(2)}
-                      </td>
-
-                      <td className="p-4 font-semibold text-[var(--app-text-primary)]">
+                      <td className="p-4 font-semibold text-sm sm:text-base text-[var(--app-text-primary)]">
                         {isNotStarted ? (
-                          <span className="text-[var(--app-text-secondary)] font-medium">-</span>
+                          <span className="text-[var(--app-text-secondary)] text-sm font-medium">—</span>
                         ) : (
                           <>
-                            <strong className="text-[var(--app-title)]">{att.score}</strong> /{' '}
+                            <strong className="text-[var(--app-title)] text-base font-bold">{att.score}</strong> /{' '}
                             {att.questions_administered?.length || 0} {lang === 'vi' ? 'câu' : 'questions'}
                           </>
                         )}
                       </td>
 
-                      <td className="p-4 whitespace-nowrap text-[11px] leading-relaxed">
-                        <div className="flex flex-col space-y-0.5">
+                      <td className="p-4 whitespace-nowrap text-xs sm:text-sm leading-relaxed">
+                        <div className="flex flex-col space-y-1">
                           <div>
                             <span className="font-semibold text-[var(--app-text-secondary)]">
-                              {lang === 'vi' ? 'Tạo: ' : 'Created: '}
+                              {lang === 'vi' ? 'Khởi tạo: ' : 'Created: '}
                             </span>
                             <span className="font-medium text-[var(--app-text-primary)]">
                               {att.created_at ? formatDateTime(att.created_at) : '—'}
@@ -495,7 +484,7 @@ export default function PlacementTestAttemptsPage() {
           </div>
 
           <div slot="content" className="py-2 text-[var(--app-text-primary)]">
-            <p className="text-sm leading-relaxed">
+            <p className="text-base leading-relaxed">
               {lang === 'vi' ? (
                 <>
                   Bạn có chắc chắn muốn xóa lượt làm bài của{' '}
@@ -550,7 +539,7 @@ export default function PlacementTestAttemptsPage() {
                   <span className="material-symbols-outlined text-2xl">badge</span>
                 </div>
                 <div>
-                  <h3 className="font-bold text-lg text-[var(--app-title)]">
+                  <h3 className="font-bold text-xl text-[var(--app-title)]">
                     {lang === 'vi' ? 'Cấp số báo danh' : 'Issue Candidate Number'}
                   </h3>
                 </div>
@@ -604,10 +593,10 @@ export default function PlacementTestAttemptsPage() {
 
               {/* Link Preview */}
               <div className="space-y-1.5 text-left pt-1">
-                <label className="text-xs font-bold text-[var(--app-title)] block">
+                <label className="text-sm font-bold text-[var(--app-title)] block">
                   {lang === 'vi' ? 'Đường dẫn bài làm:' : 'Test link:'}
                 </label>
-                <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--app-border)] font-sans text-xs text-[var(--app-text-primary)] font-medium break-all select-all">
+                <div className="p-3 rounded-xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--app-border)] font-mono text-sm text-[var(--app-text-primary)] font-medium break-all select-all">
                   {typeof window !== 'undefined' ? window.location.origin : ''}/placement-test?candidate-number={generatedCandidateNumber}
                 </div>
               </div>

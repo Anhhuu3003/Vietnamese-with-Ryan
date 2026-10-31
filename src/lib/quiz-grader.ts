@@ -1,5 +1,13 @@
-import { QuizQuestion } from './quiz-db';
+import { QuizQuestion, normalizeBlanks } from './quiz-db';
 import { gradeOpenEndedAnswer } from './gemini-grader';
+
+export function removeVietnameseAccents(str: string): string {
+  if (!str) return '';
+  return str
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, (m) => (m === 'đ' ? 'd' : 'D'));
+}
 
 export interface QuestionGradeResult {
   isCorrect: boolean;
@@ -13,6 +21,7 @@ export async function gradeQuestionAnswer(
   studentAnswer: any
 ): Promise<QuestionGradeResult> {
   const content = question.content || {};
+  const questionExplanation = content.explanation || question.explanation || undefined;
 
   switch (question.qtype) {
     case 'multiple_choice':
@@ -25,7 +34,7 @@ export async function gradeQuestionAnswer(
         return {
           isCorrect,
           score: isCorrect ? marks : 0.0,
-          explanation: question.explanation || undefined,
+          explanation: questionExplanation,
         };
       }
 
@@ -50,7 +59,7 @@ export async function gradeQuestionAnswer(
         return {
           isCorrect: isExact,
           score: isExact ? marks : 0.0,
-          explanation: question.explanation || undefined,
+          explanation: questionExplanation,
         };
       }
 
@@ -67,7 +76,7 @@ export async function gradeQuestionAnswer(
       return {
         isCorrect,
         score,
-        explanation: question.explanation || undefined,
+        explanation: questionExplanation,
       };
     }
 
@@ -76,35 +85,71 @@ export async function gradeQuestionAnswer(
       return {
         isCorrect,
         score: isCorrect ? 1.0 : 0.0,
-        explanation: question.explanation || undefined,
+        explanation: questionExplanation,
       };
     }
 
     case 'fill_in_blanks': {
-      // Content has blanks array or text with {{ans1 | ans2}}
-      // studentAnswer is Record<number, string> or string[]
-      const blanks: string[][] = content.blanks || [];
-      if (blanks.length === 0) return { isCorrect: true, score: 1.0 };
+      const blanks = normalizeBlanks(content.blanks);
+      if (blanks.length === 0) {
+        return { isCorrect: true, score: 1.0, explanation: questionExplanation };
+      }
+
+      const ignoreAccents = content.ignore_accent_marks !== false; // default true
+      const allowPartial = content.allow_partial_grading !== false; // default true
+      const marks = Number(content.marks) > 0 ? Number(content.marks) : 1.0;
 
       let correctCount = 0;
-      for (let i = 0; i < blanks.length; i++) {
-        const acceptable = (blanks[i] || []).map((a) => a.toLowerCase().trim());
-        const studentText = String(
-          Array.isArray(studentAnswer) ? studentAnswer[i] : studentAnswer?.[i] || ''
-        )
-          .toLowerCase()
-          .trim();
 
-        if (acceptable.includes(studentText)) {
+      for (let i = 0; i < blanks.length; i++) {
+        const b = blanks[i];
+        const studentRaw = String(
+          Array.isArray(studentAnswer)
+            ? studentAnswer[i]
+            : studentAnswer?.[i] ?? studentAnswer?.[b.id] ?? ''
+        ).trim();
+
+        // Build list of acceptable answers:
+        // When separate_boxes is true, only primary answer is allowed (no alternatives)
+        const acceptableAnswers = [b.answer, ...(b.separate_boxes ? [] : b.alternatives || [])]
+          .map((a) => String(a).trim())
+          .filter(Boolean);
+
+        let isMatch = false;
+        for (const target of acceptableAnswers) {
+          if (ignoreAccents) {
+            if (
+              removeVietnameseAccents(studentRaw.toLowerCase()) ===
+              removeVietnameseAccents(target.toLowerCase())
+            ) {
+              isMatch = true;
+              break;
+            }
+          } else {
+            if (studentRaw.toLowerCase() === target.toLowerCase()) {
+              isMatch = true;
+              break;
+            }
+          }
+        }
+
+        if (isMatch) {
           correctCount++;
         }
       }
 
-      const score = correctCount / blanks.length;
+      const fraction = correctCount / blanks.length;
+      const isAllCorrect = correctCount === blanks.length;
+      const finalScore = allowPartial
+        ? Math.round(fraction * marks * 100) / 100
+        : isAllCorrect
+        ? marks
+        : 0.0;
+
       return {
-        isCorrect: score >= 0.99,
-        score: Math.round(score * 100) / 100,
-        explanation: question.explanation || undefined,
+        isCorrect: isAllCorrect,
+        score: finalScore,
+        explanation: questionExplanation,
       };
     }
 
@@ -115,15 +160,15 @@ export async function gradeQuestionAnswer(
         studentAnswer: String(studentAnswer || ''),
         sampleAnswer: content.sampleAnswer,
         rubric: content.rubric,
-        minWords: content.minWords || 5,
-        maxWords: content.maxWords || 300,
+        minWords: content.minWords !== undefined ? Number(content.minWords) : 5,
+        maxWords: content.maxWords !== undefined ? Number(content.maxWords) : 100,
       });
 
       return {
         isCorrect: grading.isCorrect,
         score: grading.score,
         feedback: grading.feedback,
-        explanation: question.explanation || undefined,
+        explanation: questionExplanation,
       };
     }
 
@@ -145,7 +190,7 @@ export async function gradeQuestionAnswer(
       return {
         isCorrect: avgScore >= 0.7,
         score: Math.round(avgScore * 100) / 100,
-        explanation: question.explanation || undefined,
+        explanation: questionExplanation,
       };
     }
 
@@ -172,7 +217,7 @@ export async function gradeQuestionAnswer(
       return {
         isCorrect: score >= 0.99,
         score: Math.round(score * 100) / 100,
-        explanation: question.explanation || undefined,
+        explanation: questionExplanation,
       };
     }
 
@@ -199,13 +244,33 @@ export async function gradeQuestionAnswer(
       return {
         isCorrect: score >= 0.99,
         score: Math.round(score * 100) / 100,
-        explanation: question.explanation || undefined,
+        explanation: questionExplanation,
       };
     }
 
     case 'categorize': {
-      // content.items: Array<{ id: string, correctCategory: string }>
-      const items: Array<{ id: string; correctCategory: string }> = content.items || [];
+      // Strictly sanitize categories and items to avoid scoring phantom or corrupted entries
+      const categories: string[] = Array.isArray(content?.categories)
+        ? content.categories
+            .map((c: any) => (typeof c === 'string' ? c.trim() : ''))
+            .filter(Boolean)
+        : [];
+      const rawItems = Array.isArray(content?.items) ? content.items : [];
+      const items: Array<{ id: string; correctCategory: string }> = rawItems
+        .filter(
+          (i: any) =>
+            i &&
+            typeof i === 'object' &&
+            !Array.isArray(i) &&
+            typeof i.text === 'string' &&
+            i.text.trim()
+        )
+        .map((i: any, idx: number) => ({
+          id: String(i.id || `cat_item_${idx}`),
+          correctCategory: String(i.correctCategory || '').trim(),
+        }))
+        .filter((i: any) => categories.includes(i.correctCategory));
+
       if (items.length === 0) return { isCorrect: true, score: 1.0 };
 
       let matches = 0;
@@ -219,7 +284,7 @@ export async function gradeQuestionAnswer(
       return {
         isCorrect: score >= 0.99,
         score: Math.round(score * 100) / 100,
-        explanation: question.explanation || undefined,
+        explanation: questionExplanation,
       };
     }
 
@@ -237,11 +302,16 @@ export async function gradeQuestionAnswer(
         }
       }
 
-      const score = matches / correctOrder.length;
+      const isPartial = content.allow_partial_grading !== false;
+      const score = isPartial
+        ? matches / correctOrder.length
+        : matches === correctOrder.length
+        ? 1.0
+        : 0.0;
       return {
         isCorrect: score >= 0.99,
         score: Math.round(score * 100) / 100,
-        explanation: question.explanation || undefined,
+        explanation: questionExplanation,
       };
     }
 
@@ -261,7 +331,7 @@ export async function gradeQuestionAnswer(
       return {
         isCorrect: score >= 0.99,
         score: Math.round(score * 100) / 100,
-        explanation: question.explanation || undefined,
+        explanation: questionExplanation,
       };
     }
 
@@ -288,7 +358,7 @@ export async function gradeQuestionAnswer(
         return {
           isCorrect: score >= 0.99,
           score: Math.round(score * 100) / 100,
-          explanation: question.explanation || undefined,
+          explanation: questionExplanation,
         };
       }
 
@@ -308,7 +378,7 @@ export async function gradeQuestionAnswer(
       return {
         isCorrect: score >= 0.99,
         score: Math.round(score * 100) / 100,
-        explanation: question.explanation || undefined,
+        explanation: questionExplanation,
       };
     }
 
@@ -325,11 +395,16 @@ export async function gradeQuestionAnswer(
         }
       }
 
-      const score = matches / keys.length;
+      const isPartial = content.allow_partial_grading !== false;
+      const score = isPartial
+        ? matches / keys.length
+        : matches === keys.length
+        ? 1.0
+        : 0.0;
       return {
         isCorrect: score >= 0.99,
         score: Math.round(score * 100) / 100,
-        explanation: question.explanation || undefined,
+        explanation: questionExplanation,
       };
     }
 
@@ -340,16 +415,25 @@ export async function gradeQuestionAnswer(
 
       let matches = 0;
       for (const pin of pins) {
-        if (String(studentAnswer?.[pin.id]).trim() === String(pin.correctLabel).trim()) {
+        if (
+          String(studentAnswer?.[pin.id] || '').trim().toLowerCase() ===
+          String(pin.correctLabel || '').trim().toLowerCase()
+        ) {
           matches++;
         }
       }
 
-      const score = matches / pins.length;
+      const isPartial = content.allow_partial_grading !== false;
+      const score = isPartial
+        ? matches / pins.length
+        : matches === pins.length
+        ? 1.0
+        : 0.0;
+
       return {
         isCorrect: score >= 0.99,
         score: Math.round(score * 100) / 100,
-        explanation: question.explanation || undefined,
+        explanation: questionExplanation,
       };
     }
 
@@ -357,7 +441,13 @@ export async function gradeQuestionAnswer(
       // content.hotspots: Array<{ id: string, isCorrect: boolean }>
       const hotspots: Array<{ id: string; isCorrect: boolean }> = content.hotspots || [];
       const correctIds = new Set(hotspots.filter((h) => h.isCorrect).map((h) => h.id));
-      const studentIds = new Set(Array.isArray(studentAnswer) ? studentAnswer : [studentAnswer]);
+      const studentIds = new Set(
+        Array.isArray(studentAnswer)
+          ? studentAnswer
+          : studentAnswer
+          ? [studentAnswer]
+          : []
+      );
 
       if (correctIds.size === 0) return { isCorrect: true, score: 1.0 };
 
@@ -366,12 +456,18 @@ export async function gradeQuestionAnswer(
         if (correctIds.has(id)) matches++;
       }
       const mistakes = studentIds.size - matches;
-      const score = Math.max(0, (matches - mistakes * 0.5) / correctIds.size);
+
+      const isPartial = content.allow_partial_grading !== false;
+      const score = isPartial
+        ? Math.max(0, (matches - mistakes * 0.5) / correctIds.size)
+        : matches === correctIds.size && mistakes === 0
+        ? 1.0
+        : 0.0;
 
       return {
         isCorrect: score >= 0.99,
         score: Math.round(score * 100) / 100,
-        explanation: question.explanation || undefined,
+        explanation: questionExplanation,
       };
     }
 

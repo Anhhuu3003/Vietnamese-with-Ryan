@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getR2Object, uploadToR2, getR2ObjectHead, formatR2Url } from '@/lib/cloudflare-r2';
+import {
+  getR2Object,
+  uploadToR2,
+  getR2ObjectHead,
+  formatR2Url,
+  deleteMediaFromR2,
+} from '@/lib/cloudflare-r2';
 import { Readable } from 'stream';
 
 export async function GET(req: NextRequest) {
@@ -89,5 +95,43 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     console.error('R2 Upload error:', error);
     return NextResponse.json({ error: error.message || 'Failed to upload to R2' }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    let keyOrUrl = searchParams.get('key') || searchParams.get('url');
+
+    // Also support JSON payload with key, url, or array of keys/urls
+    if (!keyOrUrl && req.headers.get('content-type')?.includes('application/json')) {
+      try {
+        const body = await req.json();
+        if (body.key) keyOrUrl = body.key;
+        else if (body.url) keyOrUrl = body.url;
+        else if (Array.isArray(body.keys) || Array.isArray(body.urls)) {
+          const list = ((body.keys || body.urls) as string[]).filter(Boolean);
+          let deletedCount = 0;
+          for (const item of list) {
+            const ok = await deleteMediaFromR2(item);
+            if (ok) deletedCount++;
+          }
+          return NextResponse.json({ success: true, count: deletedCount });
+        }
+      } catch {}
+    }
+
+    if (!keyOrUrl) {
+      return NextResponse.json({ error: 'Missing key or url parameter' }, { status: 400 });
+    }
+
+    const ok = await deleteMediaFromR2(keyOrUrl);
+    return NextResponse.json({ success: true, deleted: ok, item: keyOrUrl });
+  } catch (error: any) {
+    console.error('R2 Delete error:', error);
+    return NextResponse.json(
+      { error: error.message || 'Failed to delete file from R2' },
+      { status: 500 }
+    );
   }
 }

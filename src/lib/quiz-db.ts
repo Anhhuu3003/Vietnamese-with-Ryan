@@ -1,5 +1,10 @@
 import { getSupabase } from './supabase';
 import {
+  extractAllQuestionMedia,
+  deleteMediaUrls,
+  cleanupReplacedMedia,
+} from './media-storage';
+import {
   CATItem,
   CEFR_DIFFICULTY_MAP,
   ALL_CEFR_LEVELS,
@@ -73,6 +78,7 @@ export interface QuizQuestion {
   qtype: QuestionType;
   title: string;
   content: any; // Type-specific content payload
+  hint?: string | null;
   explanation?: string | null;
   audio_url?: string | null;
   image_url?: string | null;
@@ -84,6 +90,73 @@ export interface QuizQuestion {
   times_correct: number;
   created_at?: string;
   updated_at?: string;
+}
+
+export interface BlankItem {
+  id: string;
+  answer: string;
+  alternatives?: string[];
+  separate_boxes?: boolean;
+}
+
+export function normalizeBlanks(rawBlanks: any): BlankItem[] {
+  if (!Array.isArray(rawBlanks) || rawBlanks.length === 0) {
+    return [
+      {
+        id: 'blank_0',
+        answer: '',
+        alternatives: [],
+        separate_boxes: false,
+      },
+    ];
+  }
+
+  return rawBlanks.map((item, idx) => {
+    if (typeof item === 'object' && item !== null && !Array.isArray(item)) {
+      return {
+        id: item.id || `blank_${idx}`,
+        answer: String(item.answer || item.text || '').trim(),
+        alternatives: Array.isArray(item.alternatives)
+          ? item.alternatives.map((a: any) => String(a).trim()).filter(Boolean)
+          : [],
+        separate_boxes: Boolean(item.separate_boxes),
+      };
+    }
+    if (Array.isArray(item)) {
+      const [primary, ...alts] = item;
+      return {
+        id: `blank_${idx}`,
+        answer: String(primary || '').trim(),
+        alternatives: alts.map((a: any) => String(a).trim()).filter(Boolean),
+        separate_boxes: false,
+      };
+    }
+    return {
+      id: `blank_${idx}`,
+      answer: String(item || '').trim(),
+      alternatives: [],
+      separate_boxes: false,
+    };
+  });
+}
+
+export function extractBlanksFromQuestionText(text?: string | null): { answer: string; alternatives: string[] }[] {
+  if (!text) return [];
+  const results: { answer: string; alternatives: string[] }[] = [];
+  const regex = /\{\{([^}]+)\}\}/g;
+  let match;
+  while ((match = regex.exec(text)) !== null) {
+    const rawInner = match[1].replace(/<[^>]+>/g, '').trim();
+    if (!rawInner) continue;
+    const parts = rawInner.split('|').map((s) => s.trim()).filter(Boolean);
+    if (parts.length > 0) {
+      results.push({
+        answer: parts[0],
+        alternatives: parts.slice(1),
+      });
+    }
+  }
+  return results;
 }
 
 export interface QuizPart {
@@ -252,7 +325,20 @@ export async function getQuizQuestions(filters?: {
     console.error('Error fetching questions:', error);
     return [];
   }
-  return (data as QuizQuestion[]) || [];
+  return ((data as QuizQuestion[]) || []).map((q: any) => {
+    const explanation = q.content?.explanation || q.explanation || null;
+    const hint = q.content?.hint || q.hint || null;
+    return {
+      ...q,
+      explanation,
+      hint,
+      content: {
+        ...q.content,
+        explanation,
+        hint,
+      },
+    };
+  });
 }
 
 export async function getQuizQuestionById(id: string): Promise<QuizQuestion | null> {
@@ -264,7 +350,19 @@ export async function getQuizQuestionById(id: string): Promise<QuizQuestion | nu
     .eq('id', id)
     .single();
   if (error || !data) return null;
-  return data as QuizQuestion;
+  const q = data as QuizQuestion;
+  const explanation = q.content?.explanation || q.explanation || null;
+  const hint = q.content?.hint || q.hint || null;
+  return {
+    ...q,
+    explanation,
+    hint,
+    content: {
+      ...q.content,
+      explanation,
+      hint,
+    },
+  };
 }
 
 export async function upsertQuizQuestion(
@@ -284,9 +382,37 @@ export async function upsertQuizQuestion(
   const initialCatA = question.cat_a !== undefined ? question.cat_a : 1.0;
   const initialCatC = question.cat_c !== undefined ? question.cat_c : 0.0;
 
-  const contentObj = question.content || {};
+  const contentObj = { ...(question.content || {}) };
   if (question.video_url !== undefined) {
     contentObj.video_url = question.video_url || undefined;
+  }
+  // Merge explanation & hint into content JSON
+  if (question.explanation !== undefined || contentObj.explanation !== undefined) {
+    const exp = question.explanation !== undefined ? question.explanation : contentObj.explanation;
+    contentObj.explanation = exp ? String(exp).trim() : null;
+  }
+  if (question.hint !== undefined || contentObj.hint !== undefined) {
+    const h = question.hint !== undefined ? question.hint : contentObj.hint;
+    contentObj.hint = h ? String(h).trim() : null;
+  }
+
+  // If updating an existing question, diff and cleanup any replaced or removed media from R2/Supabase
+  if (question.id) {
+    try {
+      const existing = await getQuizQuestionById(question.id);
+      if (existing) {
+        const oldMedia = extractAllQuestionMedia(existing);
+        const newMedia = extractAllQuestionMedia({
+          ...question,
+          content: contentObj,
+        });
+        cleanupReplacedMedia(oldMedia, newMedia).catch((err) =>
+          console.warn('Cleanup replaced media error on question update:', err?.message || err)
+        );
+      }
+    } catch (diffErr: any) {
+      console.warn('Media diff error on upsertQuizQuestion:', diffErr?.message || diffErr);
+    }
   }
 
   const payload: any = {
@@ -295,7 +421,7 @@ export async function upsertQuizQuestion(
     qtype: question.qtype,
     category_id: question.category_id || null,
     content: contentObj,
-    explanation: question.explanation || null,
+    explanation: contentObj.explanation || null,
     audio_url: question.audio_url || null,
     image_url: question.image_url || null,
     cat_a: initialCatA,
@@ -316,12 +442,38 @@ export async function upsertQuizQuestion(
     console.error('Error upserting question:', error);
     throw error;
   }
-  return data as QuizQuestion;
+  const saved = data as QuizQuestion;
+  const savedExplanation = saved.content?.explanation || saved.explanation || null;
+  const savedHint = saved.content?.hint || saved.hint || null;
+  return {
+    ...saved,
+    explanation: savedExplanation,
+    hint: savedHint,
+    content: {
+      ...saved.content,
+      explanation: savedExplanation,
+      hint: savedHint,
+    },
+  };
 }
 
 export async function deleteQuizQuestion(id: string): Promise<boolean> {
   const supabase = getSupabase();
   if (!supabase) return false;
+
+  // Cleanup all media associated with this question from R2 / Supabase Storage
+  try {
+    const existing = await getQuizQuestionById(id);
+    if (existing) {
+      const mediaList = extractAllQuestionMedia(existing);
+      if (mediaList.length > 0) {
+        await deleteMediaUrls(mediaList);
+      }
+    }
+  } catch (mediaErr: any) {
+    console.warn('Failed to cleanup media on question delete:', mediaErr?.message || mediaErr);
+  }
+
   const { error } = await supabase.from('quiz_questions').delete().eq('id', id);
   if (error) {
     console.error('Error deleting question:', error);
@@ -847,8 +999,8 @@ export async function processPlacementAnswer(
   }
 
   // 6. Check stopping criteria:
-  // - Minimum CAT_MIN_QUESTIONS (10 questions)
-  // - Reached standardError <= CAT_TARGET_SE (0.35) OR maximum CAT_MAX_QUESTIONS (50 questions)
+  // - Minimum CAT_MIN_QUESTIONS (15 questions)
+  // - Reached standardError <= CAT_TARGET_SE (0.35) OR maximum CAT_MAX_QUESTIONS (30 questions)
   const totalQuestionsAnswered = updatedAdministered.length;
   const isComplete =
     totalQuestionsAnswered >= CAT_MAX_QUESTIONS ||

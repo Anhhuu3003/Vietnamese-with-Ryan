@@ -1,6 +1,7 @@
 import { getSupabase } from '@/lib/supabase';
 import { getCurrentSession } from '@/lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
+import { extractAllQuestionMedia, deleteMediaUrls, cleanupReplacedMedia } from '@/lib/media-storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,6 +36,25 @@ export async function PATCH(
     if (body.mod_type !== undefined) updateData.mod_type = body.mod_type;
     if (body.content_payload !== undefined) updateData.content_payload = body.content_payload;
     if (body.order_index !== undefined) updateData.order_index = Number(body.order_index);
+
+    // Clean up any replaced media in content_payload or description
+    try {
+      const { data: oldAct } = await supabase
+        .from('template_activities')
+        .select('*')
+        .eq('id', activityId)
+        .eq('template_course_id', courseId)
+        .single();
+      if (oldAct) {
+        const oldMedia = extractAllQuestionMedia(oldAct);
+        const newMedia = extractAllQuestionMedia({ ...oldAct, ...updateData });
+        cleanupReplacedMedia(oldMedia, newMedia).catch((e) =>
+          console.warn('Failed to cleanup replaced media on template activity update:', e?.message)
+        );
+      }
+    } catch (mediaErr: any) {
+      console.warn('Media diff error on template activity update:', mediaErr?.message);
+    }
 
     const { data, error } = await supabase
       .from('template_activities')
@@ -71,6 +91,25 @@ export async function DELETE(
     }
 
     const { courseId, activityId } = params;
+
+    // Clean up any media stored in R2 or Supabase storage in content_payload or description
+    try {
+      const { data: oldAct } = await supabase
+        .from('template_activities')
+        .select('*')
+        .eq('id', activityId)
+        .eq('template_course_id', courseId)
+        .single();
+      if (oldAct) {
+        const media = extractAllQuestionMedia(oldAct);
+        if (media.length > 0) {
+          await deleteMediaUrls(media);
+        }
+      }
+    } catch (mediaErr: any) {
+      console.warn('Failed to cleanup media on template activity delete:', mediaErr?.message);
+    }
+
     const { error } = await supabase
       .from('template_activities')
       .delete()

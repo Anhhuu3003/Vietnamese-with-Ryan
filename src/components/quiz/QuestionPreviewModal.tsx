@@ -9,8 +9,6 @@ import {
   MdFilledButton,
   MdOutlinedButton,
   MdIconButton,
-  MdChipSet,
-  MdAssistChip,
 } from '@/components/md3';
 import { Md3RichTextViewer } from '@/components/tiptap';
 
@@ -54,95 +52,104 @@ export default function QuestionPreviewModal({
     setGradeResult(null);
   }
 
+  const marks = Number(question.content?.marks) || 1.0;
+  const timeLimit = Number(question.content?.time_limit_seconds) || 30;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
-      <div className="bg-[var(--app-card-bg)] border border-[var(--app-border)] rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl my-8 transition-all">
-        {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-[var(--app-border)] mb-5">
-          <div className="flex items-center space-x-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-2xl">visibility</span>
-            </div>
-            <div>
-              <h3 className="font-bold text-lg text-[var(--app-title)]">
-                {lang === 'vi' ? 'Xem trước câu hỏi' : 'Question Preview'}
-              </h3>
-              <MdChipSet className="mt-1">
-                <MdAssistChip className="md-chip-level" label={question.level}>
-                  <span className="material-symbols-outlined" slot="icon">signal_cellular_alt</span>
-                </MdAssistChip>
-                <MdAssistChip className="md-chip-qtype" label={getQuestionTypeLabel(question.qtype, lang)}>
-                  <span className="material-symbols-outlined" slot="icon">quiz</span>
-                </MdAssistChip>
-              </MdChipSet>
-            </div>
+      {/* Student-facing Exam Canvas (Synchronized 100% with Quiz & Placement Test) */}
+      <div className="bg-[var(--app-card-bg)] border border-[var(--app-border)] rounded-3xl max-w-4xl w-full p-6 sm:p-8 shadow-2xl my-6 transition-all space-y-6">
+        {/* Top Header Bar matching Exam screen */}
+        <div className="flex items-center justify-between pb-4 border-b border-[var(--app-border)]">
+          <div className="flex items-center space-x-2.5 flex-wrap gap-y-1.5">
+            <span className="px-3.5 py-1 rounded-full bg-[var(--app-primary)] text-white dark:text-black text-xs font-black shadow-2xs">
+              {lang === 'vi' ? 'Xem trước câu hỏi' : 'Question Preview'}
+            </span>
+
+            <span className="px-3 py-1 rounded-full bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)] text-xs font-bold text-[var(--app-text-secondary)]">
+              {getQuestionTypeLabel(question.qtype, lang)}
+            </span>
+
+            <span className="px-3 py-1 rounded-full bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)] text-xs font-bold text-[var(--app-text-secondary)]">
+              {lang === 'vi' ? 'Trình độ: ' : 'Level: '}
+              <strong className="text-[var(--app-primary)]">{question.level}</strong>
+            </span>
+
+            <span className="px-3 py-1 rounded-full bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)] text-xs font-bold text-[var(--app-text-secondary)] flex items-center space-x-1">
+              <span className="material-symbols-outlined text-xs">timer</span>
+              <span>{timeLimit > 0 ? `${timeLimit}s` : (lang === 'vi' ? 'Không giới hạn' : 'Unlimited')}</span>
+            </span>
+
+            <span className="px-3 py-1 rounded-full bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)] text-xs font-bold text-[var(--app-text-secondary)] flex items-center space-x-1">
+              <span className="material-symbols-outlined text-xs text-green-600 dark:text-green-400">check</span>
+              <span>{marks} {lang === 'vi' ? 'điểm' : marks === 1 ? 'point' : 'points'}</span>
+            </span>
           </div>
 
-          <MdIconButton onClick={onClose}>
+          <MdIconButton onClick={onClose} title={lang === 'vi' ? 'Đóng' : 'Close'}>
             <span className="material-symbols-outlined text-xl">close</span>
           </MdIconButton>
         </div>
 
-        {/* Interactive Question Card */}
-        <div className="space-y-5 max-h-[70vh] overflow-y-auto pr-1">
-          <div className="p-6 rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] space-y-4 shadow-2xs">
-            <div className="font-bold text-base text-[var(--app-title)] leading-snug">
-              {isHtml(question.title) ? (
-                <Md3RichTextViewer content={question.title} />
-              ) : (
-                <h4>{question.title}</h4>
-              )}
-            </div>
-
-            <QuestionRenderer
-              question={question}
-              value={testAnswer}
-              onChange={(val) => {
-                setTestAnswer(val);
-                setGradeResult(null);
-              }}
-              result={gradeResult || undefined}
-            />
+        {/* Question Prompt Title (for question types where prompt is separate from interactive body) */}
+        {question.qtype !== 'fill_in_blanks' && question.qtype !== 'dropdown' && (
+          <div className="font-bold text-lg sm:text-xl text-[var(--app-title)] leading-snug">
+            {isHtml(question.title) ? (
+              <Md3RichTextViewer content={question.title} />
+            ) : (
+              <h3>{question.title}</h3>
+            )}
           </div>
+        )}
 
-          {/* Test Check & Reset Action Buttons */}
-          <div className="flex items-center justify-between pt-1">
-            <MdOutlinedButton
-              type="button"
-              onClick={handleReset}
-            >
-              {lang === 'vi' ? 'Làm lại từ đầu' : 'Reset'}
-            </MdOutlinedButton>
+        {/* Interactive Question Renderer Body */}
+        <div className="space-y-4">
+          <QuestionRenderer
+            question={question}
+            value={testAnswer}
+            onChange={(val) => {
+              setTestAnswer(val);
+              setGradeResult(null);
+            }}
+            result={gradeResult || undefined}
+          />
+        </div>
 
-            <MdFilledButton
-              type="button"
-              disabled={checking || testAnswer === null || testAnswer === undefined}
-              onClick={handleCheckAnswer}
-            >
-              <span className="material-symbols-outlined" slot="icon">verified</span>
+        {/* Action Buttons: Reset & Check Answer */}
+        <div className="flex items-center justify-between pt-2 border-t border-[var(--app-border)]">
+          <MdOutlinedButton
+            type="button"
+            onClick={handleReset}
+          >
+            {lang === 'vi' ? 'Làm lại từ đầu' : 'Reset'}
+          </MdOutlinedButton>
+
+          <MdFilledButton
+            type="button"
+            disabled={checking || testAnswer === null || testAnswer === undefined}
+            onClick={handleCheckAnswer}
+          >
+            <span className="material-symbols-outlined" slot="icon">verified</span>
+            <span>
               {checking
                 ? lang === 'vi'
-                  ? 'Đang chấm...'
+                  ? 'Đang kiểm tra...'
                   : 'Checking...'
                 : lang === 'vi'
                 ? 'Kiểm tra đáp án'
                 : 'Check Answer'}
-            </MdFilledButton>
-          </div>
+            </span>
+          </MdFilledButton>
+        </div>
 
-          {/* Parameters & Solution Accordion */}
-          <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--app-border)] text-xs space-y-2">
-            <div className="font-bold text-[var(--app-title)] flex items-center space-x-1.5">
-              <span className="material-symbols-outlined text-sm text-[var(--app-primary)]">
-                analytics
-              </span>
-              <span>
-                {lang === 'vi'
-                  ? 'Thông số kỹ thuật EduCAT IRT:'
-                  : 'EduCAT IRT Technical Parameters:'}
-              </span>
-            </div>
-            <div className="grid grid-cols-3 gap-2 font-medium text-[var(--app-text-secondary)]">
+        {/* Collapsible Technical Parameters for Teacher Inspection */}
+        <details className="text-sm text-[var(--app-text-secondary)] cursor-pointer pt-2">
+          <summary className="font-bold text-sm text-[var(--app-title)] hover:text-[var(--app-primary)] transition-colors flex items-center space-x-1.5 py-1">
+            <span className="material-symbols-outlined text-sm">analytics</span>
+            <span>{lang === 'vi' ? 'Thông số kỹ thuật EduCAT IRT & Đáp án' : 'EduCAT IRT Parameters & Solution'}</span>
+          </summary>
+          <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--app-border)] mt-2 space-y-2">
+            <div className="grid grid-cols-3 gap-2 font-medium">
               <div>
                 {lang === 'vi' ? 'Độ phân biệt a: ' : 'Discrimination a: '}
                 <strong className="text-[var(--app-text-primary)]">
@@ -162,16 +169,46 @@ export default function QuestionPreviewModal({
                 </strong>
               </div>
             </div>
-            {question.explanation && (
-              <div className="pt-2 border-t border-[var(--app-border)] text-[var(--app-text-secondary)]">
-                <strong className="text-[var(--app-title)]">
-                  {lang === 'vi' ? 'Giải thích chi tiết: ' : 'Detailed Explanation: '}
-                </strong>
-                {question.explanation}
-              </div>
-            )}
+            {(() => {
+              const explanationText = question.content?.explanation || question.explanation;
+              const hintText = question.content?.hint || question.hint;
+
+              return (
+                <>
+                  {hintText && (
+                    <div className="pt-2 border-t border-[var(--app-border)]">
+                      <strong className="text-amber-600 dark:text-amber-400">
+                        {lang === 'vi' ? 'Gợi ý: ' : 'Hint: '}
+                      </strong>
+                      {isHtml(hintText) ? (
+                        <div className="mt-1">
+                          <Md3RichTextViewer content={hintText} />
+                        </div>
+                      ) : (
+                        <span>{hintText}</span>
+                      )}
+                    </div>
+                  )}
+
+                  {explanationText && (
+                    <div className="pt-2 border-t border-[var(--app-border)]">
+                      <strong className="text-[var(--app-title)]">
+                        {lang === 'vi' ? 'Giải thích chi tiết: ' : 'Detailed Explanation: '}
+                      </strong>
+                      {isHtml(explanationText) ? (
+                        <div className="mt-1">
+                          <Md3RichTextViewer content={explanationText} />
+                        </div>
+                      ) : (
+                        <span>{explanationText}</span>
+                      )}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
-        </div>
+        </details>
       </div>
     </div>
   );

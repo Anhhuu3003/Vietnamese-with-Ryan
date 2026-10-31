@@ -215,7 +215,7 @@ function QuizPageContent() {
               <div className="text-2xl font-black text-[var(--app-primary)]">
                 {submittedResult.score} / {submittedResult.total_points}
               </div>
-              <div className="text-xs text-[var(--app-text-secondary)] font-semibold">
+              <div className="text-sm text-[var(--app-text-secondary)] font-semibold">
                 {lang === 'vi' ? 'Điểm số' : 'Score'}
               </div>
             </div>
@@ -223,7 +223,7 @@ function QuizPageContent() {
               <div className="text-2xl font-black text-[var(--app-primary)]">
                 {submittedResult.percentage}%
               </div>
-              <div className="text-xs text-[var(--app-text-secondary)] font-semibold">
+              <div className="text-sm text-[var(--app-text-secondary)] font-semibold">
                 {lang === 'vi' ? 'Tỷ lệ chính xác' : 'Accuracy'}
               </div>
             </div>
@@ -232,7 +232,7 @@ function QuizPageContent() {
                 <div className="text-2xl font-black text-[var(--app-primary)]">
                   {Number(submittedResult.submission.estimated_theta).toFixed(2)}
                 </div>
-                <div className="text-xs text-[var(--app-text-secondary)] font-semibold">
+                <div className="text-sm text-[var(--app-text-secondary)] font-semibold">
                   {lang === 'vi' ? 'Năng lực (EduCAT θ)' : 'Proficiency (EduCAT θ)'}
                 </div>
               </div>
@@ -267,11 +267,11 @@ function QuizPageContent() {
                 className="p-6 rounded-2xl bg-[var(--app-card-bg)] border border-[var(--app-border)] space-y-4 shadow-2xs"
               >
                 <div className="flex items-center justify-between pb-2 border-b border-[var(--app-border)]">
-                  <span className="font-bold text-sm text-[var(--app-title)]">
+                  <span className="font-bold text-base text-[var(--app-title)]">
                     {lang === 'vi' ? `Câu hỏi ${idx + 1}` : `Question ${idx + 1}`} ({q.level})
                   </span>
                   <span
-                    className={`px-3 py-1 rounded-full text-xs font-bold ${
+                    className={`px-3 py-1 rounded-full text-sm font-bold ${
                       qResult?.isCorrect
                         ? 'bg-green-500/10 text-green-700 dark:text-green-300'
                         : 'bg-red-500/10 text-red-700 dark:text-red-300'
@@ -289,7 +289,9 @@ function QuizPageContent() {
                   </span>
                 </div>
 
-                <h4 className="font-bold text-sm text-[var(--app-text-primary)]">{q.title}</h4>
+                {q.qtype !== 'fill_in_blanks' && q.qtype !== 'dropdown' && (
+                  <h4 className="font-bold text-base sm:text-lg text-[var(--app-text-primary)]">{q.title}</h4>
+                )}
 
                 <QuestionRenderer
                   question={q}
@@ -393,7 +395,7 @@ function QuizPageContent() {
               key={p.id}
               type="button"
               onClick={() => setActivePartIndex(idx)}
-              className={`px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer transition-all ${
+              className={`px-4 py-2 rounded-full text-sm font-bold whitespace-nowrap cursor-pointer transition-all ${
                 activePartIndex === idx
                   ? 'bg-[var(--app-primary)] text-white dark:text-black shadow-xs'
                   : 'bg-[var(--app-card-bg)] border border-[var(--app-border)] text-[var(--app-text-primary)] hover:border-[var(--app-primary)]'
@@ -408,9 +410,9 @@ function QuizPageContent() {
       {/* Part Heading (ONLY displayed if parts.length > 1) */}
       {!isSinglePart && currentPart && (
         <div className="pb-2 border-b border-[var(--app-border)]">
-          <h2 className="text-base font-bold text-[var(--app-title)]">{currentPart.title}</h2>
+          <h2 className="text-lg font-bold text-[var(--app-title)]">{currentPart.title}</h2>
           {currentPart.description && (
-            <p className="text-xs text-[var(--app-text-secondary)] mt-0.5">
+            <p className="text-sm text-[var(--app-text-secondary)] mt-0.5">
               {currentPart.description}
             </p>
           )}
@@ -425,17 +427,19 @@ function QuizPageContent() {
             className="p-6 rounded-3xl bg-[var(--app-card-bg)] border border-[var(--app-border)] shadow-xs space-y-4"
           >
             <div className="flex items-center justify-between pb-3 border-b border-[var(--app-border)]">
-              <span className="font-bold text-sm text-[var(--app-primary)]">
+              <span className="font-bold text-base text-[var(--app-primary)]">
                 {lang === 'vi' ? `Câu ${idx + 1}` : `Question ${idx + 1}`}
               </span>
-              <span className="px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)] text-[11px] font-bold border border-[var(--app-border)]">
+              <span className="px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-secondary)] text-xs sm:text-sm font-bold border border-[var(--app-border)]">
                 {q.level}
               </span>
             </div>
 
-            <h3 className="font-bold text-base text-[var(--app-title)] leading-snug">
-              {q.title}
-            </h3>
+            {q.qtype !== 'fill_in_blanks' && q.qtype !== 'dropdown' && (
+              <h3 className="font-bold text-lg sm:text-xl text-[var(--app-title)] leading-snug">
+                {q.title}
+              </h3>
+            )}
 
             <QuestionRenderer
               question={q}

@@ -552,14 +552,9 @@ function PlacementTestContent() {
             {displayName}
           </h2>
           {displayCandidateNumber && (
-            <div className="flex justify-center pt-1">
-              <MdAssistChip
-                className="md-chip-meta pointer-events-none cursor-default select-none"
-                label={`${lang === 'vi' ? 'Số báo danh: ' : 'Candidate #: '}${displayCandidateNumber}`}
-              >
-                <span className="material-symbols-outlined" slot="icon">badge</span>
-              </MdAssistChip>
-            </div>
+            <p className="text-sm font-normal text-[var(--app-text-secondary)] pt-0.5">
+              {displayCandidateNumber}
+            </p>
           )}
         </div>
 
@@ -638,13 +633,15 @@ function PlacementTestContent() {
             </MdAssistChip>
           </div>
 
-          <div className="font-bold text-lg text-[var(--app-title)] leading-snug">
-            {isHtml(currentQuestion.title) ? (
-              <Md3RichTextViewer content={currentQuestion.title} />
-            ) : (
-              <h3>{currentQuestion.title}</h3>
-            )}
-          </div>
+          {currentQuestion.qtype !== 'fill_in_blanks' && currentQuestion.qtype !== 'dropdown' && (
+            <div className="font-bold text-lg text-[var(--app-title)] leading-snug">
+              {isHtml(currentQuestion.title) ? (
+                <Md3RichTextViewer content={currentQuestion.title} />
+              ) : (
+                <h3>{currentQuestion.title}</h3>
+              )}
+            </div>
+          )}
 
           <QuestionRenderer
             question={currentQuestion}
@@ -690,14 +687,11 @@ function PlacementTestContent() {
           <h2 className="text-2xl sm:text-3xl font-extrabold text-[var(--app-title)]">
             {candidateInfo.student_name}
           </h2>
-          <div className="flex justify-center pt-1">
-            <MdAssistChip
-              className="md-chip-meta pointer-events-none cursor-default select-none"
-              label={`${lang === 'vi' ? 'Số báo danh: ' : 'Candidate #: '}${candidateInfo.candidate_number}`}
-            >
-              <span className="material-symbols-outlined" slot="icon">badge</span>
-            </MdAssistChip>
-          </div>
+          {candidateInfo.candidate_number && (
+            <p className="text-sm font-normal text-[var(--app-text-secondary)] pt-0.5">
+              {candidateInfo.candidate_number}
+            </p>
+          )}
         </div>
 
         {/* Question Header Bar */}

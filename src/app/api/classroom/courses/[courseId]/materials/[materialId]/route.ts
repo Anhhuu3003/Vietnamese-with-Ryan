@@ -86,6 +86,12 @@ export async function DELETE(
           .delete()
           .eq('class_id', courseId)
           .eq('course_work_id', materialId);
+
+        await supabase
+          .from('class_quiz_activities')
+          .delete()
+          .eq('class_id', courseId)
+          .eq('course_work_id', materialId);
       }
     } catch (cleanupErr: any) {
       console.warn('Material flashcards cleanup error:', cleanupErr.message);

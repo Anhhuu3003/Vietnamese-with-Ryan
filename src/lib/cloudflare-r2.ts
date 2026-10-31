@@ -80,3 +80,60 @@ export function formatR2Url(key: string | null | undefined): string {
   if (key.startsWith('http://') || key.startsWith('https://')) return key;
   return `/api/r2?key=${encodeURIComponent(key)}`;
 }
+
+/**
+ * Extracts the storage key from an R2 URL, API proxy URL, or key string.
+ */
+export function extractR2Key(urlOrKey: string | null | undefined): string | null {
+  if (!urlOrKey || typeof urlOrKey !== 'string') return null;
+  const trimmed = urlOrKey.trim();
+  if (!trimmed) return null;
+
+  // Ignore data URLs or blob URLs
+  if (trimmed.startsWith('data:') || trimmed.startsWith('blob:')) return null;
+
+  // Case 1: Proxy URL e.g. /api/r2?key=flashcards%2Fimages%2F... or http://.../api/r2?key=...
+  if (trimmed.includes('/api/r2?') || trimmed.includes('/api/r2&')) {
+    try {
+      const parsed = new URL(trimmed, 'https://dummy.local');
+      const key = parsed.searchParams.get('key');
+      if (key) return decodeURIComponent(key);
+    } catch {}
+  }
+
+  // Case 2: Full Cloudflare R2 / S3 URL
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    try {
+      const parsed = new URL(trimmed);
+      let pathname = parsed.pathname.replace(/^\/+/, '');
+      const bucketName = process.env.CLOUDFLARE_R2_BUCKET || 'vietnamese-with-ryan';
+      if (pathname.startsWith(`${bucketName}/`)) {
+        pathname = pathname.substring(bucketName.length + 1);
+      }
+      return decodeURIComponent(pathname);
+    } catch {}
+  }
+
+  // Case 3: Relative path key e.g. "flashcards/images/...", "quiz-audio/...", "tiptap/..."
+  if (trimmed.includes('/') && !trimmed.startsWith('http')) {
+    return trimmed;
+  }
+
+  return null;
+}
+
+/**
+ * Deletes a file from R2 using either its key or full/proxy URL.
+ */
+export async function deleteMediaFromR2(urlOrKey: string | null | undefined): Promise<boolean> {
+  const key = extractR2Key(urlOrKey);
+  if (!key) return false;
+  try {
+    await deleteFromR2(key);
+    return true;
+  } catch (err: any) {
+    console.warn(`Failed to delete object from R2 (${key}):`, err?.message || err);
+    return false;
+  }
+}
+

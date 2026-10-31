@@ -89,6 +89,12 @@ export async function DELETE(
           .eq('course_work_id', courseWorkId);
 
         await supabase
+          .from('class_quiz_activities')
+          .delete()
+          .eq('class_id', courseId)
+          .eq('course_work_id', courseWorkId);
+
+        await supabase
           .from('template_coursework_settings')
           .delete()
           .eq('class_id', courseId)

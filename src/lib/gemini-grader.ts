@@ -89,7 +89,7 @@ export async function gradeOpenEndedAnswer(params: {
     sampleAnswer,
     rubric,
     minWords = 5,
-    maxWords = 250,
+    maxWords = 100,
   } = params;
 
   const trimmed = (studentAnswer || '').trim();

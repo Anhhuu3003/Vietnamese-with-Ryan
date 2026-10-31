@@ -142,6 +142,8 @@
 
 body {
   font-family: 'Google Sans', 'Google Sans Text', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 16px;
+  line-height: 1.6;
   background-color: var(--app-bg);
   color: var(--app-text-primary);
   transition: background-color var(--md-sys-motion-duration-medium2) var(--md-sys-motion-easing-standard),
@@ -149,35 +151,101 @@ body {
 }
 
 /* ========================================================================= */
-/* MD3 TYPESCALE UTILITIES                                                   */
+/* 3 STANDARDIZED TYPOGRAPHY ROLES (Title, Heading, Content)                */
 /* ========================================================================= */
-.md-typescale-display-large   { font-size: 57px; line-height: 64px; letter-spacing: -0.25px; font-weight: 400; }
-.md-typescale-display-medium  { font-size: 45px; line-height: 52px; letter-spacing: 0px; font-weight: 400; }
-.md-typescale-display-small   { font-size: 36px; line-height: 44px; letter-spacing: 0px; font-weight: 400; }
 
-.md-typescale-headline-large  { font-size: 32px; line-height: 40px; letter-spacing: 0px; font-weight: 700; color: var(--app-title); }
-.md-typescale-headline-medium { font-size: 28px; line-height: 36px; letter-spacing: 0px; font-weight: 700; color: var(--app-title); }
-.md-typescale-headline-small  { font-size: 24px; line-height: 32px; letter-spacing: 0px; font-weight: 700; color: var(--app-title); }
+/* ROLE 1: TITLE (Tiêu đề trang, Header Bar, Modal chính, Hero) */
+.role-title,
+.app-role-title,
+.app-title,
+.md-typescale-display-large,
+.md-typescale-display-medium,
+.md-typescale-display-small,
+.md-typescale-headline-large,
+.md-typescale-headline-medium,
+.md-typescale-headline-small,
+.md-typescale-title-large {
+  font-size: 26px;
+  line-height: 34px;
+  letter-spacing: -0.2px;
+  font-weight: 700;
+  color: var(--app-title);
+}
 
-.md-typescale-title-large     { font-size: 22px; line-height: 28px; letter-spacing: 0px; font-weight: 700; color: var(--app-title); }
-.md-typescale-title-medium    { font-size: 16px; line-height: 24px; letter-spacing: 0.15px; font-weight: 600; color: var(--app-title); }
-.md-typescale-title-small     { font-size: 14px; line-height: 20px; letter-spacing: 0.1px; font-weight: 600; color: var(--app-title); }
+@media (min-width: 640px) {
+  .role-title,
+  .app-role-title,
+  .app-title,
+  .md-typescale-headline-large,
+  .md-typescale-headline-medium,
+  .md-typescale-headline-small,
+  .md-typescale-title-large {
+    font-size: 28px;
+    line-height: 36px;
+  }
+}
 
-.md-typescale-body-large      { font-size: 16px; line-height: 24px; letter-spacing: 0.5px; font-weight: 400; color: var(--app-text-primary); }
-.md-typescale-body-medium     { font-size: 14px; line-height: 20px; letter-spacing: 0.25px; font-weight: 400; color: var(--app-text-primary); }
-.md-typescale-body-small      { font-size: 12px; line-height: 16px; letter-spacing: 0.4px; font-weight: 400; color: var(--app-text-secondary); }
+/* ROLE 2: HEADING (Tiêu đề mục, section cards, đề bài câu hỏi, nhóm, subheaders) */
+.role-heading,
+.app-role-heading,
+.app-heading,
+.md-typescale-title-medium,
+.md-typescale-title-small {
+  font-size: 19px;
+  line-height: 26px;
+  letter-spacing: 0px;
+  font-weight: 700;
+  color: var(--app-title);
+}
 
-.md-typescale-label-large     { font-size: 14px; line-height: 20px; letter-spacing: 0.1px; font-weight: 600; }
-.md-typescale-label-medium    { font-size: 12px; line-height: 16px; letter-spacing: 0.5px; font-weight: 600; }
-.md-typescale-label-small     { font-size: 11px; line-height: 16px; letter-spacing: 0.5px; font-weight: 600; }
+/* ROLE 3: CONTENT (Nội dung đọc, câu hỏi, phương án, bảng biểu, form, mô tả) */
+.role-content,
+.app-role-content,
+.app-content,
+.md-typescale-body-large,
+.md-typescale-body-medium,
+.md-typescale-label-large {
+  font-size: 16px;
+  line-height: 24px;
+  letter-spacing: 0.15px;
+  font-weight: 400;
+  color: var(--app-text-primary);
+}
+
+/* Supporting Content (Phụ chú, nhãn phụ, mô tả phụ) - Tối thiểu 14px, không để chữ quá nhỏ */
+.role-content-secondary,
+.app-role-content-secondary,
+.md-typescale-body-small,
+.md-typescale-label-medium,
+.md-typescale-label-small {
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0.2px;
+  font-weight: 400;
+  color: var(--app-text-secondary);
+}
 
 /* Titles and Headings follow Brand Color Theme by default */
-h1:not([class*="text-"]),
+h1:not([class*="text-"]) {
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 700;
+  color: var(--app-title);
+}
+
 h2:not([class*="text-"]),
 h3:not([class*="text-"]),
-h4:not([class*="text-"]),
-.app-title {
+h4:not([class*="text-"]) {
+  font-size: 19px;
+  line-height: 26px;
+  font-weight: 700;
   color: var(--app-title);
+}
+
+p:not([class*="text-"]) {
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--app-text-primary);
 }
 
 /* ========================================================================= */
@@ -248,6 +316,15 @@ md-dialog {
   font-family: 'Google Sans', 'Google Sans Text', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --md-ref-typeface-brand: 'Google Sans', sans-serif;
   --md-ref-typeface-plain: 'Google Sans Text', 'Google Sans', sans-serif;
+  --md-filled-text-field-input-text-size: 16px;
+  --md-filled-text-field-label-text-size: 14px;
+  --md-outlined-text-field-input-text-size: 16px;
+  --md-outlined-text-field-label-text-size: 14px;
+  --md-filled-button-label-text-size: 15px;
+  --md-outlined-button-label-text-size: 15px;
+  --md-text-button-label-text-size: 15px;
+  --md-filled-select-text-size: 16px;
+  --md-outlined-select-text-size: 16px;
 }
 
 /* Material Symbols styling */

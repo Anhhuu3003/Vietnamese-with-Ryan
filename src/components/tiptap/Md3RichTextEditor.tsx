@@ -153,6 +153,18 @@ export function Md3RichTextEditor({
   const [mediaUrlInput, setMediaUrlInput] = useState('');
   const [uploadingAudio, setUploadingAudio] = useState(false);
   const [uploadingVideo, setUploadingVideo] = useState(false);
+  const uploadedTemporaryUrlRef = useRef<string | null>(null);
+
+  const deleteStorageMedia = async (url: string) => {
+    if (!url || typeof url !== 'string') return;
+    try {
+      await fetch('/api/r2', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      });
+    } catch {}
+  };
 
   // Setup extensions
   const extensions = useMemo(() => {
@@ -266,6 +278,11 @@ export function Md3RichTextEditor({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Audio upload failed');
 
+      if (uploadedTemporaryUrlRef.current && uploadedTemporaryUrlRef.current !== data.url) {
+        deleteStorageMedia(uploadedTemporaryUrlRef.current);
+      }
+      uploadedTemporaryUrlRef.current = data.url;
+
       setMediaUrlInput(data.url);
       if (showSnackbar) {
         showSnackbar(
@@ -296,6 +313,11 @@ export function Md3RichTextEditor({
       const res = await fetch('/api/r2', { method: 'POST', body: formData });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Video upload failed');
+
+      if (uploadedTemporaryUrlRef.current && uploadedTemporaryUrlRef.current !== data.url) {
+        deleteStorageMedia(uploadedTemporaryUrlRef.current);
+      }
+      uploadedTemporaryUrlRef.current = data.url;
 
       setMediaUrlInput(data.url);
       if (showSnackbar) {
@@ -328,6 +350,16 @@ export function Md3RichTextEditor({
         })
         .run();
     }
+    uploadedTemporaryUrlRef.current = null;
+    setAudioModalOpen(false);
+    setMediaUrlInput('');
+  };
+
+  const handleCloseAudioModal = () => {
+    if (uploadedTemporaryUrlRef.current) {
+      deleteStorageMedia(uploadedTemporaryUrlRef.current);
+      uploadedTemporaryUrlRef.current = null;
+    }
     setAudioModalOpen(false);
     setMediaUrlInput('');
   };
@@ -348,6 +380,16 @@ export function Md3RichTextEditor({
           })
           .run();
       }
+    }
+    uploadedTemporaryUrlRef.current = null;
+    setVideoModalOpen(false);
+    setMediaUrlInput('');
+  };
+
+  const handleCloseVideoModal = () => {
+    if (uploadedTemporaryUrlRef.current) {
+      deleteStorageMedia(uploadedTemporaryUrlRef.current);
+      uploadedTemporaryUrlRef.current = null;
     }
     setVideoModalOpen(false);
     setMediaUrlInput('');
@@ -559,7 +601,7 @@ export function Md3RichTextEditor({
       {audioModalOpen && (
         <MdDialog
           open={audioModalOpen}
-          onClose={() => setAudioModalOpen(false)}
+          onClose={handleCloseAudioModal}
           maxWidth="max-w-md"
           zIndex={160}
         >
@@ -615,7 +657,7 @@ export function Md3RichTextEditor({
           </div>
 
           <div slot="actions" className="flex items-center space-x-2">
-            <MdTextButton onClick={() => setAudioModalOpen(false)}>
+            <MdTextButton onClick={handleCloseAudioModal}>
               {isVi ? 'Hủy' : 'Cancel'}
             </MdTextButton>
             <button
@@ -635,7 +677,7 @@ export function Md3RichTextEditor({
       {videoModalOpen && (
         <MdDialog
           open={videoModalOpen}
-          onClose={() => setVideoModalOpen(false)}
+          onClose={handleCloseVideoModal}
           maxWidth="max-w-md"
           zIndex={160}
         >
@@ -697,7 +739,7 @@ export function Md3RichTextEditor({
           </div>
 
           <div slot="actions" className="flex items-center space-x-2">
-            <MdTextButton onClick={() => setVideoModalOpen(false)}>
+            <MdTextButton onClick={handleCloseVideoModal}>
               {isVi ? 'Hủy' : 'Cancel'}
             </MdTextButton>
             <button

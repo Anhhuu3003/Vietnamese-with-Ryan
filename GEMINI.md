@@ -4,28 +4,24 @@ This project strictly adheres to Google's **Material Design 3 (Material You)** s
 
 ---
 
-## 1. Type Scale (Typography)
-Always use MD3 Type Scale tokens and utility classes for typography:
-- **Display**: Hero / Splash
-  - `Display Large`: 57px / 64px, weight 400 (`.md-typescale-display-large`)
-  - `Display Medium`: 45px / 52px, weight 400 (`.md-typescale-display-medium`)
-  - `Display Small`: 36px / 44px, weight 400 (`.md-typescale-display-small`)
-- **Headline**: High-emphasis section titles
-  - `Headline Large`: 32px / 40px, weight 700 (`.md-typescale-headline-large`)
-  - `Headline Medium`: 28px / 36px, weight 700 (`.md-typescale-headline-medium`)
-  - `Headline Small`: 24px / 32px, weight 700 (`.md-typescale-headline-small`)
-- **Title**: Cards, dialogs, lists
-  - `Title Large`: 22px / 28px, weight 600 (`.md-typescale-title-large`)
-  - `Title Medium`: 16px / 24px, weight 600 (`.md-typescale-title-medium`)
-  - `Title Small`: 14px / 20px, weight 600 (`.md-typescale-title-small`)
-- **Body**: Reading, descriptions, form text
-  - `Body Large`: 16px / 24px, weight 400 (`.md-typescale-body-large`)
-  - `Body Medium`: 14px / 20px, weight 400 (`.md-typescale-body-medium`)
-  - `Body Small`: 12px / 16px, weight 400 (`.md-typescale-body-small`)
-- **Label**: Buttons, badges, chips, tabs
-  - `Label Large`: 14px / 20px, weight 600 (`.md-typescale-label-large`)
-  - `Label Medium`: 12px / 16px, weight 600 (`.md-typescale-label-medium`)
-  - `Label Small`: 11px / 16px, weight 600 (`.md-typescale-label-small`)
+## 1. Type Scale (Typography) — 3 Chuẩn Role Chữ (Title, Heading, Content)
+Hệ thống chữ được chuẩn hóa rút gọn thành **đúng 3 role chữ duy nhất** trên toàn bộ dự án, khắc phục triệt để tình trạng chữ nội dung bị nhỏ:
+1. **Title (Tiêu đề lớn / Header Bar / Modal chính / Hero Splash)**:
+   - Kích thước: `26px - 28px` trên Desktop, `24px` trên Mobile.
+   - Trọng lượng: `font-bold` (700), `line-height: 1.3` (34px - 36px).
+   - Màu sắc: Màu thương hiệu chính `var(--app-title)` (Đỏ `#ab2124` Light mode / Vàng `#ffc000` Dark mode).
+   - Utility class: `.role-title`, `.app-role-title`, `.app-title`, `.md-typescale-title-large`, `.md-typescale-headline-*`.
+2. **Heading (Tiêu đề mục / Section Card / Đề bài câu hỏi / Subheader)**:
+   - Kích thước: `19px - 20px` (line-height: 26px - 28px).
+   - Trọng lượng: `font-bold` (700) hoặc `font-semibold` (600).
+   - Màu sắc: `var(--app-title)` hoặc `var(--app-text-primary)`.
+   - Utility class: `.role-heading`, `.app-role-heading`, `.app-heading`, `.md-typescale-title-medium`, `.md-typescale-title-small`.
+3. **Content (Nội dung đọc / Lựa chọn / Điền từ / Bảng biểu / Mô tả / Giải thích / Form / Button)**:
+   - Kích thước chuẩn: `15px - 16px` (line-height: 24px, 1.5 - 1.6), đảm bảo đọc thông thoáng, rõ nét, **không bị nhỏ**.
+   - Phụ chú / nhãn phụ (supporting text): Tối thiểu `14px` (line-height: 20px), màu `var(--app-text-secondary)`. **Tuyệt đối không dùng cỡ chữ 10px - 12px cho nội dung đọc**.
+   - Trọng lượng: `font-normal` (400) hoặc `font-medium` (500).
+   - Màu sắc: `var(--app-text-primary)`.
+   - Utility class: `.role-content`, `.app-role-content`, `.app-content`, `.md-typescale-body-*`, `.md-typescale-label-*`.
 
 *Font family:* Strictly use **Google Sans** / **Google Sans Text** for brand and plain text.
 
@@ -184,12 +180,26 @@ Tất cả các hành động tương tác của người dùng trên toàn bộ
 ---
 
 ## 11. Storage & Database Isolation Rule (Cloudflare R2 & D1 vs. Supabase)
-- **Đặc quyền duy nhất cho Module Flashcards**:
-  - Vì lý do quy mô của bộ từ điển (từ vựng, phiên âm, câu ví dụ, audio 3 miền, ảnh minh họa) và lịch sử ôn tập lặp lại ngắt quãng (Spaced Repetition logs) sau này sẽ rất đồ sộ, **CHỈ CÓ DUY NHẤT module Flashcards mới được phép sử dụng Cloudflare R2 (lưu trữ media: ảnh, audio 3 miền Bắc/Trung/Nam) và Cloudflare D1 (Database serverless SQLite)**.
-  - Toàn bộ các module khác của hệ thống (Lớp học, Buổi học, Điểm danh, Học phí, Lớp mẫu, Phép nghỉ, Profile người dùng, v.v.) **BẮT BUỘC tiếp tục sử dụng Supabase**. Tuyệt đối không lưu dữ liệu của các module khác vào Cloudflare D1 hoặc R2.
+- **Đặc quyền Lưu trữ Media (Cloudflare R2 cho Flashcards & Question Bank, Supabase Storage cho các module khác)**:
+  - **Flashcards & Question Bank (Ngân hàng câu hỏi)**: Lưu trữ media (hình ảnh, audio phát âm 3 miền, video minh hoạ, ảnh gắn nhãn labeling/hotspot) trên **Cloudflare R2**. Riêng Database bộ từ điển và lịch sử ôn tập lặp lại ngắt quãng (SRS logs) lưu trên **Cloudflare D1**.
+  - **Các module khác của hệ thống** (Lớp học, Buổi học, Điểm danh, Học phí, Lớp mẫu, Phép nghỉ, Profile người dùng, v.v.): **BẮT BUỘC sử dụng Supabase** (Supabase Database & Supabase Storage).
+- **Cơ chế Tự động Dọn dẹp & Xoá Media khi Thay thế hoặc Xoá (Storage Auto-Cleanup)**:
+  - Khi người dùng **thay thế** hoặc **xoá** hình ảnh, audio, video trong Flashcards, Question Bank hay các module khác: hệ thống **BẮT BUỘC tự động xoá file cũ tương ứng trong Cloudflare R2 hoặc Supabase Storage** (cả ở giao diện client-side và backend API / database trigger), tuyệt đối không để file rác bị bỏ quên (orphaned).
+  - Khi xoá câu hỏi trong Ngân hàng câu hỏi hoặc xoá từ vựng / chủ đề Flashcards: toàn bộ các file media liên kết (ảnh, audio 3 miền, video nhúng) phải được tự động quét và xoá sạch khỏi Cloudflare R2.
 - **Liên kết Hoạt động & Xóa đồng bộ (`activity_id`)**:
   - Bảng `flashcard_student_notebooks` và `flashcard_review_logs` trong D1 bắt buộc phải có cột `activity_id` (lưu định danh hoạt động / CourseWork của Google Classroom).
   - Khi một hoạt động liên kết bị xoá, hệ thống phải tự động dọn dẹp sạch sẽ: xoá toàn bộ sổ từ vựng của học sinh trong lớp (`flashcard_student_notebooks`) và toàn bộ lịch sử luyện tập (`flashcard_review_logs`) liên kết với `activity_id` đó.
+
+---
+
+## 12. Quiz, Placement Test & Question Preview Synchronization Rule
+- **Đồng bộ màn hình xem trước (Question Preview) với màn hình làm bài của thí sinh (Quiz & Placement Test)**:
+  - Giao diện xem trước câu hỏi (`QuestionPreviewModal`) BẮT BUỘC phải đồng bộ 100% về bố cục, cấu trúc thẻ, kích thước phông chữ và trải nghiệm tương tác với màn hình làm bài thi thực tế của học sinh trong cả module Quiz (`/quiz`) và Placement Test (`/placement-test`).
+  - Toàn bộ các câu hỏi trắc nghiệm (Multiple Choice / Multi-Select) BẮT BUỘC sử dụng component Material Design 3 chuẩn:
+    - Câu hỏi một đáp án: BẮT BUỘC dùng `<md-radio>` (`MdRadio`), tuyệt đối không dùng custom circle `div` hoặc native input.
+    - Câu hỏi nhiều đáp án: BẮT BUỘC dùng `<md-checkbox>` (`MdCheckbox`), tuyệt đối không dùng custom square `div` hoặc native input.
+  - Bố cục phương án (ngang 4 cột trên desktop / dọc) và thẻ đáp án phải đồng nhất tuyệt đối giữa màn hình soạn câu hỏi, màn hình xem trước và màn hình làm bài thực tế của học sinh.
+
 
 
 

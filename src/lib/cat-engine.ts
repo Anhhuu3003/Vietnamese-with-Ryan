@@ -40,8 +40,8 @@ export const CEFR_INTERVALS: Record<CEFRLevel, { min: number; max: number }> = {
 /**
  * Computerized Adaptive Testing (CAT) Constraints & Thresholds
  */
-export const CAT_MIN_QUESTIONS = 10;
-export const CAT_MAX_QUESTIONS = 50;
+export const CAT_MIN_QUESTIONS = 15;
+export const CAT_MAX_QUESTIONS = 30;
 export const CAT_TARGET_SE = 0.35;
 
 /**

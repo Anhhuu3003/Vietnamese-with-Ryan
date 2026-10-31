@@ -331,6 +331,24 @@ export default function QuestionBankPage() {
           cat_c: 0.0,
           explanation: 'Đòi hỏi sự phân biệt tinh tế về ngữ nghĩa học và năng lực diễn đạt học thuật cấp cao.',
         },
+        {
+          title: 'Phân loại các từ vựng sau vào đúng nhóm Thực phẩm hoặc Đồ uống:',
+          level: 'A1',
+          qtype: 'categorize',
+          content: {
+            categories: ['Thực phẩm', 'Đồ uống'],
+            items: [
+              { id: 'cat_item_1', text: 'Bánh mì', correctCategory: 'Thực phẩm' },
+              { id: 'cat_item_2', text: 'Phở bò', correctCategory: 'Thực phẩm' },
+              { id: 'cat_item_3', text: 'Cà phê', correctCategory: 'Đồ uống' },
+              { id: 'cat_item_4', text: 'Trà đá', correctCategory: 'Đồ uống' },
+            ],
+          },
+          cat_a: 1.1,
+          cat_b: -1.5,
+          cat_c: 0.0,
+          explanation: '"Bánh mì" và "Phở bò" là món ăn (thực phẩm); "Cà phê" và "Trà đá" là thức uống.',
+        },
       ];
 
       for (const s of samples) {
@@ -389,8 +407,8 @@ export default function QuestionBankPage() {
         {/* Categories Panel */}
         <div className="lg:col-span-1 bg-[var(--app-card-bg)] border border-[var(--app-border)] rounded-2xl p-4 flex flex-col space-y-3 h-fit">
           <div className="flex items-center justify-between pb-3 border-b border-[var(--app-border)]">
-            <h3 className="font-bold text-sm text-[var(--app-title)] flex items-center space-x-1.5">
-              <span className="material-symbols-outlined text-base text-[var(--app-primary)]">
+            <h3 className="font-bold text-base text-[var(--app-title)] flex items-center space-x-1.5">
+              <span className="material-symbols-outlined text-lg text-[var(--app-primary)]">
                 account_tree
               </span>
               <span>{lang === 'vi' ? 'Danh mục câu hỏi' : 'Question Categories'}</span>
@@ -411,20 +429,20 @@ export default function QuestionBankPage() {
           <div className="space-y-1 max-h-[60vh] overflow-y-auto">
             <button
               onClick={() => setSelectedCategoryId('')}
-              className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-between ${
+              className={`w-full text-left px-3 py-2 rounded-xl text-sm font-bold transition-all cursor-pointer flex items-center justify-between ${
                 selectedCategoryId === ''
                   ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)]'
                   : 'text-[var(--app-text-primary)] hover:bg-[var(--md-sys-color-surface-container)]'
               }`}
             >
               <span>{lang === 'vi' ? 'Tất cả danh mục' : 'All Categories'}</span>
-              <span className="text-[10px] opacity-70">({questions.length})</span>
+              <span className="text-xs font-semibold opacity-80">({questions.length})</span>
             </button>
 
             {categories.map((cat) => (
               <div
                 key={cat.id}
-                className={`group flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                className={`group flex items-center justify-between px-3 py-2 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
                   selectedCategoryId === cat.id
                     ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--app-primary)] font-bold'
                     : 'text-[var(--app-text-primary)] hover:bg-[var(--md-sys-color-surface-container)]'
@@ -432,7 +450,7 @@ export default function QuestionBankPage() {
                 onClick={() => setSelectedCategoryId(cat.id)}
               >
                 <div className="flex items-center space-x-2 truncate flex-1 min-w-0 pr-2">
-                  <span className="material-symbols-outlined text-xs shrink-0">
+                  <span className="material-symbols-outlined text-sm shrink-0">
                     {cat.parent_id ? 'subdirectory_arrow_right' : 'folder'}
                   </span>
                   <span className="truncate">{cat.name}</span>
@@ -576,12 +594,12 @@ export default function QuestionBankPage() {
                 quiz
               </span>
               <div>
-                <p className="text-sm font-bold text-[var(--app-text-primary)]">
+                <p className="text-base font-bold text-[var(--app-text-primary)]">
                   {lang === 'vi'
                     ? 'Chưa có câu hỏi nào phù hợp với bộ lọc.'
                     : 'No questions match the current filters.'}
                 </p>
-                <p className="text-xs text-[var(--app-text-secondary)] mt-1">
+                <p className="text-sm text-[var(--app-text-secondary)] mt-1">
                   {lang === 'vi'
                     ? 'Hãy nhấn nút bên dưới hoặc ở thanh công cụ để tạo câu hỏi mới hoặc tạo bộ câu hỏi mẫu.'
                     : 'Click the button below or in the toolbar to create a new question or generate sample questions.'}
@@ -638,12 +656,12 @@ export default function QuestionBankPage() {
                       )}
                     </MdChipSet>
 
-                    <h4 className="font-bold text-sm sm:text-base text-[var(--app-title)] leading-snug">
+                    <h4 className="font-bold text-base sm:text-lg text-[var(--app-title)] leading-snug">
                       {stripHtml(q.title) || (lang === 'vi' ? '[Câu hỏi đa phương tiện]' : '[Multimedia question]')}
                     </h4>
 
                     {/* CAT Statistics Badge */}
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--app-text-secondary)] font-medium pt-1">
+                    <div className="flex flex-wrap items-center gap-3 text-sm text-[var(--app-text-secondary)] font-medium pt-1">
                       <span>
                         {lang === 'vi' ? 'Độ phân biệt a: ' : 'Discrimination a: '}
                         <strong>{Number(q.cat_a).toFixed(2)}</strong>
