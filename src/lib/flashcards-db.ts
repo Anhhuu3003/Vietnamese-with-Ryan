@@ -455,7 +455,7 @@ export async function assignWordsToStudents(params: AssignWordsParams): Promise<
       const qParams: any[] = [student.email, wordId];
 
       if (params.activityId) {
-        existingQuery += ' AND (activity_id = ? OR activity_id IS NULL) LIMIT 1';
+        existingQuery += ' AND activity_id = ? LIMIT 1';
         qParams.push(params.activityId);
       } else {
         existingQuery += ' LIMIT 1';
@@ -512,7 +512,8 @@ export async function assignWordsToStudents(params: AssignWordsParams): Promise<
  */
 export async function getStudentNotebook(
   studentEmail: string,
-  filter?: 'all' | 'due'
+  filter?: 'all' | 'due',
+  activityId?: string | null
 ): Promise<FlashcardStudentNotebookItem[]> {
   let sql = `
     SELECT 
@@ -525,12 +526,19 @@ export async function getStudentNotebook(
       w.image_url as word_image_url,
       w.audio_north_url as word_audio_north_url,
       w.audio_central_url as word_audio_central_url,
-      w.audio_south_url as word_audio_south_url
+      w.audio_south_url as word_audio_south_url,
+      t.name as word_topic_name
     FROM flashcard_student_notebooks n
     LEFT JOIN flashcard_words w ON n.word_id = w.id
+    LEFT JOIN flashcard_topics t ON w.topic_id = t.id
     WHERE n.student_email = ?
   `;
   const params: any[] = [studentEmail];
+
+  if (activityId) {
+    sql += ' AND n.activity_id = ?';
+    params.push(activityId);
+  }
 
   if (filter === 'due') {
     const now = new Date().toISOString();
@@ -573,6 +581,7 @@ export async function getStudentNotebook(
           audio_north_url: row.word_audio_north_url,
           audio_central_url: row.word_audio_central_url,
           audio_south_url: row.word_audio_south_url,
+          topic_name: row.word_topic_name || undefined,
           created_at: row.created_at,
           updated_at: row.updated_at,
         }
@@ -581,10 +590,60 @@ export async function getStudentNotebook(
 }
 
 /**
+ * Ensures student has notebook records for all words in a given activity.
+ * If words are not yet in the student's notebook for this activity, they are inserted.
+ */
+export async function ensureStudentNotebookForActivity(
+  studentEmail: string,
+  activityId: string,
+  classId?: string | null,
+  words?: FlashcardWord[],
+  studentName?: string | null,
+  studentId?: string | null
+): Promise<void> {
+  if (!studentEmail || !activityId || !words || words.length === 0) return;
+
+  const now = new Date().toISOString();
+  // Get all existing word IDs for this student in this activity
+  const existingRes = await queryD1<{ word_id: string }>(
+    'SELECT word_id FROM flashcard_student_notebooks WHERE student_email = ? AND activity_id = ?',
+    [studentEmail, activityId]
+  );
+  const existingWordIds = new Set((existingRes.data || []).map((r) => r.word_id));
+
+  for (const w of words) {
+    if (!existingWordIds.has(w.id)) {
+      const recordId = `nb_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      await queryD1(
+        `INSERT INTO flashcard_student_notebooks 
+         (id, student_id, student_name, student_email, class_id, activity_id, word_id, box, next_review_at, last_reviewed_at, consecutive_correct, total_reviews, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          recordId,
+          studentId || studentEmail,
+          studentName || null,
+          studentEmail,
+          classId || null,
+          activityId,
+          w.id,
+          1,
+          now,
+          null,
+          0,
+          0,
+          now,
+          now,
+        ]
+      );
+    }
+  }
+}
+
+/**
  * Get notebook stats for Leitner Box visualization
  */
-export async function getStudentNotebookStats(studentEmail: string) {
-  const items = await getStudentNotebook(studentEmail, 'all');
+export async function getStudentNotebookStats(studentEmail: string, activityId?: string | null) {
+  const items = await getStudentNotebook(studentEmail, 'all', activityId);
   const now = new Date().getTime();
 
   const boxCounts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
@@ -613,7 +672,8 @@ export async function getStudentNotebookStats(studentEmail: string) {
 export async function recordStudentReview(
   studentEmail: string,
   wordId: string,
-  action: FlashcardReviewAction
+  action: FlashcardReviewAction,
+  activityId?: string | null
 ): Promise<{
   success: boolean;
   newBox: number;
@@ -623,12 +683,17 @@ export async function recordStudentReview(
   let consecutiveCorrect = 0;
   let totalReviews = 0;
   let studentId = studentEmail;
-  let activityId: string | null = null;
+  let resolvedActivityId = activityId || null;
 
-  const d1ItemRes = await queryD1<any>(
-    'SELECT * FROM flashcard_student_notebooks WHERE student_email = ? AND word_id = ? LIMIT 1',
-    [studentEmail, wordId]
-  );
+  let query = 'SELECT * FROM flashcard_student_notebooks WHERE student_email = ? AND word_id = ?';
+  const queryParams: any[] = [studentEmail, wordId];
+  if (activityId) {
+    query += ' AND activity_id = ?';
+    queryParams.push(activityId);
+  }
+  query += ' LIMIT 1';
+
+  const d1ItemRes = await queryD1<any>(query, queryParams);
 
   if (d1ItemRes.data && d1ItemRes.data.length > 0) {
     const item = d1ItemRes.data[0];
@@ -636,7 +701,9 @@ export async function recordStudentReview(
     consecutiveCorrect = item.consecutive_correct || 0;
     totalReviews = item.total_reviews || 0;
     studentId = item.student_id || studentEmail;
-    activityId = item.activity_id || null;
+    if (!resolvedActivityId) {
+      resolvedActivityId = item.activity_id || null;
+    }
   }
 
   const { newBox, nextReviewAt } = calculateNextReview(currentBox, action);
@@ -648,19 +715,23 @@ export async function recordStudentReview(
   const newTotal = totalReviews + 1;
 
   // 1. Update D1 notebook
-  await queryD1(
-    `UPDATE flashcard_student_notebooks 
+  let updateSql = `UPDATE flashcard_student_notebooks 
      SET box = ?, next_review_at = ?, last_reviewed_at = ?, consecutive_correct = ?, total_reviews = ?, updated_at = ?
-     WHERE student_email = ? AND word_id = ?`,
-    [newBox, nextReviewIso, now, newConsecutive, newTotal, now, studentEmail, wordId]
-  );
+     WHERE student_email = ? AND word_id = ?`;
+  const updateParams: any[] = [newBox, nextReviewIso, now, newConsecutive, newTotal, now, studentEmail, wordId];
+  if (resolvedActivityId) {
+    updateSql += ' AND activity_id = ?';
+    updateParams.push(resolvedActivityId);
+  }
+
+  await queryD1(updateSql, updateParams);
 
   // 2. Log review into D1
   const logId = `log_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
   await queryD1(
     `INSERT INTO flashcard_review_logs (id, student_id, student_email, word_id, activity_id, action, from_box, to_box, reviewed_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [logId, studentId, studentEmail, wordId, activityId, action, currentBox, newBox, now]
+    [logId, studentId, studentEmail, wordId, resolvedActivityId, action, currentBox, newBox, now]
   );
 
   return { success: true, newBox, nextReviewAt: nextReviewIso };

@@ -21,6 +21,8 @@ import {
   MdSelectOption,
   MdChipSet,
   MdAssistChip,
+  MdDialog,
+  MdTextButton,
 } from '@/components/md3';
 
 function stripHtml(html?: string | null): string {
@@ -48,6 +50,12 @@ export default function QuestionBankPage() {
   const [editingCategory, setEditingCategory] = useState<QuizCategory | null>(null);
   const [newCatName, setNewCatName] = useState('');
   const [newCatParentId, setNewCatParentId] = useState<string>('');
+
+  // Delete & Confirmation Dialogs (MD3)
+  const [deleteQuestionTarget, setDeleteQuestionTarget] = useState<QuizQuestion | null>(null);
+  const [isDeletingQuestion, setIsDeletingQuestion] = useState(false);
+  const [deleteCategoryTarget, setDeleteCategoryTarget] = useState<QuizCategory | null>(null);
+  const [isDeletingCategory, setIsDeletingCategory] = useState(false);
 
   useEffect(() => {
     loadData();
@@ -95,16 +103,32 @@ export default function QuestionBankPage() {
     loadData();
   }
 
-  async function handleDeleteQuestion(id: string) {
-    if (!confirm(lang === 'vi' ? 'Bạn có chắc chắn muốn xóa câu hỏi này?' : 'Are you sure you want to delete this question?')) return;
+  async function handleConfirmDeleteQuestion() {
+    if (!deleteQuestionTarget) return;
+    const targetId = deleteQuestionTarget.id;
+    setIsDeletingQuestion(true);
     try {
-      const res = await fetch(`/api/quiz/questions/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/quiz/questions/${targetId}`, { method: 'DELETE' });
       if (res.ok) {
-        showSnackbar(lang === 'vi' ? 'Đã xóa câu hỏi thành công!' : 'Question deleted successfully!', 'success');
+        showSnackbar(
+          lang === 'vi' ? 'Đã xóa câu hỏi thành công!' : 'Question deleted successfully!',
+          'success'
+        );
+        // Optimistic UI update
+        setQuestions((prev) => prev.filter((q) => q.id !== targetId));
+        setDeleteQuestionTarget(null);
         loadData();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to delete question');
       }
     } catch (err: any) {
-      showSnackbar(`${lang === 'vi' ? 'Lỗi xóa câu hỏi: ' : 'Error deleting question: '}${err.message}`, 'error');
+      showSnackbar(
+        `${lang === 'vi' ? 'Lỗi xóa câu hỏi: ' : 'Error deleting question: '}${err.message}`,
+        'error'
+      );
+    } finally {
+      setIsDeletingQuestion(false);
     }
   }
 
@@ -150,221 +174,32 @@ export default function QuestionBankPage() {
     }
   }
 
-  async function handleDeleteCategory(catId: string) {
-    if (
-      !confirm(
-        lang === 'vi'
-          ? 'Xóa danh mục này? Tất cả câu hỏi thuộc danh mục sẽ không bị mất mà trở về danh mục chung.'
-          : 'Delete this category? All questions in this category will not be lost and will be moved to uncategorized.'
-      )
-    )
-      return;
+  async function handleConfirmDeleteCategory() {
+    if (!deleteCategoryTarget) return;
+    const catId = deleteCategoryTarget.id;
+    setIsDeletingCategory(true);
     try {
       const res = await fetch(`/api/quiz/categories?id=${catId}`, { method: 'DELETE' });
       if (res.ok) {
         if (selectedCategoryId === catId) setSelectedCategoryId('');
-        showSnackbar(lang === 'vi' ? 'Đã xóa danh mục thành công!' : 'Category deleted successfully!', 'success');
+        showSnackbar(
+          lang === 'vi' ? 'Đã xóa danh mục thành công!' : 'Category deleted successfully!',
+          'success'
+        );
+        setCategories((prev) => prev.filter((c) => c.id !== catId));
+        setDeleteCategoryTarget(null);
         loadData();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to delete category');
       }
     } catch (err: any) {
-      showSnackbar(`${lang === 'vi' ? 'Lỗi xóa danh mục: ' : 'Error deleting category: '}${err.message}`, 'error');
-    }
-  }
-
-  // Seed sample questions helper for initial testing
-  async function handleSeedSampleQuestions() {
-    if (
-      !confirm(
-        lang === 'vi'
-          ? 'Thêm các câu hỏi mẫu và các dạng câu hỏi phong phú vào Ngân hàng câu hỏi?'
-          : 'Seed sample questions with diverse question types into the Question Bank?'
-      )
-    )
-      return;
-    try {
-      setLoading(true);
-      const samples: Array<Partial<QuizQuestion>> = [
-        {
-          title: 'Từ nào sau đây dùng để chào một người bạn khi gặp mặt?',
-          level: 'A1',
-          qtype: 'multiple_choice',
-          content: {
-            layout: 'vertical',
-            shuffle_options: true,
-            marks: 1.0,
-            options: [
-              { id: '1', text: 'Xin chào' },
-              { id: '2', text: 'Ăn cơm' },
-              { id: '3', text: 'Đi ngủ' },
-              { id: '4', text: 'Cảm ơn' },
-            ],
-            correctAnswer: '1',
-          },
-          cat_a: 1.0,
-          cat_b: -2.0,
-          cat_c: 0.25,
-          explanation: '"Xin chào" là từ chào hỏi cơ bản nhất trong tiếng Việt.',
-        },
-        {
-          title: 'Chọn lời chào phù hợp nhất vào buổi sáng:',
-          level: 'A1',
-          qtype: 'multiple_choice',
-          content: {
-            options: [
-              { id: '1', text: 'Chào buổi sáng' },
-              { id: '2', text: 'Chúc ngủ ngon' },
-              { id: '3', text: 'Tạm biệt' },
-              { id: '4', text: 'Hẹn gặp lại' },
-            ],
-            correctAnswer: '1',
-          },
-          cat_a: 1.0,
-          cat_b: -2.0,
-          cat_c: 0.25,
-          explanation: '"Chào buổi sáng" được dùng để chào hỏi vào đầu ngày.',
-        },
-        {
-          title: 'Những từ nào sau đây là danh từ chỉ phương tiện giao thông?',
-          level: 'A2',
-          qtype: 'multiple_choice',
-          content: {
-            multiple_answers: true,
-            allow_partial_grading: true,
-            layout: 'vertical',
-            shuffle_options: true,
-            marks: 1.0,
-            options: [
-              { id: '1', text: 'Xe máy' },
-              { id: '2', text: 'Xe buýt' },
-              { id: '3', text: 'Đi bộ' },
-              { id: '4', text: 'Máy bay' },
-            ],
-            correctAnswers: ['1', '2', '4'],
-          },
-          cat_a: 1.2,
-          cat_b: -1.0,
-          cat_c: 0.1,
-          explanation: 'Xe máy, xe buýt, máy bay là các danh từ chỉ phương tiện giao thông. "Đi bộ" là động từ.',
-        },
-        {
-          title: 'Điền từ thích hợp vào chỗ trống trong câu sau:',
-          level: 'B1',
-          qtype: 'fill_in_blanks',
-          content: {
-            text: 'Thủ đô của nước Việt Nam là {{Hà Nội | Ha Noi}}, nổi tiếng với {{Hồ Gươm | Ho Guom}} và 36 phố phường.',
-            blanks: [['hà nội', 'ha noi'], ['hồ gươm', 'ho guom']],
-          },
-          cat_a: 1.4,
-          cat_b: 0.0,
-          cat_c: 0.0,
-          explanation: 'Hà Nội là thủ đô của Việt Nam và Hồ Gươm (Hồ Hoàn Kiếm) là biểu tượng lịch sử.',
-        },
-        {
-          title: 'Tết Nguyên Đán là dịp lễ truyền thống quan trọng nhất của người Việt Nam.',
-          level: 'A1',
-          qtype: 'true_false',
-          content: {
-            correctAnswer: true,
-          },
-          cat_a: 1.1,
-          cat_b: -1.8,
-          cat_c: 0.5,
-          explanation: 'Tết Nguyên Đán là lễ hội cổ truyền lớn nhất trong văn hóa Việt Nam.',
-        },
-        {
-          title: 'Hãy viết một đoạn văn ngắn (20-50 từ) giới thiệu về món ăn Việt Nam mà bạn yêu thích nhất.',
-          level: 'B2',
-          qtype: 'open_ended',
-          content: {
-            prompt: 'Nêu tên món ăn, hương vị và lý do bạn yêu thích món ăn đó.',
-            minWords: 15,
-            maxWords: 70,
-            sampleAnswer: 'Tôi rất thích món phở bò Hà Nội. Nước dùng đậm đà hương vị hoa hồi, quế, sợi phở mềm và thịt bò thơm ngon.',
-            rubric: 'Đầy đủ ý, ngữ pháp chính xác, dùng từ ngữ tự nhiên.',
-          },
-          cat_a: 1.6,
-          cat_b: 1.0,
-          cat_c: 0.0,
-          explanation: 'Đánh giá khả năng diễn đạt tự nhiên và vốn từ vựng ẩm thực.',
-        },
-        {
-          title: 'Nối các thành ngữ/tục ngữ với ý nghĩa tương ứng:',
-          level: 'C1',
-          qtype: 'match',
-          content: {
-            pairs: [
-              { left: 'Uống nước nhớ nguồn', right: 'Biết ơn người đi trước' },
-              { left: 'Học đi đôi với hành', right: 'Lý thuyết gắn liền thực tiễn' },
-              { left: 'Có công mài sắt có ngày nên kim', right: 'Kiên trì ắt thành công' },
-            ],
-          },
-          cat_a: 1.8,
-          cat_b: 2.0,
-          cat_c: 0.0,
-          explanation: 'Các câu tục ngữ truyền thống phản ánh đạo lý và kinh nghiệm sống sâu sắc của dân tộc.',
-        },
-        {
-          title: 'Sắp xếp lại các từ sau để tạo thành câu hoàn chỉnh:',
-          level: 'A2',
-          qtype: 'reorder',
-          content: {
-            items: ['Hôm nay', 'chúng tôi', 'đi ăn phở', 'cùng nhau'],
-            correctOrder: ['Hôm nay', 'chúng tôi', 'đi ăn phở', 'cùng nhau'],
-          },
-          cat_a: 1.2,
-          cat_b: -0.8,
-          cat_c: 0.0,
-          explanation: 'Cấu trúc câu: Trạng ngữ thời gian + Chủ ngữ + Vị ngữ.',
-        },
-        {
-          title: 'Phân tích sự khác biệt về sắc thái biểu cảm giữa "khiêm tốn" và "tự ti" trong văn cảnh giao tiếp công sở hiện đại.',
-          level: 'C2',
-          qtype: 'open_ended',
-          content: {
-            prompt: 'Viết từ 30 đến 80 từ giải thích sự khác biệt giữa hai khái niệm.',
-            minWords: 30,
-            maxWords: 100,
-            sampleAnswer: 'Khiêm tốn là thái độ đúng mực biết mình biết người, trong khi tự ti là sự thiếu tự tin và đánh giá thấp năng lực của bản thân.',
-          },
-          cat_a: 2.0,
-          cat_b: 2.8,
-          cat_c: 0.0,
-          explanation: 'Đòi hỏi sự phân biệt tinh tế về ngữ nghĩa học và năng lực diễn đạt học thuật cấp cao.',
-        },
-        {
-          title: 'Phân loại các từ vựng sau vào đúng nhóm Thực phẩm hoặc Đồ uống:',
-          level: 'A1',
-          qtype: 'categorize',
-          content: {
-            categories: ['Thực phẩm', 'Đồ uống'],
-            items: [
-              { id: 'cat_item_1', text: 'Bánh mì', correctCategory: 'Thực phẩm' },
-              { id: 'cat_item_2', text: 'Phở bò', correctCategory: 'Thực phẩm' },
-              { id: 'cat_item_3', text: 'Cà phê', correctCategory: 'Đồ uống' },
-              { id: 'cat_item_4', text: 'Trà đá', correctCategory: 'Đồ uống' },
-            ],
-          },
-          cat_a: 1.1,
-          cat_b: -1.5,
-          cat_c: 0.0,
-          explanation: '"Bánh mì" và "Phở bò" là món ăn (thực phẩm); "Cà phê" và "Trà đá" là thức uống.',
-        },
-      ];
-
-      for (const s of samples) {
-        await fetch('/api/quiz/questions', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(s),
-        });
-      }
-
-      await loadData();
-      showSnackbar('Đã khởi tạo câu hỏi mẫu thành công!', 'success');
-    } catch (err: any) {
-      showSnackbar(`Lỗi seed dữ liệu: ${err.message}`, 'error');
+      showSnackbar(
+        `${lang === 'vi' ? 'Lỗi xóa danh mục: ' : 'Error deleting category: '}${err.message}`,
+        'error'
+      );
     } finally {
-      setLoading(false);
+      setIsDeletingCategory(false);
     }
   }
 
@@ -392,14 +227,6 @@ export default function QuestionBankPage() {
             <span>{t.menuQuestionBank}</span>
           </h2>
         </div>
-
-        {questions.length === 0 && (
-          <div className="flex items-center space-x-3">
-            <MdOutlinedButton onClick={handleSeedSampleQuestions}>
-              {lang === 'vi' ? '+ Tạo câu hỏi mẫu' : '+ Generate sample questions'}
-            </MdOutlinedButton>
-          </div>
-        )}
       </div>
 
       {/* Main Layout: Categories Sidebar (Infinite tree) + Questions Content */}
@@ -474,7 +301,7 @@ export default function QuestionBankPage() {
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleDeleteCategory(cat.id);
+                      setDeleteCategoryTarget(cat);
                     }}
                     className="p-1 rounded-md hover:bg-[var(--md-sys-color-surface-container)] text-red-500 hover:text-red-700 transition-colors cursor-pointer"
                     title={lang === 'vi' ? 'Xóa danh mục' : 'Delete category'}
@@ -601,8 +428,8 @@ export default function QuestionBankPage() {
                 </p>
                 <p className="text-sm text-[var(--app-text-secondary)] mt-1">
                   {lang === 'vi'
-                    ? 'Hãy nhấn nút bên dưới hoặc ở thanh công cụ để tạo câu hỏi mới hoặc tạo bộ câu hỏi mẫu.'
-                    : 'Click the button below or in the toolbar to create a new question or generate sample questions.'}
+                    ? 'Hãy nhấn nút bên dưới hoặc ở thanh công cụ để tạo câu hỏi mới.'
+                    : 'Click the button below or in the toolbar to create a new question.'}
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
@@ -615,9 +442,6 @@ export default function QuestionBankPage() {
                   <span className="material-symbols-outlined" slot="icon">add</span>
                   {lang === 'vi' ? 'Thêm câu hỏi mới' : 'Add new question'}
                 </MdFilledButton>
-                <MdOutlinedButton onClick={handleSeedSampleQuestions}>
-                  {lang === 'vi' ? '+ Tạo câu hỏi mẫu' : '+ Generate sample questions'}
-                </MdOutlinedButton>
               </div>
             </div>
           ) : (
@@ -708,7 +532,7 @@ export default function QuestionBankPage() {
                       </span>
                     </MdIconButton>
                     <MdIconButton
-                      onClick={() => handleDeleteQuestion(q.id)}
+                      onClick={() => setDeleteQuestionTarget(q)}
                       title={lang === 'vi' ? 'Xóa câu hỏi' : 'Delete question'}
                     >
                       <span className="material-symbols-outlined text-base text-red-600">
@@ -832,6 +656,149 @@ export default function QuestionBankPage() {
             </form>
           </div>
         </div>
+      )}
+
+      {/* Delete Question Confirmation Dialog (Material Design 3) */}
+      {deleteQuestionTarget && (
+        <MdDialog
+          open={Boolean(deleteQuestionTarget)}
+          onClose={() => !isDeletingQuestion && setDeleteQuestionTarget(null)}
+          maxWidth="max-w-md"
+          zIndex={150}
+        >
+          <div slot="headline" className="flex items-center space-x-3 text-[var(--app-title)]">
+            <div className="w-10 h-10 rounded-full bg-red-100 dark:bg-red-950/60 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
+              <span className="material-symbols-outlined text-2xl">delete_forever</span>
+            </div>
+            <span className="font-bold text-lg">
+              {lang === 'vi' ? 'Xác nhận xóa câu hỏi' : 'Confirm Delete Question'}
+            </span>
+          </div>
+
+          <div slot="content" className="py-2 space-y-3 text-[var(--app-text-primary)]">
+            <p className="text-base leading-relaxed">
+              {lang === 'vi'
+                ? 'Bạn có chắc chắn muốn xóa vĩnh viễn câu hỏi này khỏi Ngân hàng câu hỏi?'
+                : 'Are you sure you want to permanently delete this question from the Question Bank?'}
+            </p>
+
+            {/* Question Card Preview */}
+            <div className="p-3.5 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--app-border)] space-y-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300">
+                  {deleteQuestionTarget.level}
+                </span>
+                <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-text-secondary)]">
+                  {getQuestionTypeLabel(deleteQuestionTarget.qtype, lang)}
+                </span>
+              </div>
+              <div className="text-sm font-medium line-clamp-3 text-[var(--app-text-primary)] leading-normal">
+                {stripHtml(deleteQuestionTarget.title) || (lang === 'vi' ? '(Chưa có tiêu đề)' : '(Untitled question)')}
+              </div>
+            </div>
+
+            <p className="text-sm text-[var(--app-text-secondary)] flex items-start space-x-2 pt-1 leading-relaxed">
+              <span className="material-symbols-outlined text-base text-red-500 shrink-0 mt-0.5">info</span>
+              <span>
+                {lang === 'vi'
+                  ? 'Toàn bộ dữ liệu câu hỏi và tệp hình ảnh, âm thanh liên kết trong Cloudflare R2 sẽ được dọn dẹp sạch sẽ.'
+                  : 'All question data and associated media files in Cloudflare R2 will be cleaned up.'}
+              </span>
+            </p>
+          </div>
+
+          <div slot="actions" className="flex items-center space-x-2 pt-2">
+            <MdTextButton
+              onClick={() => setDeleteQuestionTarget(null)}
+              disabled={isDeletingQuestion}
+            >
+              {lang === 'vi' ? 'Hủy' : 'Cancel'}
+            </MdTextButton>
+            <button
+              type="button"
+              onClick={handleConfirmDeleteQuestion}
+              disabled={isDeletingQuestion}
+              className="px-5 py-2.5 rounded-full font-bold text-sm bg-red-600 hover:bg-red-700 active:scale-95 text-white transition-all shadow-sm disabled:opacity-50 cursor-pointer flex items-center space-x-1.5"
+            >
+              {isDeletingQuestion ? (
+                <>
+                  <span className="material-symbols-outlined text-base animate-spin">progress_activity</span>
+                  <span>{lang === 'vi' ? 'Đang xóa...' : 'Deleting...'}</span>
+                </>
+              ) : (
+                <>
+                  <span className="material-symbols-outlined text-base">delete</span>
+                  <span>{lang === 'vi' ? 'Xóa câu hỏi' : 'Delete Question'}</span>
+                </>
+              )}
+            </button>
+          </div>
+        </MdDialog>
+      )}
+
+      {/* Delete Category Confirmation Dialog (Material Design 3) */}
+      {deleteCategoryTarget && (
+        <MdDialog
+          open={Boolean(deleteCategoryTarget)}
+          onClose={() => !isDeletingCategory && setDeleteCategoryTarget(null)}
+          maxWidth="max-w-md"
+          zIndex={150}
+        >
+          <div slot="headline" className="flex items-center space-x-3 text-[var(--app-title)]">
+            <div className="w-10 h-10 rounded-full bg-red-100 dark:bg-red-950/60 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
+              <span className="material-symbols-outlined text-2xl">folder_delete</span>
+            </div>
+            <span className="font-bold text-lg">
+              {lang === 'vi' ? 'Xác nhận xóa danh mục' : 'Confirm Delete Category'}
+            </span>
+          </div>
+
+          <div slot="content" className="py-2 text-[var(--app-text-primary)] space-y-2">
+            <p className="text-base leading-relaxed">
+              {lang === 'vi' ? (
+                <>
+                  Bạn có chắc chắn muốn xóa danh mục <strong className="text-[var(--app-title)]">&ldquo;{deleteCategoryTarget.name}&rdquo;</strong>?
+                </>
+              ) : (
+                <>
+                  Are you sure you want to delete the category <strong className="text-[var(--app-title)]">&ldquo;{deleteCategoryTarget.name}&rdquo;</strong>?
+                </>
+              )}
+            </p>
+            <p className="text-sm text-[var(--app-text-secondary)]">
+              {lang === 'vi'
+                ? 'Tất cả câu hỏi trong danh mục này sẽ không bị xóa mà được chuyển về danh mục chung.'
+                : 'All questions in this category will not be deleted and will be moved to uncategorized.'}
+            </p>
+          </div>
+
+          <div slot="actions" className="flex items-center space-x-2 pt-2">
+            <MdTextButton
+              onClick={() => setDeleteCategoryTarget(null)}
+              disabled={isDeletingCategory}
+            >
+              {lang === 'vi' ? 'Hủy' : 'Cancel'}
+            </MdTextButton>
+            <button
+              type="button"
+              onClick={handleConfirmDeleteCategory}
+              disabled={isDeletingCategory}
+              className="px-5 py-2.5 rounded-full font-bold text-sm bg-red-600 hover:bg-red-700 active:scale-95 text-white transition-all shadow-sm disabled:opacity-50 cursor-pointer flex items-center space-x-1.5"
+            >
+              {isDeletingCategory ? (
+                <>
+                  <span className="material-symbols-outlined text-base animate-spin">progress_activity</span>
+                  <span>{lang === 'vi' ? 'Đang xóa...' : 'Deleting...'}</span>
+                </>
+              ) : (
+                <>
+                  <span className="material-symbols-outlined text-base">delete</span>
+                  <span>{lang === 'vi' ? 'Xóa danh mục' : 'Delete Category'}</span>
+                </>
+              )}
+            </button>
+          </div>
+        </MdDialog>
       )}
     </div>
   );

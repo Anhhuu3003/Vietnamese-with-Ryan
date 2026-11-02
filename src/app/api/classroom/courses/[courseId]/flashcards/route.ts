@@ -158,7 +158,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ courseId
     }
 
     const token = `fc_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
-    const attachUrl = `${baseUrl}/flashcards?classId=${courseId}&token=${token}`;
+    const attachUrl = `${baseUrl}/flashcards?activity_id=${token}`;
 
     // 1. Create Google Classroom Material Item with ATTACHED LINK
     // (Lưu ý: Link được đính kèm dạng attach qua trường materials, không dán link vào description/instructions)
@@ -176,6 +176,8 @@ export async function POST(req: NextRequest, props: { params: Promise<{ courseId
       throw new Error('Google Classroom did not return material ID');
     }
 
+    const finalAttachUrl = `${baseUrl}/flashcards?activity_id=${materialId}`;
+
     // 2. Register in class_extension_activities central registry
     const supabase = getSupabase();
     if (supabase) {
@@ -188,7 +190,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ courseId
           description: (description !== undefined && description !== null) ? description.trim() : '',
           config: {
             token,
-            attachUrl,
+            attachUrl: finalAttachUrl,
             flashcardTopicId: flashcardTopicId || null,
             flashcardWordIds: flashcardWordIds || [],
           },

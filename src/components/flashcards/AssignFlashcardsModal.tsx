@@ -17,6 +17,11 @@ import {
   FLASHCARD_LEVELS,
 } from '@/types/flashcards';
 
+function stripHtml(html?: string | null): string {
+  if (!html) return '';
+  return html.replace(/<[^>]*>?/gm, '').replace(/&nbsp;/g, ' ').trim();
+}
+
 interface AssignFlashcardsModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -248,9 +253,9 @@ export default function AssignFlashcardsModal({
       const q = wordSearchQuery.toLowerCase();
       list = list.filter(
         (w) =>
-          w.term.toLowerCase().includes(q) ||
-          w.meaning.toLowerCase().includes(q) ||
-          (w.example && w.example.toLowerCase().includes(q))
+          stripHtml(w.term).toLowerCase().includes(q) ||
+          stripHtml(w.meaning).toLowerCase().includes(q) ||
+          (w.example && stripHtml(w.example).toLowerCase().includes(q))
       );
     }
 
@@ -487,14 +492,14 @@ export default function AssignFlashcardsModal({
                       <div className="min-w-0 flex-1 mr-2">
                         <div className="flex items-center space-x-2">
                           <span className="font-bold text-sm text-[var(--app-title)] truncate">
-                            {word.term}
+                            {stripHtml(word.term)}
                           </span>
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--md-sys-color-primary-container)] text-[var(--app-title)]">
                             {word.level}
                           </span>
                         </div>
                         <p className="text-xs font-bold text-[var(--app-text-primary)] truncate mt-0.5">
-                          {word.meaning}
+                          {stripHtml(word.meaning)}
                         </p>
                       </div>
                     </div>
@@ -642,7 +647,7 @@ export default function AssignFlashcardsModal({
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center space-x-2">
                               <span className="font-bold text-sm text-[var(--app-title)] truncate">
-                                {word.term}
+                                {stripHtml(word.term)}
                               </span>
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--md-sys-color-primary-container)] text-[var(--app-title)]">
                                 {word.level}
@@ -654,11 +659,11 @@ export default function AssignFlashcardsModal({
                               )}
                             </div>
                             <p className="text-xs font-bold text-[var(--app-text-primary)] truncate mt-0.5">
-                              {word.meaning}
+                              {stripHtml(word.meaning)}
                             </p>
                             {word.example && (
                               <p className="text-[11px] font-semibold text-[var(--app-text-primary)] italic truncate mt-0.5">
-                                &ldquo;{word.example}&rdquo;
+                                &ldquo;{stripHtml(word.example)}&rdquo;
                               </p>
                             )}
                           </div>

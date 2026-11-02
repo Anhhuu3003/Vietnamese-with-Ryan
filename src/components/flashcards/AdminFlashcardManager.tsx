@@ -11,14 +11,32 @@ import {
   MdSelectOption,
   MdTabs,
   MdPrimaryTab,
+  MdChipSet,
+  MdAssistChip,
 } from '@/components/md3';
 import FullPageLoader from '@/components/FullPageLoader';
+import Md3RichTextEditor from '@/components/tiptap/Md3RichTextEditor';
 import {
   FlashcardTopic,
   FlashcardWord,
   FlashcardLevel,
   FLASHCARD_LEVELS,
 } from '@/types/flashcards';
+
+function stripHtml(html?: string | null): string {
+  if (!html) return '';
+  return html.replace(/<[^>]*>/g, '').trim();
+}
+
+function RichTextContent({ html, className = '' }: { html?: string | null; className?: string }) {
+  if (!html) return null;
+  return (
+    <div
+      className={`prose dark:prose-invert max-w-none break-words [&>p]:my-1 [&>p:first-child]:mt-0 [&>p:last-child]:mb-0 [&_img]:max-h-56 [&_img]:mx-auto [&_img]:rounded-xl ${className}`}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
+}
 
 export default function AdminFlashcardManager() {
   const { showSnackbar, lang } = useApp();
@@ -51,11 +69,9 @@ export default function AdminFlashcardManager() {
   const [formLevel, setFormLevel] = useState<FlashcardLevel>('A1');
   const [formMeaning, setFormMeaning] = useState('');
   const [formExample, setFormExample] = useState('');
-  const [formImageUrl, setFormImageUrl] = useState('');
   const [formAudioNorth, setFormAudioNorth] = useState('');
   const [formAudioCentral, setFormAudioCentral] = useState('');
   const [formAudioSouth, setFormAudioSouth] = useState('');
-  const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadingAudioNorth, setUploadingAudioNorth] = useState(false);
   const [uploadingAudioCentral, setUploadingAudioCentral] = useState(false);
   const [uploadingAudioSouth, setUploadingAudioSouth] = useState(false);
@@ -143,7 +159,6 @@ export default function AdminFlashcardManager() {
       setFormLevel(word.level);
       setFormMeaning(word.meaning);
       setFormExample(word.example || '');
-      setFormImageUrl(word.image_url || '');
       setFormAudioNorth(word.audio_north_url || '');
       setFormAudioCentral(word.audio_central_url || '');
       setFormAudioSouth(word.audio_south_url || '');
@@ -154,7 +169,6 @@ export default function AdminFlashcardManager() {
       setFormLevel('A1');
       setFormMeaning('');
       setFormExample('');
-      setFormImageUrl('');
       setFormAudioNorth('');
       setFormAudioCentral('');
       setFormAudioSouth('');
@@ -165,7 +179,10 @@ export default function AdminFlashcardManager() {
   // Save Word
   async function handleSaveWord(e: React.FormEvent) {
     e.preventDefault();
-    if (!formTerm.trim() || !formTopicId || !formMeaning.trim()) {
+    const plainTerm = stripHtml(formTerm).trim();
+    const plainMeaning = stripHtml(formMeaning).trim();
+
+    if (!plainTerm || !formTopicId || !plainMeaning) {
       showSnackbar(
         lang === 'vi' ? 'Vui lòng điền đầy đủ các thông tin bắt buộc' : 'Please fill all required fields',
         'error'
@@ -179,7 +196,7 @@ export default function AdminFlashcardManager() {
       level: formLevel,
       meaning: formMeaning.trim(),
       example: formExample.trim() || null,
-      image_url: formImageUrl || null,
+      image_url: null,
       audio_north_url: formAudioNorth || null,
       audio_central_url: formAudioCentral || null,
       audio_south_url: formAudioSouth || null,
@@ -519,14 +536,22 @@ export default function AdminFlashcardManager() {
                       {/* Top Header of Word Card */}
                       <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center space-x-2">
-                          <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[var(--md-sys-color-primary-container)] text-[var(--app-title)]">
-                            {word.level}
-                          </span>
-                          {topic && (
-                            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[var(--md-sys-color-surface-container)] text-[var(--app-text-primary)] truncate max-w-[120px]">
-                              {topic.name}
-                            </span>
-                          )}
+                          <MdChipSet className="flex-wrap items-center">
+                            <MdAssistChip
+                              className="md-chip-level pointer-events-none cursor-default select-none"
+                              label={word.level || 'A1'}
+                            >
+                              <span className="material-symbols-outlined" slot="icon">signal_cellular_alt</span>
+                            </MdAssistChip>
+                            {topic && (
+                              <MdAssistChip
+                                className="md-chip-qtype pointer-events-none cursor-default select-none"
+                                label={topic.name}
+                              >
+                                <span className="material-symbols-outlined" slot="icon">category</span>
+                              </MdAssistChip>
+                            )}
+                          </MdChipSet>
                         </div>
 
                         <div className="flex items-center space-x-1">
@@ -541,19 +566,19 @@ export default function AdminFlashcardManager() {
                         </div>
                       </div>
 
-                      {/* Term & Image */}
+                      {/* Term & Content */}
                       <div className="flex items-start justify-between gap-3 my-2">
-                        <div>
-                          <h4 className="font-bold text-lg text-[var(--app-title)] leading-snug">
-                            {word.term}
-                          </h4>
-                          <p className="text-sm font-bold text-[var(--app-text-primary)] mt-1">
-                            {word.meaning}
-                          </p>
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <div className="font-bold text-lg text-[var(--app-title)] leading-snug">
+                            <RichTextContent html={word.term} />
+                          </div>
+                          <div className="text-sm font-semibold text-[var(--app-text-primary)]">
+                            <RichTextContent html={word.meaning} />
+                          </div>
                           {word.example && (
-                            <p className="text-xs text-[var(--app-text-primary)] italic mt-1 line-clamp-2">
-                              &ldquo;{word.example}&rdquo;
-                            </p>
+                            <div className="text-xs text-[var(--app-text-secondary)] italic pt-0.5">
+                              <RichTextContent html={word.example} />
+                            </div>
                           )}
                         </div>
 
@@ -653,14 +678,21 @@ export default function AdminFlashcardManager() {
 
             {/* Form */}
             <form onSubmit={handleSaveWord} className="p-5 space-y-4 overflow-y-auto flex-1">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <MdFilledTextField
-                  label={lang === 'vi' ? 'Từ vựng *' : 'Term *'}
+              {/* Term (MD3 Rich Text Editor) */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[var(--app-title)]">
+                  {lang === 'vi' ? 'Từ vựng *' : 'Term *'}
+                </label>
+                <Md3RichTextEditor
                   value={formTerm}
-                  onInput={(e: any) => setFormTerm(e.target.value)}
-                  style={{ width: '100%' }}
+                  onChange={setFormTerm}
+                  compact
+                  minHeight="65px"
+                  placeholder={lang === 'vi' ? 'Nhập từ vựng...' : 'Enter term...'}
                 />
+              </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <MdFilledSelect
                   label={lang === 'vi' ? 'Cấp độ (A1 - C2) *' : 'Level (A1 - C2) *'}
                   value={formLevel}
@@ -673,121 +705,50 @@ export default function AdminFlashcardManager() {
                     </MdSelectOption>
                   ))}
                 </MdFilledSelect>
+
+                <MdFilledSelect
+                  label={lang === 'vi' ? 'Chủ đề *' : 'Topic *'}
+                  value={formTopicId}
+                  onChange={(e: any) => setFormTopicId(e.target.value)}
+                  style={{ width: '100%' }}
+                >
+                  <MdSelectOption value="">
+                    <div slot="headline">-- {lang === 'vi' ? 'Chọn chủ đề' : 'Select Topic'} --</div>
+                  </MdSelectOption>
+                  {topics.map((t) => (
+                    <MdSelectOption key={t.id} value={t.id}>
+                      <div slot="headline">{t.name}</div>
+                    </MdSelectOption>
+                  ))}
+                </MdFilledSelect>
               </div>
 
-              <MdFilledSelect
-                label={lang === 'vi' ? 'Chủ đề *' : 'Topic *'}
-                value={formTopicId}
-                onChange={(e: any) => setFormTopicId(e.target.value)}
-                style={{ width: '100%' }}
-              >
-                <MdSelectOption value="">
-                  <div slot="headline">-- {lang === 'vi' ? 'Chọn chủ đề' : 'Select Topic'} --</div>
-                </MdSelectOption>
-                {topics.map((t) => (
-                  <MdSelectOption key={t.id} value={t.id}>
-                    <div slot="headline">{t.name}</div>
-                  </MdSelectOption>
-                ))}
-              </MdFilledSelect>
+              {/* Meaning (MD3 Rich Text Editor) */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[var(--app-title)]">
+                  {lang === 'vi' ? 'Ý nghĩa / Dịch nghĩa *' : 'Meaning / Definition *'}
+                </label>
+                <Md3RichTextEditor
+                  value={formMeaning}
+                  onChange={setFormMeaning}
+                  compact
+                  minHeight="80px"
+                  placeholder={lang === 'vi' ? 'Nhập ý nghĩa / dịch nghĩa...' : 'Enter meaning...'}
+                />
+              </div>
 
-              <MdFilledTextField
-                label={lang === 'vi' ? 'Ý nghĩa / Dịch nghĩa *' : 'Meaning / Definition *'}
-                value={formMeaning}
-                onInput={(e: any) => setFormMeaning(e.target.value)}
-                style={{ width: '100%' }}
-              />
-
-              <MdFilledTextField
-                label={lang === 'vi' ? 'Câu ví dụ minh họa' : 'Example Sentence'}
-                value={formExample}
-                onInput={(e: any) => setFormExample(e.target.value)}
-                style={{ width: '100%' }}
-              />
-
-              {/* Image Upload directly to Cloudflare R2 */}
-              <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface-container)] border border-[var(--app-border)] space-y-2">
-                <p className="text-xs font-bold text-[var(--app-title)]">
-                  {lang === 'vi' ? 'Hình ảnh minh họa (Cloudflare R2)' : 'Illustration Image (Cloudflare R2)'}
-                </p>
-                <div className="flex items-center space-x-3">
-                  {formImageUrl && (
-                    <div className="w-16 h-16 rounded-xl overflow-hidden border border-[var(--app-border)] relative group">
-                      <img src={formImageUrl} alt="Preview" className="w-full h-full object-cover" />
-                    </div>
-                  )}
-
-                  <label className="cursor-pointer">
-                    <MdOutlinedButton
-                      type="button"
-                      disabled={uploadingImage}
-                      onClick={() => {
-                        const input = document.getElementById('r2-image-file-input');
-                        input?.click();
-                      }}
-                    >
-                      <span className="material-symbols-outlined text-base" slot="icon">
-                        upload_file
-                      </span>
-                      <span>
-                        {uploadingImage
-                          ? lang === 'vi'
-                            ? 'Đang tải lên R2...'
-                            : 'Uploading...'
-                          : formImageUrl
-                          ? lang === 'vi'
-                            ? 'Đổi ảnh'
-                            : 'Change Image'
-                          : lang === 'vi'
-                          ? 'Chọn ảnh từ máy'
-                          : 'Choose Image'}
-                      </span>
-                    </MdOutlinedButton>
-                  </label>
-                  {formImageUrl && (
-                    <MdIconButton
-                      type="button"
-                      disabled={uploadingImage}
-                      title={lang === 'vi' ? 'Xoá ảnh' : 'Delete image'}
-                      onClick={async () => {
-                        const old = formImageUrl;
-                        setFormImageUrl('');
-                        await deleteFileFromStorage(old);
-                        showSnackbar(lang === 'vi' ? 'Đã xoá ảnh khỏi storage' : 'Image deleted from storage', 'success');
-                      }}
-                    >
-                      <span className="material-symbols-outlined text-base text-[var(--app-primary)]">
-                        delete
-                      </span>
-                    </MdIconButton>
-                  )}
-                  <input
-                    id="r2-image-file-input"
-                    type="file"
-                    accept="image/*"
-                    disabled={uploadingImage}
-                    className="hidden"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      const oldUrl = formImageUrl;
-                      setUploadingImage(true);
-                      try {
-                        const url = await uploadFileToR2(file, 'flashcards/images');
-                        if (oldUrl) {
-                          await deleteFileFromStorage(oldUrl);
-                        }
-                        setFormImageUrl(url);
-                        showSnackbar('Đã tải ảnh lên Cloudflare R2', 'success');
-                      } catch (err: any) {
-                        showSnackbar(err.message, 'error');
-                      } finally {
-                        setUploadingImage(false);
-                        e.target.value = '';
-                      }
-                    }}
-                  />
-                </div>
+              {/* Example (MD3 Rich Text Editor) */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[var(--app-title)]">
+                  {lang === 'vi' ? 'Câu ví dụ minh họa' : 'Example Sentence'}
+                </label>
+                <Md3RichTextEditor
+                  value={formExample}
+                  onChange={setFormExample}
+                  compact
+                  minHeight="80px"
+                  placeholder={lang === 'vi' ? 'Nhập câu ví dụ minh họa...' : 'Enter example sentence...'}
+                />
               </div>
 
               {/* 3 Regional Dialect Audio Uploads directly to Cloudflare R2 */}

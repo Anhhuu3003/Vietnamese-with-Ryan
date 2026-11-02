@@ -3812,6 +3812,7 @@ function ClassesContent() {
                             loadTopics(selectedCourse.id);
                             loadCoursework(selectedCourse.id);
                             loadMaterials(selectedCourse.id);
+                            loadExtensionActivities(selectedCourse.id);
                           }}
                           disabled={loadingCoursework || loadingMaterials}
                           title={lang === 'vi' ? 'Làm mới' : 'Refresh'}
